@@ -1,0 +1,841 @@
+{
+  "format_version": 1,
+  "patterns": [
+    {
+      "id": "deshou",
+      "pattern": "～でしょう",
+      "jlptLevel": "N5",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "…吧 (推测・确认)",
+      "tags": ["推測"],
+      "variants": [
+        { "register": "丁寧", "suffix": "でしょう", "joinRule": "drop_da" },
+        { "register": "普通", "suffix": "だろう", "joinRule": "drop_da" },
+        { "register": "疑問", "suffix": "でしょうか", "joinRule": "drop_da" },
+        { "register": "普通・疑問", "suffix": "だろうか", "joinRule": "drop_da" },
+        { "register": "口語", "suffix": "でしょ", "joinRule": "drop_da" },
+        { "register": "口語・確認", "suffix": "じゃん", "joinRule": "drop_da" }
+      ]
+    },
+    {
+      "id": "rashii",
+      "pattern": "～らしい",
+      "jlptLevel": "N4",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "好像… / 据说…",
+      "tags": ["伝聞"],
+      "variants": [
+        { "register": "普通", "suffix": "らしい", "joinRule": "drop_da" },
+        { "register": "丁寧", "suffix": "らしいです", "joinRule": "drop_da" },
+        { "register": "過去", "suffix": "らしかった", "joinRule": "drop_da" },
+        { "register": "否定", "suffix": "らしくない", "joinRule": "drop_da" }
+      ]
+    },
+    {
+      "id": "mitaida",
+      "pattern": "～みたいだ",
+      "jlptLevel": "N4",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "好像…似的 (口语)",
+      "tags": ["口語"],
+      "variants": [
+        { "register": "普通", "suffix": "みたいだ", "joinRule": "drop_da" },
+        { "register": "丁寧", "suffix": "みたいです", "joinRule": "drop_da" },
+        { "register": "連体", "suffix": "みたいな", "joinRule": "drop_da" },
+        { "register": "副詞", "suffix": "みたいに", "joinRule": "drop_da" },
+        { "register": "過去", "suffix": "みたいだった", "joinRule": "drop_da" }
+      ]
+    },
+    {
+      "id": "noda",
+      "pattern": "～のだ",
+      "jlptLevel": "N4",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "是因为… / 解释・强调",
+      "tags": ["説明"],
+      "variants": [
+        { "register": "丁寧", "suffix": "んです", "joinRule": "na_insert_na" },
+        { "register": "丁寧・書き", "suffix": "のです", "joinRule": "na_insert_na" },
+        { "register": "普通", "suffix": "んだ", "joinRule": "na_insert_na" },
+        { "register": "普通・書き", "suffix": "のだ", "joinRule": "na_insert_na" },
+        { "register": "疑問", "suffix": "んですか", "joinRule": "na_insert_na" },
+        { "register": "口語・疑問", "suffix": "の", "joinRule": "na_insert_na" }
+      ]
+    },
+    {
+      "id": "node",
+      "pattern": "～ので",
+      "jlptLevel": "N5",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "因为… (客观委婉)",
+      "tags": ["原因"],
+      "variants": [
+        { "register": "標準", "suffix": "ので", "joinRule": "na_insert_na" },
+        { "register": "口語", "suffix": "んで", "joinRule": "na_insert_na" },
+        { "register": "普通", "suffix": "から", "joinRule": "append" },
+        { "register": "丁寧・硬", "suffix": "ものですから", "joinRule": "na_insert_na" }
+      ]
+    },
+    {
+      "id": "kotogadekiru",
+      "pattern": "～ことができる",
+      "jlptLevel": "N5",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb"],
+      "meaningZh": "能够做… / 可以…",
+      "tags": ["可能"],
+      "variants": [
+        { "register": "普通", "suffix": "ことができる", "joinRule": "append" },
+        { "register": "丁寧", "suffix": "ことができます", "joinRule": "append" },
+        { "register": "否定", "suffix": "ことができない", "joinRule": "append" },
+        { "register": "丁寧・否定", "suffix": "ことができません", "joinRule": "append" },
+        { "register": "過去", "suffix": "ことができた", "joinRule": "append" }
+      ]
+    },
+    {
+      "id": "tsumori",
+      "pattern": "～つもりだ",
+      "jlptLevel": "N4",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb"],
+      "meaningZh": "打算… / 计划…",
+      "tags": ["意志"],
+      "variants": [
+        { "register": "丁寧", "suffix": "つもりです", "joinRule": "append" },
+        { "register": "普通", "suffix": "つもりだ", "joinRule": "append" },
+        { "register": "否定", "suffix": "つもりはない", "joinRule": "append" },
+        { "register": "丁寧・否定", "suffix": "つもりはありません", "joinRule": "append" },
+        { "register": "過去", "suffix": "つもりだった", "joinRule": "append" }
+      ]
+    },
+    {
+      "id": "kamoshirenai",
+      "pattern": "～かもしれない",
+      "jlptLevel": "N4",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "也许… / 说不定…",
+      "tags": ["推測"],
+      "variants": [
+        { "register": "丁寧", "suffix": "かもしれません", "joinRule": "drop_da" },
+        { "register": "普通", "suffix": "かもしれない", "joinRule": "drop_da" },
+        { "register": "口語", "suffix": "かも", "joinRule": "drop_da" },
+        { "register": "過去", "suffix": "かもしれなかった", "joinRule": "drop_da" }
+      ]
+    },
+    {
+      "id": "youninaru",
+      "pattern": "～ようになる",
+      "jlptLevel": "N4",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb"],
+      "meaningZh": "变得… / 逐渐能够…",
+      "tags": ["変化"],
+      "variants": [
+        { "register": "普通", "suffix": "ようになる", "joinRule": "append" },
+        { "register": "丁寧", "suffix": "ようになります", "joinRule": "append" },
+        { "register": "過去", "suffix": "ようになった", "joinRule": "append" },
+        { "register": "丁寧・過去", "suffix": "ようになりました", "joinRule": "append" }
+      ]
+    },
+    {
+      "id": "younisuru",
+      "pattern": "～ようにする",
+      "jlptLevel": "N4",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb"],
+      "meaningZh": "尽量做到… / 注意保持…",
+      "tags": ["習慣"],
+      "variants": [
+        { "register": "普通", "suffix": "ようにする", "joinRule": "append" },
+        { "register": "丁寧", "suffix": "ようにします", "joinRule": "append" },
+        { "register": "進行", "suffix": "ようにしている", "joinRule": "append" },
+        { "register": "丁寧・進行", "suffix": "ようにしています", "joinRule": "append" }
+      ]
+    },
+    {
+      "id": "bekida",
+      "pattern": "～べきだ",
+      "jlptLevel": "N3",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb"],
+      "meaningZh": "应该… / 理应…",
+      "tags": ["義務"],
+      "variants": [
+        { "register": "普通", "suffix": "べきだ", "joinRule": "suru_beki" },
+        { "register": "丁寧", "suffix": "べきです", "joinRule": "suru_beki" },
+        { "register": "否定", "suffix": "べきではない", "joinRule": "suru_beki" },
+        { "register": "丁寧・否定", "suffix": "べきではありません", "joinRule": "suru_beki" }
+      ]
+    },
+    {
+      "id": "toiu",
+      "pattern": "～という",
+      "jlptLevel": "N3",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "听说… / 所谓的…",
+      "tags": ["引用"],
+      "variants": [
+        { "register": "普通", "suffix": "という", "joinRule": "append" },
+        { "register": "丁寧", "suffix": "ということです", "joinRule": "append" },
+        { "register": "口語", "suffix": "って", "joinRule": "append" },
+        { "register": "否定", "suffix": "というわけではない", "joinRule": "na_insert_na" }
+      ]
+    },
+    {
+      "id": "wakeganai",
+      "pattern": "～わけがない",
+      "jlptLevel": "N2",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "不可能… / 绝无可能…",
+      "tags": ["否定推測"],
+      "variants": [
+        { "register": "普通", "suffix": "わけがない", "joinRule": "na_insert_na" },
+        { "register": "丁寧", "suffix": "わけがありません", "joinRule": "na_insert_na" },
+        { "register": "口語", "suffix": "わけない", "joinRule": "na_insert_na" }
+      ]
+    },
+    {
+      "id": "monoda",
+      "pattern": "～ものだ",
+      "jlptLevel": "N1",
+      "requiredForm": "dictionary",
+      "posFilter": ["verb", "adj_i"],
+      "meaningZh": "本来就… / 令人感慨…",
+      "tags": ["書面"],
+      "variants": [
+        { "register": "普通", "suffix": "ものだ", "joinRule": "append" },
+        { "register": "丁寧", "suffix": "ものです", "joinRule": "append" },
+        { "register": "口語", "suffix": "もんだ", "joinRule": "append" }
+      ]
+    },
+    {
+      "id": "tai",
+      "pattern": "～たい",
+      "jlptLevel": "N5",
+      "requiredForm": "masu",
+      "posFilter": ["verb"],
+      "meaningZh": "想要… (个人愿望)",
+      "tags": ["願望"],
+      "variants": [
+        { "register": "普通", "suffix": "たい", "joinRule": "masu_stem" },
+        { "register": "丁寧", "suffix": "たいです", "joinRule": "masu_stem" },
+        { "register": "否定", "suffix": "たくない", "joinRule": "masu_stem" },
+        { "register": "丁寧・否定", "suffix": "たくないです", "joinRule": "masu_stem" },
+        { "register": "過去", "suffix": "たかった", "joinRule": "masu_stem" },
+        { "register": "丁寧・過去", "suffix": "たかったです", "joinRule": "masu_stem" }
+      ]
+    },
+    {
+      "id": "nagara",
+      "pattern": "～ながら",
+      "jlptLevel": "N5",
+      "requiredForm": "masu",
+      "posFilter": ["verb"],
+      "meaningZh": "一边…一边…",
+      "tags": ["並行"],
+      "variants": [
+        { "register": "基本", "suffix": "ながら", "joinRule": "masu_stem" },
+        { "register": "逆接", "suffix": "ながらも", "joinRule": "masu_stem" }
+      ]
+    },
+    {
+      "id": "sugiru",
+      "pattern": "～すぎる",
+      "jlptLevel": "N4",
+      "requiredForm": "masu",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "过于… / 太…",
+      "tags": ["過度"],
+      "variants": [
+        { "register": "普通", "suffix": "すぎる", "joinRule": "adj_stem" },
+        { "register": "丁寧", "suffix": "すぎます", "joinRule": "adj_stem" },
+        { "register": "過去", "suffix": "すぎた", "joinRule": "adj_stem" },
+        { "register": "丁寧・過去", "suffix": "すぎました", "joinRule": "adj_stem" },
+        { "register": "否定", "suffix": "すぎない", "joinRule": "adj_stem" }
+      ]
+    },
+    {
+      "id": "yasui",
+      "pattern": "～やすい",
+      "jlptLevel": "N4",
+      "requiredForm": "masu",
+      "posFilter": ["verb"],
+      "meaningZh": "容易… / 易于…",
+      "tags": ["性質"],
+      "variants": [
+        { "register": "普通", "suffix": "やすい", "joinRule": "masu_stem" },
+        { "register": "丁寧", "suffix": "やすいです", "joinRule": "masu_stem" },
+        { "register": "否定", "suffix": "やすくない", "joinRule": "masu_stem" },
+        { "register": "過去", "suffix": "やすかった", "joinRule": "masu_stem" }
+      ]
+    },
+    {
+      "id": "nikui",
+      "pattern": "～にくい",
+      "jlptLevel": "N4",
+      "requiredForm": "masu",
+      "posFilter": ["verb"],
+      "meaningZh": "难以… / 不易…",
+      "tags": ["性質"],
+      "variants": [
+        { "register": "普通", "suffix": "にくい", "joinRule": "masu_stem" },
+        { "register": "丁寧", "suffix": "にくいです", "joinRule": "masu_stem" },
+        { "register": "否定", "suffix": "にくくない", "joinRule": "masu_stem" },
+        { "register": "過去", "suffix": "にくかった", "joinRule": "masu_stem" }
+      ]
+    },
+    {
+      "id": "hajimeru",
+      "pattern": "～始める",
+      "jlptLevel": "N4",
+      "requiredForm": "masu",
+      "posFilter": ["verb"],
+      "meaningZh": "开始…",
+      "tags": ["開始"],
+      "variants": [
+        { "register": "普通", "suffix": "始める", "joinRule": "masu_stem" },
+        { "register": "丁寧", "suffix": "始めます", "joinRule": "masu_stem" },
+        { "register": "過去", "suffix": "始めた", "joinRule": "masu_stem" },
+        { "register": "丁寧・過去", "suffix": "始めました", "joinRule": "masu_stem" }
+      ]
+    },
+    {
+      "id": "tsuzukeru",
+      "pattern": "～続ける",
+      "jlptLevel": "N3",
+      "requiredForm": "masu",
+      "posFilter": ["verb"],
+      "meaningZh": "持续… / 继续…",
+      "tags": ["継続"],
+      "variants": [
+        { "register": "普通", "suffix": "続ける", "joinRule": "masu_stem" },
+        { "register": "丁寧", "suffix": "続けます", "joinRule": "masu_stem" },
+        { "register": "過去", "suffix": "続けた", "joinRule": "masu_stem" },
+        { "register": "進行", "suffix": "続けている", "joinRule": "masu_stem" }
+      ]
+    },
+    {
+      "id": "sou_appearance",
+      "pattern": "～そうだ",
+      "jlptLevel": "N4",
+      "requiredForm": "masu",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "看起来… / 似乎快要…",
+      "tags": ["様態"],
+      "variants": [
+        { "register": "普通", "suffix": "そうだ", "joinRule": "adj_stem" },
+        { "register": "丁寧", "suffix": "そうです", "joinRule": "adj_stem" },
+        { "register": "修飾", "suffix": "そうな", "joinRule": "adj_stem" },
+        { "register": "否定", "suffix": "そうにない", "joinRule": "adj_stem" }
+      ]
+    },
+    {
+      "id": "teiru",
+      "pattern": "～ている",
+      "jlptLevel": "N5",
+      "requiredForm": "te",
+      "posFilter": ["verb"],
+      "meaningZh": "正在… / 处于…状态",
+      "tags": ["進行"],
+      "variants": [
+        { "register": "普通", "suffix": "いる", "joinRule": "te_direct" },
+        { "register": "丁寧", "suffix": "います", "joinRule": "te_direct" },
+        { "register": "口語", "suffix": "る", "joinRule": "te_direct" },
+        { "register": "口語・丁寧", "suffix": "ます", "joinRule": "te_direct" },
+        { "register": "否定", "suffix": "いない", "joinRule": "te_direct" },
+        { "register": "丁寧・否定", "suffix": "いません", "joinRule": "te_direct" }
+      ]
+    },
+    {
+      "id": "tekudasai",
+      "pattern": "～てください",
+      "jlptLevel": "N5",
+      "requiredForm": "te",
+      "posFilter": ["verb"],
+      "meaningZh": "请…",
+      "tags": ["依頼"],
+      "variants": [
+        { "register": "丁寧", "suffix": "ください", "joinRule": "te_direct" },
+        { "register": "丁寧・柔", "suffix": "いただけますか", "joinRule": "te_direct" },
+        { "register": "丁寧・依頼", "suffix": "もらえますか", "joinRule": "te_direct" },
+        { "register": "普通・依頼", "suffix": "くれない", "joinRule": "te_direct" }
+      ]
+    },
+    {
+      "id": "temoii",
+      "pattern": "～てもいい",
+      "jlptLevel": "N5",
+      "requiredForm": "te",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "可以… / 即使…也行",
+      "tags": ["許可"],
+      "variants": [
+        { "register": "普通", "suffix": "もいい", "joinRule": "te_direct" },
+        { "register": "丁寧", "suffix": "もいいです", "joinRule": "te_direct" },
+        { "register": "疑問", "suffix": "もいいですか", "joinRule": "te_direct" },
+        { "register": "口語", "suffix": "も大丈夫", "joinRule": "te_direct" }
+      ]
+    },
+    {
+      "id": "tewaikenai",
+      "pattern": "～てはいけない",
+      "jlptLevel": "N5",
+      "requiredForm": "te",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "不可以… / 禁止…",
+      "tags": ["禁止"],
+      "variants": [
+        { "register": "普通", "suffix": "はいけない", "joinRule": "te_direct" },
+        { "register": "丁寧", "suffix": "はいけません", "joinRule": "te_direct" },
+        { "register": "口語", "suffix": "ちゃだめ", "joinRule": "te_chau" },
+        { "register": "書面", "suffix": "はならない", "joinRule": "te_direct" }
+      ]
+    },
+    {
+      "id": "temiru",
+      "pattern": "～てみる",
+      "jlptLevel": "N4",
+      "requiredForm": "te",
+      "posFilter": ["verb"],
+      "meaningZh": "试着… / 尝试看看",
+      "tags": ["試行"],
+      "variants": [
+        { "register": "普通", "suffix": "みる", "joinRule": "te_direct" },
+        { "register": "丁寧", "suffix": "みます", "joinRule": "te_direct" },
+        { "register": "過去", "suffix": "みた", "joinRule": "te_direct" },
+        { "register": "丁寧・過去", "suffix": "みました", "joinRule": "te_direct" },
+        { "register": "勧誘", "suffix": "みよう", "joinRule": "te_direct" }
+      ]
+    },
+    {
+      "id": "teshimau",
+      "pattern": "～てしまう",
+      "jlptLevel": "N4",
+      "requiredForm": "te",
+      "posFilter": ["verb"],
+      "meaningZh": "…完了 / 不小心…",
+      "tags": ["口語"],
+      "variants": [
+        { "register": "普通", "suffix": "しまう", "joinRule": "te_direct" },
+        { "register": "丁寧", "suffix": "しまいます", "joinRule": "te_direct" },
+        { "register": "口語", "suffix": "ちゃう", "joinRule": "te_chau" },
+        { "register": "口語・過去", "suffix": "ちゃった", "joinRule": "te_chau" },
+        { "register": "丁寧・過去", "suffix": "しまいました", "joinRule": "te_direct" }
+      ]
+    },
+    {
+      "id": "teoku",
+      "pattern": "～ておく",
+      "jlptLevel": "N4",
+      "requiredForm": "te",
+      "posFilter": ["verb"],
+      "meaningZh": "预先… / 事先准备好",
+      "tags": ["口語"],
+      "variants": [
+        { "register": "普通", "suffix": "おく", "joinRule": "te_direct" },
+        { "register": "丁寧", "suffix": "おきます", "joinRule": "te_direct" },
+        { "register": "口語", "suffix": "とく", "joinRule": "te_toku" },
+        { "register": "口語・丁寧", "suffix": "ときます", "joinRule": "te_toku" }
+      ]
+    },
+    {
+      "id": "teageru",
+      "pattern": "～てあげる",
+      "jlptLevel": "N4",
+      "requiredForm": "te",
+      "posFilter": ["verb"],
+      "meaningZh": "为别人做… / 帮我做…",
+      "tags": ["授受"],
+      "variants": [
+        { "register": "普通", "suffix": "あげる", "joinRule": "te_direct" },
+        { "register": "丁寧", "suffix": "あげます", "joinRule": "te_direct" },
+        { "register": "受恵・普通", "suffix": "くれる", "joinRule": "te_direct" },
+        { "register": "受恵・丁寧", "suffix": "くれます", "joinRule": "te_direct" },
+        { "register": "謙譲", "suffix": "差し上げます", "joinRule": "te_direct" }
+      ]
+    },
+    {
+      "id": "tehoshii",
+      "pattern": "～てほしい",
+      "jlptLevel": "N3",
+      "requiredForm": "te",
+      "posFilter": ["verb"],
+      "meaningZh": "希望(对方)…",
+      "tags": ["願望"],
+      "variants": [
+        { "register": "普通", "suffix": "ほしい", "joinRule": "te_direct" },
+        { "register": "丁寧", "suffix": "ほしいです", "joinRule": "te_direct" },
+        { "register": "否定", "suffix": "ほしくない", "joinRule": "te_direct" },
+        { "register": "過去", "suffix": "ほしかった", "joinRule": "te_direct" }
+      ]
+    },
+    {
+      "id": "takotogaaru",
+      "pattern": "～たことがある",
+      "jlptLevel": "N5",
+      "requiredForm": "ta",
+      "posFilter": ["verb"],
+      "meaningZh": "曾经…过",
+      "tags": ["経験"],
+      "variants": [
+        { "register": "普通", "suffix": "ことがある", "joinRule": "ta_direct" },
+        { "register": "丁寧", "suffix": "ことがあります", "joinRule": "ta_direct" },
+        { "register": "否定", "suffix": "ことがない", "joinRule": "ta_direct" },
+        { "register": "丁寧・否定", "suffix": "ことがありません", "joinRule": "ta_direct" },
+        { "register": "疑問", "suffix": "ことがありますか", "joinRule": "ta_direct" }
+      ]
+    },
+    {
+      "id": "tahougaii",
+      "pattern": "～たほうがいい",
+      "jlptLevel": "N5",
+      "requiredForm": "ta",
+      "posFilter": ["verb"],
+      "meaningZh": "最好… / 还是…比较好",
+      "tags": ["助言"],
+      "variants": [
+        { "register": "普通", "suffix": "ほうがいい", "joinRule": "ta_direct" },
+        { "register": "丁寧", "suffix": "ほうがいいです", "joinRule": "ta_direct" },
+        { "register": "書き", "suffix": "ほうがよい", "joinRule": "ta_direct" },
+        { "register": "丁寧・質問", "suffix": "ほうがいいですか", "joinRule": "ta_direct" }
+      ]
+    },
+    {
+      "id": "tari",
+      "pattern": "～たりする",
+      "jlptLevel": "N5",
+      "requiredForm": "ta",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "时而… / …之类的",
+      "tags": ["並列"],
+      "variants": [
+        { "register": "普通", "suffix": "りする", "joinRule": "ta_direct" },
+        { "register": "丁寧", "suffix": "りします", "joinRule": "ta_direct" },
+        { "register": "過去", "suffix": "りした", "joinRule": "ta_direct" },
+        { "register": "丁寧・過去", "suffix": "りしました", "joinRule": "ta_direct" }
+      ]
+    },
+    {
+      "id": "tabakari",
+      "pattern": "～たばかり",
+      "jlptLevel": "N4",
+      "requiredForm": "ta",
+      "posFilter": ["verb"],
+      "meaningZh": "刚刚…",
+      "tags": ["直後"],
+      "variants": [
+        { "register": "普通", "suffix": "ばかりだ", "joinRule": "ta_direct" },
+        { "register": "丁寧", "suffix": "ばかりです", "joinRule": "ta_direct" },
+        { "register": "連体", "suffix": "ばかりの", "joinRule": "ta_direct" },
+        { "register": "過去", "suffix": "ばかりだった", "joinRule": "ta_direct" }
+      ]
+    },
+    {
+      "id": "tatokoro",
+      "pattern": "～たところ",
+      "jlptLevel": "N4",
+      "requiredForm": "ta",
+      "posFilter": ["verb"],
+      "meaningZh": "刚…完 (发现/结果)",
+      "tags": ["直後"],
+      "variants": [
+        { "register": "普通", "suffix": "ところだ", "joinRule": "ta_direct" },
+        { "register": "丁寧", "suffix": "ところです", "joinRule": "ta_direct" },
+        { "register": "接続", "suffix": "ところ", "joinRule": "ta_direct" }
+      ]
+    },
+    {
+      "id": "tamama",
+      "pattern": "～たまま",
+      "jlptLevel": "N3",
+      "requiredForm": "ta",
+      "posFilter": ["verb"],
+      "meaningZh": "保持着…状态",
+      "tags": ["状態"],
+      "variants": [
+        { "register": "基本", "suffix": "まま", "joinRule": "ta_direct" },
+        { "register": "普通", "suffix": "ままだ", "joinRule": "ta_direct" },
+        { "register": "丁寧", "suffix": "ままです", "joinRule": "ta_direct" }
+      ]
+    },
+    {
+      "id": "tatotanni",
+      "pattern": "～たとたん",
+      "jlptLevel": "N2",
+      "requiredForm": "ta",
+      "posFilter": ["verb"],
+      "meaningZh": "一…就…",
+      "tags": ["瞬間"],
+      "variants": [
+        { "register": "基本", "suffix": "とたん", "joinRule": "ta_direct" },
+        { "register": "強調", "suffix": "とたんに", "joinRule": "ta_direct" }
+      ]
+    },
+    {
+      "id": "naidekudasai",
+      "pattern": "～ないでください",
+      "jlptLevel": "N5",
+      "requiredForm": "nai",
+      "posFilter": ["verb"],
+      "meaningZh": "请不要…",
+      "tags": ["依頼"],
+      "variants": [
+        { "register": "丁寧", "suffix": "でください", "joinRule": "nai_direct" },
+        { "register": "口語", "suffix": "で", "joinRule": "nai_direct" },
+        { "register": "丁寧・柔", "suffix": "でいただけますか", "joinRule": "nai_direct" }
+      ]
+    },
+    {
+      "id": "nakerebanaranai",
+      "pattern": "～なければならない",
+      "jlptLevel": "N5",
+      "requiredForm": "nai",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "必须… / 不得不…",
+      "tags": ["義務"],
+      "variants": [
+        { "register": "書面", "suffix": "ければならない", "joinRule": "nai_drop_i" },
+        { "register": "丁寧", "suffix": "ければなりません", "joinRule": "nai_drop_i" },
+        { "register": "口語", "suffix": "きゃ", "joinRule": "nai_drop_i" },
+        { "register": "口語・丁寧", "suffix": "きゃいけません", "joinRule": "nai_drop_i" },
+        { "register": "標準", "suffix": "くてはいけない", "joinRule": "nai_drop_i" }
+      ]
+    },
+    {
+      "id": "nakutemoii",
+      "pattern": "～なくてもいい",
+      "jlptLevel": "N5",
+      "requiredForm": "nai",
+      "posFilter": ["verb", "adj_i", "adj_na"],
+      "meaningZh": "不…也可以 / 不必…",
+      "tags": ["不要"],
+      "variants": [
+        { "register": "普通", "suffix": "くてもいい", "joinRule": "nai_drop_i" },
+        { "register": "丁寧", "suffix": "くてもいいです", "joinRule": "nai_drop_i" },
+        { "register": "疑問", "suffix": "くてもいいですか", "joinRule": "nai_drop_i" },
+        { "register": "書面", "suffix": "くてもよい", "joinRule": "nai_drop_i" }
+      ]
+    },
+    {
+      "id": "naide_zuni",
+      "pattern": "～ないで・ずに",
+      "jlptLevel": "N4",
+      "requiredForm": "nai",
+      "posFilter": ["verb"],
+      "meaningZh": "不…而… / 没做…就…",
+      "tags": ["付帯"],
+      "variants": [
+        { "register": "基本", "suffix": "で", "joinRule": "nai_direct" },
+        { "register": "書面", "suffix": "ずに", "joinRule": "nai_drop_nai" },
+        { "register": "強調", "suffix": "ずにはいられない", "joinRule": "nai_drop_nai" }
+      ]
+    },
+    {
+      "id": "naihougaii",
+      "pattern": "～ないほうがいい",
+      "jlptLevel": "N5",
+      "requiredForm": "nai",
+      "posFilter": ["verb", "adj_i"],
+      "meaningZh": "最好不要…",
+      "tags": ["助言"],
+      "variants": [
+        { "register": "普通", "suffix": "ほうがいい", "joinRule": "nai_direct" },
+        { "register": "丁寧", "suffix": "ほうがいいです", "joinRule": "nai_direct" },
+        { "register": "書面", "suffix": "ほうがよい", "joinRule": "nai_direct" }
+      ]
+    },
+    {
+      "id": "naiyounisuru",
+      "pattern": "～ないようにする",
+      "jlptLevel": "N4",
+      "requiredForm": "nai",
+      "posFilter": ["verb"],
+      "meaningZh": "尽量不…",
+      "tags": ["注意"],
+      "variants": [
+        { "register": "普通", "suffix": "ようにする", "joinRule": "nai_direct" },
+        { "register": "丁寧", "suffix": "ようにします", "joinRule": "nai_direct" },
+        { "register": "進行", "suffix": "ようにしている", "joinRule": "nai_direct" },
+        { "register": "丁寧・過去", "suffix": "ようにしました", "joinRule": "nai_direct" }
+      ]
+    },
+    {
+      "id": "pot_youninaru",
+      "pattern": "～ようになる (可能)",
+      "jlptLevel": "N4",
+      "requiredForm": "potential",
+      "posFilter": ["verb"],
+      "meaningZh": "变得能够…了",
+      "tags": ["変化"],
+      "variants": [
+        { "register": "普通", "suffix": "ようになる", "joinRule": "potential_direct" },
+        { "register": "丁寧", "suffix": "ようになります", "joinRule": "potential_direct" },
+        { "register": "過去", "suffix": "ようになった", "joinRule": "potential_direct" },
+        { "register": "丁寧・過去", "suffix": "ようになりました", "joinRule": "potential_direct" }
+      ]
+    },
+    {
+      "id": "pot_kamoshirenai",
+      "pattern": "～かもしれない (可能)",
+      "jlptLevel": "N4",
+      "requiredForm": "potential",
+      "posFilter": ["verb"],
+      "meaningZh": "也许能够…",
+      "tags": ["推測"],
+      "variants": [
+        { "register": "普通", "suffix": "かもしれない", "joinRule": "potential_direct" },
+        { "register": "丁寧", "suffix": "かもしれません", "joinRule": "potential_direct" },
+        { "register": "口語", "suffix": "かも", "joinRule": "potential_direct" }
+      ]
+    },
+    {
+      "id": "pot_node",
+      "pattern": "～ので (可能)",
+      "jlptLevel": "N4",
+      "requiredForm": "potential",
+      "posFilter": ["verb"],
+      "meaningZh": "因为能够…",
+      "tags": ["原因"],
+      "variants": [
+        { "register": "標準", "suffix": "ので", "joinRule": "potential_direct" },
+        { "register": "丁寧", "suffix": "ますので", "joinRule": "potential_masu_stem" },
+        { "register": "普通", "suffix": "から", "joinRule": "potential_direct" }
+      ]
+    },
+    {
+      "id": "pot_toii",
+      "pattern": "～といい (可能)",
+      "jlptLevel": "N4",
+      "requiredForm": "potential",
+      "posFilter": ["verb"],
+      "meaningZh": "要是能够…就好了",
+      "tags": ["願望"],
+      "variants": [
+        { "register": "普通", "suffix": "といい", "joinRule": "potential_direct" },
+        { "register": "丁寧", "suffix": "といいですね", "joinRule": "potential_direct" },
+        { "register": "自望", "suffix": "といいな", "joinRule": "potential_direct" }
+      ]
+    },
+    {
+      "id": "pot_souda",
+      "pattern": "～そうだ (可能)",
+      "jlptLevel": "N3",
+      "requiredForm": "potential",
+      "posFilter": ["verb"],
+      "meaningZh": "看起来能够…",
+      "tags": ["様態"],
+      "variants": [
+        { "register": "普通", "suffix": "そうだ", "joinRule": "potential_masu_stem" },
+        { "register": "丁寧", "suffix": "そうです", "joinRule": "potential_masu_stem" },
+        { "register": "否定", "suffix": "そうにない", "joinRule": "potential_masu_stem" }
+      ]
+    },
+    {
+      "id": "pot_hazuda",
+      "pattern": "～はずだ (可能)",
+      "jlptLevel": "N4",
+      "requiredForm": "potential",
+      "posFilter": ["verb"],
+      "meaningZh": "应该能够…",
+      "tags": ["確信"],
+      "variants": [
+        { "register": "普通", "suffix": "はずだ", "joinRule": "potential_direct" },
+        { "register": "丁寧", "suffix": "はずです", "joinRule": "potential_direct" },
+        { "register": "否定", "suffix": "はずがない", "joinRule": "potential_direct" }
+      ]
+    },
+    {
+      "id": "pass_kotogaaru",
+      "pattern": "～ことがある (受身)",
+      "jlptLevel": "N4",
+      "requiredForm": "passive",
+      "posFilter": ["verb"],
+      "meaningZh": "有时会被… / 曾经被…",
+      "tags": ["頻度・経験"],
+      "variants": [
+        { "register": "普通", "suffix": "ことがある", "joinRule": "passive_direct" },
+        { "register": "丁寧", "suffix": "ことがあります", "joinRule": "passive_direct" },
+        { "register": "過去", "suffix": "ことがあった", "joinRule": "passive_direct" }
+      ]
+    },
+    {
+      "id": "pass_teiru",
+      "pattern": "～ている (受身)",
+      "jlptLevel": "N4",
+      "requiredForm": "passive",
+      "posFilter": ["verb"],
+      "meaningZh": "正被… / 广泛受到…",
+      "tags": ["状態"],
+      "variants": [
+        { "register": "普通", "suffix": "ている", "joinRule": "passive_masu_stem" },
+        { "register": "丁寧", "suffix": "ています", "joinRule": "passive_masu_stem" },
+        { "register": "否定", "suffix": "ていない", "joinRule": "passive_masu_stem" },
+        { "register": "丁寧・否定", "suffix": "ていません", "joinRule": "passive_masu_stem" }
+      ]
+    },
+    {
+      "id": "pass_node",
+      "pattern": "～ので (受身)",
+      "jlptLevel": "N4",
+      "requiredForm": "passive",
+      "posFilter": ["verb"],
+      "meaningZh": "因为被…",
+      "tags": ["原因"],
+      "variants": [
+        { "register": "標準", "suffix": "ので", "joinRule": "passive_direct" },
+        { "register": "丁寧", "suffix": "ますので", "joinRule": "passive_masu_stem" },
+        { "register": "普通", "suffix": "から", "joinRule": "passive_direct" }
+      ]
+    },
+    {
+      "id": "pass_youninaru",
+      "pattern": "～ようになる (受身)",
+      "jlptLevel": "N3",
+      "requiredForm": "passive",
+      "posFilter": ["verb"],
+      "meaningZh": "逐渐被…",
+      "tags": ["変化"],
+      "variants": [
+        { "register": "普通", "suffix": "ようになる", "joinRule": "passive_direct" },
+        { "register": "丁寧", "suffix": "ようになります", "joinRule": "passive_direct" },
+        { "register": "過去", "suffix": "ようになった", "joinRule": "passive_direct" }
+      ]
+    },
+    {
+      "id": "pass_souda",
+      "pattern": "～そうだ (受身)",
+      "jlptLevel": "N3",
+      "requiredForm": "passive",
+      "posFilter": ["verb"],
+      "meaningZh": "快要被… / 似乎会被…",
+      "tags": ["様態"],
+      "variants": [
+        { "register": "普通", "suffix": "そうだ", "joinRule": "passive_masu_stem" },
+        { "register": "丁寧", "suffix": "そうです", "joinRule": "passive_masu_stem" },
+        { "register": "過去", "suffix": "そうだった", "joinRule": "passive_masu_stem" }
+      ]
+    },
+    {
+      "id": "pass_rashii",
+      "pattern": "～らしい (受身)",
+      "jlptLevel": "N3",
+      "requiredForm": "passive",
+      "posFilter": ["verb"],
+      "meaningZh": "听说被… / 好像被…",
+      "tags": ["伝聞"],
+      "variants": [
+        { "register": "普通", "suffix": "らしい", "joinRule": "passive_direct" },
+        { "register": "丁寧", "suffix": "らしいです", "joinRule": "passive_direct" },
+        { "register": "過去", "suffix": "らしかった", "joinRule": "passive_direct" }
+      ]
+    }
+  ]
+}

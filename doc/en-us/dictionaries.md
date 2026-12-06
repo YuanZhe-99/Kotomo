@@ -240,7 +240,27 @@ sizes, HTTPS-only redirects, missing files, damaged archives, cancellation, the 
 kept on failure), `DictionaryRimeTest` and `DictionaryPacksTest` (the store's tables and a
 converted pack in the host librime, ranked by trust; with `KOTOMO_PACKS=1` every offered source
 converted from the pinned files), through `tests/conversion/run.sh`; on the emulator
-`DictionaryKeyboardTest` and `DictionaryDownloadTest` (a real download typed on the keyboard).
+`DictionaryKeyboardTest` and `DictionaryDownloadTest` (a real download typed on the keyboard); and
+unit suites for Kotomo's built-in Japanese reference pipeline (`JapaneseDictTest`, `JapaneseResolverTest`,
+`PitchAccentTest`, `VocabStoreTest`, `GrammarPatternsTest`).
+
+## Built-in Japanese dictionary
+
+Kotomo bundles `assets/jp_dict.kdic` (uncompressed asset mapped read-only via `ime/JapaneseDict.kt`)
+compiled during the build by `lexicon/BuildJpDict.java` (`jpDict` Gradle task) from the curated
+GPL-3.0 `lexicon/jp-dict-seed.json` (plus optional `--jmdict`, `--pitch`, and `--zh` inputs).
+
+```text
+offset  size  content (big-endian)
+0       4     magic "KJPD"
+4       4     format version (1)
+8       16    counts & offsets: entryCount, indexCount, indexOffset (32), keysOffset
+24      8     postingsOffset, recordsOffset
+index[] 12*N  sorted unsigned UTF-8 key slots (keyRelOffset, keyByteLen, count, postingStartIndex)
+```
+
+Each decoded record stores lemma, POS, transitivity, readings with NHK-aligned pitch-accent nuclei,
+and reading-scoped bilingual Chinese + English senses.
 
 ## Known gaps
 

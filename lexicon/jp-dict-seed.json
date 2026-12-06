@@ -1,0 +1,1246 @@
+{
+  "format_version": 1,
+  "entries": [
+    {
+      "lemma": "行く",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["行く", "いく", "ゆく", "行きます", "行って", "行った", "行かない", "行ける", "行こう"],
+      "readings": [
+        { "kana": "いく", "pitches": [0], "primary": true },
+        { "kana": "ゆく", "pitches": [0], "primary": false }
+      ],
+      "senses": [
+        { "zh": "去；移向；前往；出发", "en": "to go; to move (towards); to head (towards); to leave (for)" },
+        { "zh": "经过；流逝；进行；进展", "en": "to pass; to elapse; to proceed; to go along" },
+        { "zh": "达到；到达（某种程度/地方）", "en": "to reach; to go as far as" },
+        { "zh": "去世；逝世（多用「ゆく」）", "en": "to die; to pass away", "readings": ["ゆく"] }
+      ]
+    },
+    {
+      "lemma": "習う",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["習う", "ならう", "習います", "習って", "習った", "習わない", "習える", "習おう"],
+      "readings": [
+        { "kana": "ならう", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "向...学习；跟...学；学习；受训", "en": "to take lessons in; to be taught; to learn (from a teacher); to study (under someone)" },
+        { "zh": "练习；习得（技能或才艺）", "en": "to get into the habit of; to acquire a skill" }
+      ]
+    },
+    {
+      "lemma": "食べる",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["食べる", "たべる", "食べます", "食べて", "食べた", "食べない", "食べられる", "食べよう"],
+      "readings": [
+        { "kana": "たべる", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "吃；食用；进餐", "en": "to eat" },
+        { "zh": "谋生；靠…生活", "en": "to live on (e.g. a salary); to make a living; to survive" }
+      ]
+    },
+    {
+      "lemma": "する",
+      "pos": "サ変",
+      "transitivity": "他动词",
+      "surfaces": ["する", "します", "して", "した", "しない", "できる", "しよう"],
+      "readings": [
+        { "kana": "する", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "做；干；办；从事", "en": "to do; to carry out; to perform" },
+        { "zh": "引起；造成；产生（声响/气味/感觉）", "en": "to cause to be; to turn into; to feel; to smell; to hear" },
+        { "zh": "穿戴；佩戴；呈现（样子）", "en": "to wear (small items, accessories); to put on" },
+        { "zh": "花费（时间/金钱）；价值", "en": "to cost; to spend (time); to be worth" }
+      ]
+    },
+    {
+      "lemma": "来る",
+      "pos": "カ変",
+      "transitivity": "自动词",
+      "surfaces": ["来る", "くる", "来ます", "来て", "来た", "来ない", "来られる", "来よう"],
+      "readings": [
+        { "kana": "くる", "pitches": [1], "primary": true },
+        { "kana": "きたる", "pitches": [2, 0], "primary": false }
+      ],
+      "senses": [
+        { "zh": "来；来到；前来", "en": "to come (spatially or temporally); to approach; to arrive", "readings": ["くる"] },
+        { "zh": "到来；来临；源于", "en": "to come due; to derive from; to stem from", "readings": ["くる"] },
+        { "zh": "即将到来的；下一个", "en": "coming; next; forthcoming", "readings": ["きたる"] }
+      ]
+    },
+    {
+      "lemma": "見る",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["見る", "みる", "見ます", "見て", "見た", "見ない", "見られる", "見よう"],
+      "readings": [
+        { "kana": "みる", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "看；看见；观看；注视", "en": "to see; to look; to watch; to view; to observe" },
+        { "zh": "查看；检查；判断", "en": "to examine; to look over; to assess" },
+        { "zh": "照顾；照看；经历", "en": "to look after; to experience; to try" }
+      ]
+    },
+    {
+      "lemma": "高い",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["高い", "たかい", "高くない", "高かった", "高くて", "高ければ"],
+      "readings": [
+        { "kana": "たかい", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "高（高度/海拔/地位）", "en": "high; tall" },
+        { "zh": "贵；昂贵；高价", "en": "expensive; high-priced" },
+        { "zh": "高（程度/水准/声音）", "en": "above average (in degree, quality, volume); loud" }
+      ]
+    },
+    {
+      "lemma": "静か",
+      "pos": "な形",
+      "transitivity": "",
+      "surfaces": ["静か", "静かだ", "静かな", "静かに", "静かです", "しずか"],
+      "readings": [
+        { "kana": "しずか", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "安静；寂静；宁静", "en": "quiet; silent; peaceful" },
+        { "zh": "平稳；缓慢；不急躁", "en": "slow; calm; steady; restful" }
+      ]
+    },
+    {
+      "lemma": "飲む",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["飲む", "のむ", "飲みます", "飲んで", "飲んだ"],
+      "readings": [
+        { "kana": "のむ", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "喝；饮；吞服（药等）", "en": "to drink; to gulp; to swallow; to take (medicine)" },
+        { "zh": "接受（条件/要求）；忍气吞声", "en": "to accept (demands, conditions); to suppress (tears, feelings)" }
+      ]
+    },
+    {
+      "lemma": "読む",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["読む", "よむ", "読みます", "読んで", "読んだ"],
+      "readings": [
+        { "kana": "よむ", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "读；阅读；念", "en": "to read" },
+        { "zh": "推测；洞察；读懂", "en": "to guess; to predict; to read (someone's thoughts)" }
+      ]
+    },
+    {
+      "lemma": "書く",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["書く", "かく", "書きます", "書いて", "書いた"],
+      "readings": [
+        { "kana": "かく", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "写；书写；写作；绘制", "en": "to write; to compose; to pen; to draw" }
+      ]
+    },
+    {
+      "lemma": "話す",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["話す", "はなす", "話します", "話して", "話した"],
+      "readings": [
+        { "kana": "はなす", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "说；讲；交谈；说明", "en": "to talk; to speak; to converse; to tell" }
+      ]
+    },
+    {
+      "lemma": "聞く",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["聞く", "きく", "聞きます", "聞いて", "聞いた"],
+      "readings": [
+        { "kana": "きく", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "听；听见；倾听", "en": "to hear; to listen (to)" },
+        { "zh": "问；打听；询问", "en": "to ask; to enquire; to query" }
+      ]
+    },
+    {
+      "lemma": "買う",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["買う", "かう", "買います", "買って", "買った", "買いに", "買おう"],
+      "readings": [
+        { "kana": "かう", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "买；购买", "en": "to buy; to purchase" },
+        { "zh": "重视；评价；招致", "en": "to value; to appreciate; to incur (anger, displeasure)" }
+      ]
+    },
+    {
+      "lemma": "待つ",
+      "pos": "五段",
+      "transitivity": "他・自动词",
+      "surfaces": ["待つ", "まつ", "待ちます", "待って", "待った"],
+      "readings": [
+        { "kana": "まつ", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "等；等待；期待", "en": "to wait; to await; to look forward to" }
+      ]
+    },
+    {
+      "lemma": "知る",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["知る", "しる", "知ります", "知って", "知った", "知らない"],
+      "readings": [
+        { "kana": "しる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "知道；了解；认识；体会", "en": "to know; to be aware of; to understand; to be acquainted with" }
+      ]
+    },
+    {
+      "lemma": "分かる",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["分かる", "わかる", "わかります", "分かった", "わかった", "わからない"],
+      "readings": [
+        { "kana": "わかる", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "明白；理解；懂", "en": "to understand; to comprehend; to grasp" },
+        { "zh": "判明；清楚；知晓", "en": "to become clear; to be known; to be identified" }
+      ]
+    },
+    {
+      "lemma": "言う",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["言う", "いう", "ゆう", "言います", "言って", "言った"],
+      "readings": [
+        { "kana": "いう", "pitches": [0], "primary": true },
+        { "kana": "ゆう", "pitches": [0], "primary": false }
+      ],
+      "senses": [
+        { "zh": "说；讲；称作；表示", "en": "to say; to utter; to declare; to be called" }
+      ]
+    },
+    {
+      "lemma": "会う",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["会う", "あう", "会います", "会って", "会った"],
+      "readings": [
+        { "kana": "あう", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "见面；会面；遇到；遭遇", "en": "to meet; to encounter; to see" }
+      ]
+    },
+    {
+      "lemma": "借りる",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["借りる", "かりる", "借ります", "借りて", "借りた"],
+      "readings": [
+        { "kana": "かりる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "借；借入；租借", "en": "to borrow; to have a loan; to rent; to lease" }
+      ]
+    },
+    {
+      "lemma": "寝る",
+      "pos": "一段",
+      "transitivity": "自动词",
+      "surfaces": ["寝る", "ねる", "寝ます", "寝て", "寝た"],
+      "readings": [
+        { "kana": "ねる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "睡觉；就寝；躺下", "en": "to sleep; to go to bed; to lie down" }
+      ]
+    },
+    {
+      "lemma": "着る",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["着る", "きる", "着ます", "着て", "着た"],
+      "readings": [
+        { "kana": "きる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "穿（上衣/衣服）", "en": "to wear (in Japanese, from the shoulders down); to put on" }
+      ]
+    },
+    {
+      "lemma": "死ぬ",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["死ぬ", "しぬ", "死にます", "死んで", "死んだ"],
+      "readings": [
+        { "kana": "しぬ", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "死；死亡；逝世", "en": "to die; to pass away" }
+      ]
+    },
+    {
+      "lemma": "ある",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["ある", "有る", "在る", "あります", "あって", "あった"],
+      "readings": [
+        { "kana": "ある", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "有；存在（无生命事物）", "en": "to be; to exist; to live" },
+        { "zh": "拥有；发生；举行", "en": "to have; to occur; to happen; to be held" }
+      ]
+    },
+    {
+      "lemma": "いる",
+      "pos": "一段",
+      "transitivity": "自动词",
+      "surfaces": ["いる", "居る", "います", "いて", "いた"],
+      "readings": [
+        { "kana": "いる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "在；有（有生命的人或动物）", "en": "to be (of animate objects); to exist; to stay" }
+      ]
+    },
+    {
+      "lemma": "あげる",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["あげる", "上げる", "あげます", "あげて", "あげた"],
+      "readings": [
+        { "kana": "あげる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "给；赠送", "en": "to give; to present" },
+        { "zh": "举起；提高；完成", "en": "to raise; to elevate; to finish" }
+      ]
+    },
+    {
+      "lemma": "もらう",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["もらう", "貰う", "もらいます", "もらって", "もらった"],
+      "readings": [
+        { "kana": "もらう", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "收到；得到；领取", "en": "to receive; to take; to accept; to get" }
+      ]
+    },
+    {
+      "lemma": "くれる",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["くれる", "呉れる", "くれます", "くれて", "くれた"],
+      "readings": [
+        { "kana": "くれる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "给（我或我方）", "en": "to give (to the speaker or someone close to the speaker)" }
+      ]
+    },
+    {
+      "lemma": "問う",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["問う", "とう", "問います", "問うて", "問うた"],
+      "readings": [
+        { "kana": "とう", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "问；询问；追究；计较", "en": "to ask; to inquire; to question; to charge (with)" }
+      ]
+    },
+    {
+      "lemma": "出る",
+      "pos": "一段",
+      "transitivity": "自动词",
+      "surfaces": ["出る", "でる", "出ます", "出て", "出た"],
+      "readings": [
+        { "kana": "でる", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "出去；离开；出现；参加", "en": "to leave; to exit; to appear; to attend" }
+      ]
+    },
+    {
+      "lemma": "入る",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["入る", "はいる", "入ります", "入って", "入った"],
+      "readings": [
+        { "kana": "はいる", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "进入；进来；加入；容纳", "en": "to enter; to go into; to join; to fit in" }
+      ]
+    },
+    {
+      "lemma": "帰る",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["帰る", "かえる", "帰ります", "帰って", "帰った"],
+      "readings": [
+        { "kana": "かえる", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "回去；归来；回家", "en": "to return; to come home; to go home" }
+      ]
+    },
+    {
+      "lemma": "起きる",
+      "pos": "一段",
+      "transitivity": "自动词",
+      "surfaces": ["起きる", "おきる", "起きます", "起きて", "起きた"],
+      "readings": [
+        { "kana": "おきる", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "起床；醒来；发生", "en": "to get up; to wake up; to occur; to happen" }
+      ]
+    },
+    {
+      "lemma": "走る",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["走る", "はしる", "走ります", "走って", "走った"],
+      "readings": [
+        { "kana": "はしる", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "跑；奔跑；行驶", "en": "to run; to travel (of a vehicle); to rush" }
+      ]
+    },
+    {
+      "lemma": "歩く",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["歩く", "あるく", "歩きます", "歩いて", "歩いた"],
+      "readings": [
+        { "kana": "あるく", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "走；步行；行走", "en": "to walk; to go on foot" }
+      ]
+    },
+    {
+      "lemma": "泳ぐ",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["泳ぐ", "およぐ", "泳ぎます", "泳いで", "泳いだ"],
+      "readings": [
+        { "kana": "およぐ", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "游泳；游动", "en": "to swim" }
+      ]
+    },
+    {
+      "lemma": "遊ぶ",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["遊ぶ", "あそぶ", "遊びます", "遊んで", "遊んだ"],
+      "readings": [
+        { "kana": "あそぶ", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "玩；游玩；娱乐；拜访", "en": "to play; to enjoy oneself; to hang out" }
+      ]
+    },
+    {
+      "lemma": "作る",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["作る", "つくる", "作ります", "作って", "作った"],
+      "readings": [
+        { "kana": "つくる", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "制作；制造；做（饭菜等）", "en": "to make; to produce; to manufacture; to cook" }
+      ]
+    },
+    {
+      "lemma": "使う",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["使う", "つかう", "使います", "使って", "使った"],
+      "readings": [
+        { "kana": "つかう", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "使用；用；花费", "en": "to use; to make use of; to spend (money, time)" }
+      ]
+    },
+    {
+      "lemma": "持つ",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["持つ", "もつ", "持ちます", "持って", "持った"],
+      "readings": [
+        { "kana": "もつ", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "拿；持有；拥有；维持", "en": "to hold (in one's hand); to carry; to possess; to last" }
+      ]
+    },
+    {
+      "lemma": "取る",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["取る", "とる", "取ります", "取って", "取った"],
+      "readings": [
+        { "kana": "とる", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "拿取；取得；获得；采取", "en": "to take; to pick up; to obtain; to adopt" }
+      ]
+    },
+    {
+      "lemma": "教える",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["教える", "おしえる", "教えます", "教えて", "教えた"],
+      "readings": [
+        { "kana": "おしえる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "教；教导；告诉；指点", "en": "to teach; to instruct; to tell; to inform" }
+      ]
+    },
+    {
+      "lemma": "覚える",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["覚える", "おぼえる", "覚えます", "覚えて", "覚えた"],
+      "readings": [
+        { "kana": "おぼえる", "pitches": [3], "primary": true }
+      ],
+      "senses": [
+        { "zh": "记住；记忆；学会；感到", "en": "to memorize; to remember; to learn; to feel" }
+      ]
+    },
+    {
+      "lemma": "忘れる",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["忘れる", "わすれる", "忘れます", "忘れて", "忘れた"],
+      "readings": [
+        { "kana": "わすれる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "忘记；遗忘；忘带", "en": "to forget; to leave behind" }
+      ]
+    },
+    {
+      "lemma": "考える",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["考える", "かんがえる", "考えます", "考えて", "考えた"],
+      "readings": [
+        { "kana": "かんがえる", "pitches": [4, 3], "primary": true }
+      ],
+      "senses": [
+        { "zh": "思考；考虑；认为；想出", "en": "to think (about); to consider; to devise" }
+      ]
+    },
+    {
+      "lemma": "思う",
+      "pos": "五段",
+      "transitivity": "他动词",
+      "surfaces": ["思う", "おもう", "思います", "思って", "思った"],
+      "readings": [
+        { "kana": "おもう", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "想；认为；觉得；怀念", "en": "to think; to feel; to believe; to expect" }
+      ]
+    },
+    {
+      "lemma": "始める",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["始める", "はじめる", "始めます", "始めて", "始めた"],
+      "readings": [
+        { "kana": "はじめる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "开始；着手", "en": "to start; to begin; to open" }
+      ]
+    },
+    {
+      "lemma": "終わる",
+      "pos": "五段",
+      "transitivity": "自・他动词",
+      "surfaces": ["終わる", "おわる", "終わります", "終わって", "終わった"],
+      "readings": [
+        { "kana": "おわる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "结束；完毕；完成", "en": "to end; to finish; to close" }
+      ]
+    },
+    {
+      "lemma": "開ける",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["開ける", "あける", "開けます", "開けて", "開けた"],
+      "readings": [
+        { "kana": "あける", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "打开（门/窗等）；腾出（位置/时间）", "en": "to open (a door, etc.); to unwrap; to make space" }
+      ]
+    },
+    {
+      "lemma": "閉める",
+      "pos": "一段",
+      "transitivity": "他动词",
+      "surfaces": ["閉める", "しめる", "閉めます", "閉めて", "閉めた"],
+      "readings": [
+        { "kana": "しめる", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "关闭；关上（门/窗等）", "en": "to close; to shut" }
+      ]
+    },
+    {
+      "lemma": "立つ",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["立つ", "たつ", "立ちます", "立って", "立った"],
+      "readings": [
+        { "kana": "たつ", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "站；站立；动身；经过（时间）", "en": "to stand; to rise; to depart; to pass (of time)" }
+      ]
+    },
+    {
+      "lemma": "座る",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["座る", "すわる", "座ります", "座って", "座った"],
+      "readings": [
+        { "kana": "すわる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "坐；就座", "en": "to sit; to squat" }
+      ]
+    },
+    {
+      "lemma": "乗る",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["乗る", "のる", "乗ります", "乗って", "乗った"],
+      "readings": [
+        { "kana": "のる", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "乘坐；骑；登上；刊登", "en": "to get on (train, plane, etc.); to ride; to appear in print" }
+      ]
+    },
+    {
+      "lemma": "降りる",
+      "pos": "一段",
+      "transitivity": "自动词",
+      "surfaces": ["降りる", "おりる", "降ります", "降りて", "降りた"],
+      "readings": [
+        { "kana": "おりる", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "下（车/楼梯/山）；降落", "en": "to descend; to get off; to disembark" }
+      ]
+    },
+    {
+      "lemma": "働く",
+      "pos": "五段",
+      "transitivity": "自动词",
+      "surfaces": ["働く", "はたらく", "働きます", "働いて", "働いた"],
+      "readings": [
+        { "kana": "はたらく", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "工作；劳动；起作用", "en": "to work; to labor; to function" }
+      ]
+    },
+    {
+      "lemma": "休む",
+      "pos": "五段",
+      "transitivity": "自・他动词",
+      "surfaces": ["休む", "やすむ", "休みます", "休んで", "休んだ"],
+      "readings": [
+        { "kana": "やすむ", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "休息；歇息；请假；缺席", "en": "to be absent; to take a day off; to rest" }
+      ]
+    },
+    {
+      "lemma": "勉強する",
+      "pos": "サ変",
+      "transitivity": "自・他动词",
+      "surfaces": ["勉強する", "勉強", "勉強します", "勉強して", "勉強した", "べんきょうする", "べんきょう"],
+      "readings": [
+        { "kana": "べんきょうする", "pitches": [0], "primary": true },
+        { "kana": "べんきょう", "pitches": [0], "primary": false }
+      ],
+      "senses": [
+        { "zh": "学习；用功；研究", "en": "to study; to work hard at" },
+        { "zh": "（商人）优惠；减价", "en": "to sell at a discount; to reduce the price" }
+      ]
+    },
+    {
+      "lemma": "説明する",
+      "pos": "サ変",
+      "transitivity": "他动词",
+      "surfaces": ["説明する", "説明", "説明します", "せつめいする", "せつめい"],
+      "readings": [
+        { "kana": "せつめいする", "pitches": [0], "primary": true },
+        { "kana": "せつめい", "pitches": [0], "primary": false }
+      ],
+      "senses": [
+        { "zh": "说明；解释；阐述", "en": "to explain; to account for; to illustrate" }
+      ]
+    },
+    {
+      "lemma": "確認する",
+      "pos": "サ変",
+      "transitivity": "他动词",
+      "surfaces": ["確認する", "確認", "確認します", "かくにんする", "かくにん"],
+      "readings": [
+        { "kana": "かくにんする", "pitches": [0], "primary": true },
+        { "kana": "かくにん", "pitches": [0], "primary": false }
+      ],
+      "senses": [
+        { "zh": "确认；核实；证实", "en": "to confirm; to verify; to make sure" }
+      ]
+    },
+    {
+      "lemma": "連絡する",
+      "pos": "サ変",
+      "transitivity": "自・他动词",
+      "surfaces": ["連絡する", "連絡", "連絡します", "れんらくする", "れんらく"],
+      "readings": [
+        { "kana": "れんらくする", "pitches": [0], "primary": true },
+        { "kana": "れんらく", "pitches": [0], "primary": false }
+      ],
+      "senses": [
+        { "zh": "联系；联络；通知", "en": "to contact; to get in touch; to notify" }
+      ]
+    },
+    {
+      "lemma": "いらっしゃる",
+      "pos": "五段・尊敬",
+      "transitivity": "自动词",
+      "surfaces": ["いらっしゃる", "いらっしゃいます", "いらっしゃって"],
+      "readings": [
+        { "kana": "いらっしゃる", "pitches": [4], "primary": true }
+      ],
+      "senses": [
+        { "zh": "去；来；在（「行く・来る・いる」的尊敬语）", "en": "to go; to come; to be (honorific)" }
+      ]
+    },
+    {
+      "lemma": "参る",
+      "pos": "五段・謙譲",
+      "transitivity": "自动词",
+      "surfaces": ["参る", "まいる", "参ります", "参って", "参った"],
+      "readings": [
+        { "kana": "まいる", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "去；来（「行く・来る」的谦让语）", "en": "to go; to come (humble)" },
+        { "zh": "受不了；甘拜下风；参拜", "en": "to be defeated; to be nonplussed; to visit a shrine" }
+      ]
+    },
+    {
+      "lemma": "召し上がる",
+      "pos": "五段・尊敬",
+      "transitivity": "他动词",
+      "surfaces": ["召し上がる", "めしあがる", "召し上がります"],
+      "readings": [
+        { "kana": "めしあがる", "pitches": [4], "primary": true }
+      ],
+      "senses": [
+        { "zh": "吃；喝（「食べる・飲む」的尊敬语）", "en": "to eat; to drink (honorific)" }
+      ]
+    },
+    {
+      "lemma": "いただく",
+      "pos": "五段・謙譲",
+      "transitivity": "他动词",
+      "surfaces": ["いただく", "頂く", "いただきます", "いただいて"],
+      "readings": [
+        { "kana": "いただく", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "领受；承蒙；吃；喝（「もらう・食べる・飲む」的谦让语）", "en": "to receive; to get; to eat; to drink (humble)" }
+      ]
+    },
+    {
+      "lemma": "いい",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["いい", "良い", "よい", "よかった", "よくない"],
+      "readings": [
+        { "kana": "いい", "pitches": [1], "primary": true },
+        { "kana": "よい", "pitches": [1], "primary": false }
+      ],
+      "senses": [
+        { "zh": "好；优秀；合适；可以", "en": "good; excellent; fine; nice; sufficient" }
+      ]
+    },
+    {
+      "lemma": "安い",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["安い", "やすい", "安くない", "安かった"],
+      "readings": [
+        { "kana": "やすい", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "便宜；低廉；安稳", "en": "cheap; inexpensive; peaceful" }
+      ]
+    },
+    {
+      "lemma": "大きい",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["大きい", "おおきい", "大きくない", "大きかった"],
+      "readings": [
+        { "kana": "おおきい", "pitches": [3], "primary": true }
+      ],
+      "senses": [
+        { "zh": "大；宽广；响亮；重大", "en": "big; large; great; loud" }
+      ]
+    },
+    {
+      "lemma": "小さい",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["小さい", "ちいさい", "小さくない", "小さかった"],
+      "readings": [
+        { "kana": "ちいさい", "pitches": [3], "primary": true }
+      ],
+      "senses": [
+        { "zh": "小；细微；低微", "en": "small; little; tiny" }
+      ]
+    },
+    {
+      "lemma": "新しい",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["新しい", "あたらしい", "新しくない", "新しかった"],
+      "readings": [
+        { "kana": "あたらしい", "pitches": [4], "primary": true }
+      ],
+      "senses": [
+        { "zh": "新；新鲜；最新", "en": "new; novel; fresh; recent" }
+      ]
+    },
+    {
+      "lemma": "古い",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["古い", "ふるい", "古くない", "古かった"],
+      "readings": [
+        { "kana": "ふるい", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "旧；古老；过时", "en": "old; aged; ancient; out-of-date" }
+      ]
+    },
+    {
+      "lemma": "悪い",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["悪い", "わるい", "悪くない", "悪かった"],
+      "readings": [
+        { "kana": "わるい", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "坏；不好；有害；抱歉", "en": "bad; poor; inferior; wrong; sorry" }
+      ]
+    },
+    {
+      "lemma": "難しい",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["難しい", "むずかしい", "難しくない"],
+      "readings": [
+        { "kana": "むずかしい", "pitches": [4, 0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "难；困难；复杂；棘手", "en": "difficult; hard; complicated" }
+      ]
+    },
+    {
+      "lemma": "楽しい",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["楽しい", "たのしい", "楽しくない"],
+      "readings": [
+        { "kana": "たのしい", "pitches": [3], "primary": true }
+      ],
+      "senses": [
+        { "zh": "快乐；愉快；有趣", "en": "enjoyable; fun; pleasant" }
+      ]
+    },
+    {
+      "lemma": "面白い",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["面白い", "おもしろい", "面白くない"],
+      "readings": [
+        { "kana": "おもしろい", "pitches": [4], "primary": true }
+      ],
+      "senses": [
+        { "zh": "有趣；有意思；滑稽", "en": "interesting; fascinating; amusing; funny" }
+      ]
+    },
+    {
+      "lemma": "美味しい",
+      "pos": "い形",
+      "transitivity": "",
+      "surfaces": ["美味しい", "おいしい", "美味しくない"],
+      "readings": [
+        { "kana": "おいしい", "pitches": [3, 0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "好吃；美味；可口；划算", "en": "delicious; tasty; sweet; attractive (offer)" }
+      ]
+    },
+    {
+      "lemma": "綺麗",
+      "pos": "な形",
+      "transitivity": "",
+      "surfaces": ["綺麗", "きれい", "綺麗だ", "綺麗な"],
+      "readings": [
+        { "kana": "きれい", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "漂亮；美丽；干净；整洁", "en": "pretty; lovely; beautiful; clean; tidy" }
+      ]
+    },
+    {
+      "lemma": "元気",
+      "pos": "な形・名词",
+      "transitivity": "",
+      "surfaces": ["元気", "げんき", "元気だ", "元気な", "元気です"],
+      "readings": [
+        { "kana": "げんき", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "精神；精力；健康；有活力", "en": "lively; full of spirit; energetic; healthy; well" }
+      ]
+    },
+    {
+      "lemma": "便利",
+      "pos": "な形",
+      "transitivity": "",
+      "surfaces": ["便利", "べんり", "便利だ", "便利な"],
+      "readings": [
+        { "kana": "べんり", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "方便；便利；实用", "en": "convenient; handy; useful" }
+      ]
+    },
+    {
+      "lemma": "大切",
+      "pos": "な形",
+      "transitivity": "",
+      "surfaces": ["大切", "たいせつ", "大切だ", "大切な"],
+      "readings": [
+        { "kana": "たいせつ", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "重要；宝贵；珍重", "en": "important; significant; precious; valuable" }
+      ]
+    },
+    {
+      "lemma": "有名",
+      "pos": "な形",
+      "transitivity": "",
+      "surfaces": ["有名", "ゆうめい", "有名だ", "有名な"],
+      "readings": [
+        { "kana": "ゆうめい", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "有名；著名；知名", "en": "famous; well-known" }
+      ]
+    },
+    {
+      "lemma": "大丈夫",
+      "pos": "な形",
+      "transitivity": "",
+      "surfaces": ["大丈夫", "だいじょうぶ", "大丈夫です"],
+      "readings": [
+        { "kana": "だいじょうぶ", "pitches": [3], "primary": true }
+      ],
+      "senses": [
+        { "zh": "没关系；不要紧；安全；可靠", "en": "safe; secure; alright; OK; no problem" }
+      ]
+    },
+    {
+      "lemma": "天気",
+      "pos": "名词",
+      "transitivity": "",
+      "surfaces": ["天気", "てんき"],
+      "readings": [
+        { "kana": "てんき", "pitches": [1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "天气；气象；晴天", "en": "weather; the elements; fair weather" }
+      ]
+    },
+    {
+      "lemma": "日本",
+      "pos": "名词",
+      "transitivity": "",
+      "surfaces": ["日本", "にほん", "にっぽん"],
+      "readings": [
+        { "kana": "にほん", "pitches": [2], "primary": true },
+        { "kana": "にっぽん", "pitches": [3], "primary": false }
+      ],
+      "senses": [
+        { "zh": "日本", "en": "Japan" }
+      ]
+    },
+    {
+      "lemma": "日本語",
+      "pos": "名词",
+      "transitivity": "",
+      "surfaces": ["日本語", "にほんご"],
+      "readings": [
+        { "kana": "にほんご", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "日语；日本语", "en": "Japanese (language)" }
+      ]
+    },
+    {
+      "lemma": "東京",
+      "pos": "专有名词",
+      "transitivity": "",
+      "surfaces": ["東京", "とうきょう"],
+      "readings": [
+        { "kana": "とうきょう", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "东京（日本首都）", "en": "Tokyo (capital of Japan)" }
+      ]
+    },
+    {
+      "lemma": "池袋",
+      "pos": "专有名词",
+      "transitivity": "",
+      "surfaces": ["池袋", "いけぶくろ"],
+      "readings": [
+        { "kana": "いけぶくろ", "pitches": [3], "primary": true }
+      ],
+      "senses": [
+        { "zh": "池袋（东京都丰岛区繁华商业地名）", "en": "Ikebukuro (major commercial and transit district in Tokyo)" }
+      ]
+    },
+    {
+      "lemma": "コーヒー",
+      "pos": "名词",
+      "transitivity": "",
+      "surfaces": ["コーヒー", "珈琲", "こーひー"],
+      "readings": [
+        { "kana": "こーひー", "pitches": [3], "primary": true }
+      ],
+      "senses": [
+        { "zh": "咖啡", "en": "coffee" }
+      ]
+    },
+    {
+      "lemma": "会社",
+      "pos": "名词",
+      "transitivity": "",
+      "surfaces": ["会社", "かいしゃ", "御社", "おんしゃ", "弊社", "へいしゃ"],
+      "readings": [
+        { "kana": "かいしゃ", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "公司；企业；商行", "en": "company; corporation" },
+        { "zh": "职场；上班的地方", "en": "workplace" }
+      ]
+    },
+    {
+      "lemma": "仕事",
+      "pos": "名词・サ変",
+      "transitivity": "",
+      "surfaces": ["仕事", "しごと"],
+      "readings": [
+        { "kana": "しごと", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "工作；职业；任务；功", "en": "work; job; labor; task; occupation" }
+      ]
+    },
+    {
+      "lemma": "電話",
+      "pos": "名词・サ変",
+      "transitivity": "",
+      "surfaces": ["電話", "でんわ"],
+      "readings": [
+        { "kana": "でんわ", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "电话；打电话", "en": "telephone call; phone call; telephone (device)" }
+      ]
+    },
+    {
+      "lemma": "電車",
+      "pos": "名词",
+      "transitivity": "",
+      "surfaces": ["電車", "でんしゃ"],
+      "readings": [
+        { "kana": "でんしゃ", "pitches": [0, 1], "primary": true }
+      ],
+      "senses": [
+        { "zh": "电车；电动列车", "en": "train; electric train" }
+      ]
+    },
+    {
+      "lemma": "学校",
+      "pos": "名词",
+      "transitivity": "",
+      "surfaces": ["学校", "がっこう"],
+      "readings": [
+        { "kana": "がっこう", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "学校；学院", "en": "school" }
+      ]
+    },
+    {
+      "lemma": "先生",
+      "pos": "名词",
+      "transitivity": "",
+      "surfaces": ["先生", "せんせい"],
+      "readings": [
+        { "kana": "せんせい", "pitches": [3], "primary": true }
+      ],
+      "senses": [
+        { "zh": "老师；教师；教授", "en": "teacher; instructor; master" },
+        { "zh": "医生；律师；议员等尊称", "en": "doctor; lawyer; honorific title for professionals" }
+      ]
+    },
+    {
+      "lemma": "学生",
+      "pos": "名词",
+      "transitivity": "",
+      "surfaces": ["学生", "がくせい"],
+      "readings": [
+        { "kana": "がくせい", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "学生（尤指大学生）", "en": "student (esp. university student)" }
+      ]
+    },
+    {
+      "lemma": "時間",
+      "pos": "名词",
+      "transitivity": "",
+      "surfaces": ["時間", "じかん"],
+      "readings": [
+        { "kana": "じかん", "pitches": [0], "primary": true }
+      ],
+      "senses": [
+        { "zh": "时间；时刻；小时", "en": "time; hour; period" }
+      ]
+    },
+    {
+      "lemma": "今日",
+      "pos": "名词・副词",
+      "transitivity": "",
+      "surfaces": ["今日", "きょう", "こんにち"],
+      "readings": [
+        { "kana": "きょう", "pitches": [1], "primary": true },
+        { "kana": "こんにち", "pitches": [1], "primary": false }
+      ],
+      "senses": [
+        { "zh": "今天；今日", "en": "today; this day", "readings": ["きょう"] },
+        { "zh": "现今；如今", "en": "these days; recently; nowadays", "readings": ["こんにち"] }
+      ]
+    },
+    {
+      "lemma": "明日",
+      "pos": "名词・副词",
+      "transitivity": "",
+      "surfaces": ["明日", "あした", "あす", "みょうにち"],
+      "readings": [
+        { "kana": "あした", "pitches": [0, 3], "primary": true },
+        { "kana": "あす", "pitches": [2, 0], "primary": false },
+        { "kana": "みょうにち", "pitches": [1], "primary": false }
+      ],
+      "senses": [
+        { "zh": "明天；明日", "en": "tomorrow" },
+        { "zh": "未来；将来", "en": "near future" }
+      ]
+    },
+    {
+      "lemma": "私",
+      "pos": "代名词",
+      "transitivity": "",
+      "surfaces": ["私", "わたし", "わたくし"],
+      "readings": [
+        { "kana": "わたし", "pitches": [0], "primary": true },
+        { "kana": "わたくし", "pitches": [0], "primary": false }
+      ],
+      "senses": [
+        { "zh": "我；本人", "en": "I; me" }
+      ]
+    },
+    {
+      "lemma": "ありがとう",
+      "pos": "感叹词",
+      "transitivity": "",
+      "surfaces": ["ありがとう", "ありがとうございます", "有難う"],
+      "readings": [
+        { "kana": "ありがとう", "pitches": [2], "primary": true }
+      ],
+      "senses": [
+        { "zh": "谢谢；感谢", "en": "thank you; thanks" }
+      ]
+    },
+    {
+      "lemma": "すみません",
+      "pos": "感叹词",
+      "transitivity": "",
+      "surfaces": ["すみません", "すいません"],
+      "readings": [
+        { "kana": "すみません", "pitches": [4], "primary": true }
+      ],
+      "senses": [
+        { "zh": "对不起；不好意思；劳驾；谢谢", "en": "excuse me; pardon me; I'm sorry; thank you" }
+      ]
+    }
+  ]
+}

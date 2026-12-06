@@ -168,6 +168,18 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var focusedFormsTarget: Inflection.Target? = null
     private var formsReturnToSegments = false
     private var formsPickAction: ((text: String, reading: String) -> Unit)? = null
+    private var formsSwitchChineseAction: (() -> Unit)? = null
+    /** Engine thread only: built-in Japanese dictionary opened lazily from `jp_dict.kdic`. */
+    private var japaneseDict: JapaneseDict? = null
+    private var japaneseDictTried = false
+    private val grammarPatternsState = androidx.compose.runtime.mutableStateOf<List<GrammarPatterns.Pattern>>(emptyList())
+    private var grammarPatternsLoaded = false
+    private var vocabStore: VocabStore? = null
+    private val savedVocabState = androidx.compose.runtime.mutableStateOf<List<VocabItem>>(emptyList())
+    private var vocabWatchJob: Job? = null
+    private var japaneseSpeaker: JapaneseSpeaker? = null
+    private val speakerState = androidx.compose.runtime.mutableStateOf(JapaneseSpeaker.State())
+    private var speakerWatchJob: Job? = null
     private var kanjiScript: KanjiScript? = null
     private var detailsToken = 0
     private var popupOverlayActive = false
@@ -517,8 +529,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         LearningData.attach(::clearLearning)
         mode = settings.usable(memory()?.current?.lastMode ?: mode)
         emojiPanel = null
+        formsPanel = null
         quickPanel = null
         clipboardPanel = null
+        ensureVocabStore()
         engine.post {
             if (rimeReady) Rime.shutdown()
             rimeReady = false
@@ -1039,7 +1053,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Keeps popup overlay, detail-bar, and quick-paste obscuring state synchronized with [inlineAutofill]. */
     private fun syncAutofillObscured() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            inlineAutofill?.obscured = popupOverlayActive || (::detailsBar.isInitialized && detailsBar.current != null) || quickStripWanted
+            val showingFusedPanel = ::panelHost.isInitialized && formsPanel != null && panelHost.getChildAt(0) === formsPanel
+            inlineAutofill?.obscured = popupOverlayActive ||
+                showingFusedPanel ||
+                (::detailsBar.isInitialized && detailsBar.current != null) ||
+                quickStripWanted
         }
     }
 
@@ -1056,12 +1074,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun updateHeaderVisibility() {
         if (!::detailsBar.isInitialized) return
-        val showingDetails = detailsBar.current != null
+        val showingFusedPanel = ::panelHost.isInitialized && formsPanel != null && panelHost.getChildAt(0) === formsPanel
+        val showingDetails = !showingFusedPanel && detailsBar.current != null
         val detailsVis = if (showingDetails) View.VISIBLE else View.GONE
         if (detailsBar.visibility != detailsVis) detailsBar.visibility = detailsVis
-        val barContainerVis = if (showingDetails) View.GONE else View.VISIBLE
+        val barContainerVis = if (showingFusedPanel || showingDetails) View.GONE else View.VISIBLE
         if (barContainer.visibility != barContainerVis) barContainer.visibility = barContainerVis
-        val quickVis = if (!showingDetails && quickStripWanted) View.VISIBLE else View.GONE
+        val quickVis = if (!showingFusedPanel && !showingDetails && quickStripWanted) View.VISIBLE else View.GONE
         if (quickStrip.visibility != quickVis) quickStrip.visibility = quickVis
         val candidateVis = if (quickStripWanted) View.GONE else View.VISIBLE
         if (candidateBar.visibility != candidateVis) candidateBar.visibility = candidateVis
@@ -1307,27 +1326,40 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 }
             }
         }
-        detailsBar.show(CandidateDetailsState(info, actions))
-        updateHeaderVisibility()
-        // A Japanese word or sentence also shows its dictionary form, part of speech, and forms
-        // (PLAN §10.1, §10.2).
-        if (mode == Mode.JAPANESE && !direct && !emoji && reading.isNotEmpty()) {
+        val fallbackState = CandidateDetailsState(info, actions)
+        if (mode == Mode.JAPANESE && !direct && !emoji && (reading.isNotEmpty() || text.isNotEmpty())) {
             val topSentence = japaneseCandidates.firstOrNull()?.text
             val segmentsForForms = if (japaneseSegments.size > 1 && text == topSentence) {
                 japaneseSegments.map { seg -> (seg.candidates.firstOrNull()?.value ?: seg.reading) to seg.reading }
             } else {
                 listOf(text to reading)
             }
-            describeJapanese(token, text, reading, segmentsForForms) { chosenText, _ ->
-                commitJapaneseLiteral(chosenText)
-            }
+            val zhSwitch = kanjiScript?.toChinese(text, activeChineseScript())?.takeIf { it != text }
+            resolveAndOpenJapanese(
+                token = token,
+                info = JapaneseResolver.CandidateInfo(
+                    text = text,
+                    reading = reading,
+                    segments = segmentsForForms,
+                    isEmoji = false,
+                    isMixed = false,
+                    chineseSwitch = zhSwitch,
+                ),
+                fallback = fallbackState,
+                returnToSegments = ::panelHost.isInitialized && panelHost.getChildAt(0) === segmentPanel,
+                onPick = { chosenText, _ -> commitJapaneseLiteral(chosenText) },
+                onSwitchChinese = zhSwitch?.let { zh -> { commitJapaneseLiteral(zh) } },
+            )
+            return
         }
+        detailsBar.show(fallbackState)
+        updateHeaderVisibility()
     }
 
     /**
      * Shows Mixed-mode details for [text] (reading, source/shared label, and optional `→ 日` / `→ 中`
-     * script switch), querying Mozc for Japanese candidates, whole Mixed Japanese sentences, or
-     * focused segments so POS and conjugation/keigo forms appear.
+     * script switch), opening the fused Japanese conjugation/dictionary panel directly for Category A/B
+     * Japanese candidates while keeping [CandidateDetailsBar] for Chinese, English, emoji, and phrases.
      */
     private fun showMixedDetails(
         @Suppress("UNUSED_PARAMETER") index: Int,
@@ -1356,6 +1388,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         )
         val info = if (reading.isEmpty()) source else getString(R.string.candidate_details, reading, source)
         val actions = ArrayList<CandidateAction>(2)
+        var zhSwitchSurface: String? = null
         if (!emoji && candidate != null) {
             when (candidate.target) {
                 Lang.CHINESE -> kanjiScript?.toJapanese(text)?.let { ja ->
@@ -1364,6 +1397,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     }
                 }
                 Lang.JAPANESE -> kanjiScript?.toChinese(text, activeChineseScript())?.let { zh ->
+                    zhSwitchSurface = zh.takeIf { it != text }
                     actions += CandidateAction(getString(R.string.candidate_to_chinese, zh)) {
                         applyMixedScriptSwitch(zh, Lang.CHINESE, candidate, focusPiece)
                     }
@@ -1371,35 +1405,50 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 Lang.ENGLISH -> Unit
             }
         }
-        detailsBar.show(CandidateDetailsState(info, actions))
-        updateHeaderVisibility()
-        val hasJapaneseTail = candidate != null && !emoji && (
-            candidate.target == Lang.JAPANESE ||
-                candidate.pieces.lastOrNull()?.typed == Lang.JAPANESE ||
-                hasKana(candidate.pieces.lastOrNull()?.text.orEmpty())
-            )
-        if (hasJapaneseTail && (reading.isNotEmpty() || candidate.pieces.size > 1 || focusPiece != null)) {
-            val raw = composing.toString()
-            val pairs = candidate.pieces.map { it.text to it.reading }.ifEmpty { listOf(text to reading) }
-            val onPickForm: (String, String) -> Unit = if (focusPiece != null) {
-                { chosenText, chosenReading -> lockMixedPieceFromForms(focusPiece, chosenText, chosenReading) }
-            } else {
-                { chosenText, _ -> commitMixedLiteral(chosenText) }
-            }
-            describeJapanese(
-                token = token,
-                text = text,
-                reading = reading,
-                segmentsForForms = pairs,
-                mixedRaw = raw,
-                mixedPiecesForReading = candidate.pieces,
-                onPickForm = onPickForm,
-            )
+        val fallbackState = CandidateDetailsState(info, actions)
+        val prelimInfo = JapaneseResolver.CandidateInfo(
+            text = text,
+            reading = reading,
+            segments = candidate?.pieces?.map { it.text to it.reading }?.ifEmpty { listOf(text to reading) }
+                ?: listOf(text to reading),
+            isEmoji = emoji,
+            isMixed = true,
+            mixedTarget = candidate?.target,
+            mixedLastTyped = candidate?.pieces?.lastOrNull()?.typed,
+            chineseSwitch = zhSwitchSurface,
+        )
+        val hasJapaneseCandidate = candidate != null &&
+            JapaneseResolver.isJapaneseCandidate(prelimInfo) &&
+            (reading.isNotEmpty() || candidate.pieces.size > 1 || focusPiece != null || candidate.target == Lang.JAPANESE)
+        if (!hasJapaneseCandidate) {
+            detailsBar.show(fallbackState)
+            updateHeaderVisibility()
+            return
         }
+        val raw = composing.toString()
+        val returnToSegments = ::panelHost.isInitialized && panelHost.getChildAt(0) === segmentPanel
+        val onPick: (String, String) -> Unit = if (focusPiece != null) {
+            { chosenText, chosenReading -> lockMixedPieceFromForms(focusPiece, chosenText, chosenReading) }
+        } else {
+            { chosenText, _ -> commitMixedLiteral(chosenText) }
+        }
+        val onSwitchChinese: (() -> Unit)? = zhSwitchSurface?.let { zh ->
+            { applyMixedScriptSwitch(zh, Lang.CHINESE, candidate, focusPiece) }
+        }
+        resolveAndOpenJapanese(
+            token = token,
+            info = prelimInfo,
+            fallback = fallbackState,
+            returnToSegments = returnToSegments,
+            mixedRaw = raw,
+            mixedPiecesForReading = candidate.pieces,
+            onPick = onPick,
+            onSwitchChinese = onSwitchChinese,
+        )
     }
 
     /**
-     * Shows details in [detailsBar] when long-pressing item [index] inside [SegmentPanel].
+     * Shows details or opens the fused Japanese panel when long-pressing item [index] inside [SegmentPanel].
      */
     private fun showSegmentDetails(index: Int) {
         if (mode == Mode.MIXED && !direct) {
@@ -1423,75 +1472,124 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val source = getString(R.string.source_japanese)
         val info = if (reading.isEmpty()) source else getString(R.string.candidate_details, reading, source)
         val actions = ArrayList<CandidateAction>(2)
+        val zhSwitch = kanjiScript?.toChinese(cand.text, activeChineseScript())?.takeIf { it != cand.text }
         kanjiScript?.toChinese(cand.text, activeChineseScript())?.let { zh ->
             actions += CandidateAction(getString(R.string.candidate_to_chinese, zh)) {
                 if (focus == japaneseSegments.lastIndex) showKeyboard()
                 reconvert(Candidates.pick(japaneseSegments, focus, zh) ?: return@CandidateAction, focus + 1)
             }
         }
-        detailsBar.show(CandidateDetailsState(info, actions))
-        updateHeaderVisibility()
-        if (reading.isNotEmpty()) {
-            describeJapanese(token, cand.text, reading, listOf(cand.text to reading)) { chosenText, _ ->
-                lockJapaneseSegmentFromForms(focus, chosenText)
-            }
+        val fallbackState = CandidateDetailsState(info, actions)
+        if (reading.isNotEmpty() || cand.text.isNotEmpty()) {
+            resolveAndOpenJapanese(
+                token = token,
+                info = JapaneseResolver.CandidateInfo(
+                    text = cand.text,
+                    reading = reading,
+                    segments = listOf(cand.text to reading),
+                    chineseSwitch = zhSwitch,
+                ),
+                fallback = fallbackState,
+                returnToSegments = true,
+                onPick = { chosenText, _ -> lockJapaneseSegmentFromForms(focus, chosenText) },
+                onSwitchChinese = zhSwitch?.let { zh ->
+                    {
+                        if (focus == japaneseSegments.lastIndex) showKeyboard()
+                        val spans = Candidates.pick(japaneseSegments, focus, zh)
+                        if (spans != null) reconvert(spans, focus + 1)
+                    }
+                },
+            )
+            return
         }
+        detailsBar.show(fallbackState)
+        updateHeaderVisibility()
+    }
+
+    /** Lazily maps `jp_dict.kdic` on the engine thread. */
+    private fun ensureJapaneseDictOnEngine(): JapaneseDict? {
+        if (!japaneseDictTried) {
+            japaneseDictTried = true
+            japaneseDict = JapaneseDict.openAsset(this)
+        }
+        return japaneseDict
+    }
+
+    /** Lazily opens the credential-encrypted local vocabulary bookmark store when unlocked. */
+    private fun ensureVocabStore(): VocabStore? {
+        if (locked) return null
+        val existing = vocabStore
+        if (existing != null) return existing
+        val created = VocabStore(File(filesDir, "keyboard/vocab.json"))
+        vocabStore = created
+        savedVocabState.value = created.items.value
+        vocabWatchJob?.cancel()
+        vocabWatchJob = lifecycleScope.launch {
+            created.items.collect { savedVocabState.value = it }
+        }
+        return created
+    }
+
+    /** Lazily constructs the Japanese pronunciation speaker and observes its state on the main thread. */
+    private fun ensureSpeaker(): JapaneseSpeaker {
+        val existing = japaneseSpeaker
+        if (existing != null) return existing
+        val created = JapaneseSpeaker(this)
+        japaneseSpeaker = created
+        speakerState.value = created.state.value
+        speakerWatchJob?.cancel()
+        speakerWatchJob = lifecycleScope.launch {
+            created.state.collect { speakerState.value = it }
+        }
+        return created
     }
 
     /**
-     * Asks Mozc's dictionary what Japanese candidate matches the current details sheet [token] and
-     * adds its dictionary form, part of speech and, when forms exist for [segmentsForForms], the
-     * Forms pill to Row 2 without disturbing existing action pills.
-     * Notes: the lookup runs on the engine thread; details that closed or changed meanwhile stay put.
+     * Resolves a long-pressed Japanese or Mixed candidate on the engine thread and either opens
+     * [FormsPanel] directly for Category A/B candidates or falls back to [fallback] on [detailsBar].
      */
-    private fun describeJapanese(
+    private fun resolveAndOpenJapanese(
         token: Int,
-        text: String,
-        reading: String,
-        segmentsForForms: List<Pair<String, String>>,
+        info: JapaneseResolver.CandidateInfo,
+        fallback: CandidateDetailsState,
+        returnToSegments: Boolean,
         mixedRaw: String = "",
         mixedPiecesForReading: List<Piece> = emptyList(),
-        onPickForm: ((String, String) -> Unit)? = null,
+        onPick: (text: String, reading: String) -> Unit,
+        onSwitchChinese: (() -> Unit)? = null,
     ) {
         val incog = incognito || sensitive
-        val returnToSegments = ::panelHost.isInitialized && panelHost.getChildAt(0) === segmentPanel
         engine.post {
-            val resolvedPairs = if (mixedPiecesForReading.isNotEmpty()) {
-                mixedPiecePairsOnEngine(mixedPiecesForReading, mixedRaw, incog)
-            } else {
-                segmentsForForms
-            }
-            val lookupReading = reading.ifEmpty { resolvedPairs.joinToString("") { it.second } }
-            val d = if (resolvedPairs.size == 1 && lookupReading.isNotEmpty()) {
-                mozc?.describe(text, lookupReading)
+            val dict = ensureJapaneseDictOnEngine()
+            val loadedPatterns = if (!grammarPatternsLoaded) {
+                runCatching {
+                    assets.open("jp_grammar_patterns.json").bufferedReader(Charsets.UTF_8).use {
+                        GrammarPatterns.parse(it.readText())
+                    }
+                }.getOrNull()
             } else {
                 null
             }
-            val target = Inflection.extractTarget(resolvedPairs, ::describeWord)
+            val resolvedPairs = if (mixedPiecesForReading.isNotEmpty()) {
+                mixedPiecePairsOnEngine(mixedPiecesForReading, mixedRaw, incog)
+            } else {
+                info.segments
+            }
+            val normalizedReading = info.reading.ifEmpty { resolvedPairs.joinToString("") { it.second } }
+            val normalizedInfo = info.copy(reading = normalizedReading, segments = resolvedPairs)
+            val resolved = JapaneseResolver.resolve(normalizedInfo, ::describeWord, dict)
             main.post {
-                if (token != detailsToken) return@post
-                val shown = detailsBar.current ?: return@post
-                val hasForms = target != null && onPickForm != null &&
-                    (resolvedPairs.size == 1 || target.forms.any { target.prefix + it.text + target.suffix != text })
-                val baseEntry = d?.entry ?: target?.word?.text
-                val extra = listOfNotNull(
-                    baseEntry?.takeIf { it != text },
-                    d?.pos?.let(::posLabel)?.let(::getString),
-                ).joinToString(" · ")
-                val updatedActions = if (hasForms) {
-                    shown.actions + CandidateAction(getString(R.string.candidate_forms)) {
-                        openForms(checkNotNull(target), returnToSegments = returnToSegments, onPick = checkNotNull(onPickForm))
-                    }
-                } else {
-                    shown.actions
+                if (loadedPatterns != null && !grammarPatternsLoaded) {
+                    grammarPatternsLoaded = true
+                    grammarPatternsState.value = loadedPatterns
                 }
-                if (extra.isEmpty() && updatedActions.size == shown.actions.size) return@post
-                detailsBar.show(
-                    shown.copy(
-                        info = if (extra.isEmpty()) shown.info else getString(R.string.candidate_word, shown.info, extra),
-                        actions = updatedActions,
-                    ),
-                )
+                if (token != detailsToken) return@post
+                if (resolved != null) {
+                    openFusedPanel(resolved, returnToSegments, onPick, onSwitchChinese)
+                } else {
+                    detailsBar.show(fallback)
+                    updateHeaderVisibility()
+                }
             }
         }
     }
@@ -1536,8 +1634,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         commitMixedLiteral(switched)
     }
 
-    /** Commits [text] directly in place of the current Mixed composition. */
+    /** Commits [text] directly in place of the current Mixed composition, preserving Mixed mode. */
     private fun commitMixedLiteral(text: String) {
+        japaneseSpeaker?.stop()
         showKeyboard()
         mixedLatest = ++generation
         composing.clear()
@@ -1573,30 +1672,15 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
     }
 
-    /** Commits [text] directly in place of the current Japanese composition after a `→ 中` switch. */
+    /** Commits [text] directly in place of the current Japanese composition. */
     private fun commitJapaneseLiteral(text: String) {
+        japaneseSpeaker?.stop()
         showKeyboard()
         currentInputConnection?.commitText(text, 1)
         composing.clear()
         taps.clear()
         clearJapanese()
         refresh(0)
-    }
-
-    /** Maps the first of id.def's POS fields to its name in the interface language, or null. */
-    private fun posLabel(pos: String): Int? = when (pos.substringBefore(',')) {
-        "名詞" -> R.string.pos_noun
-        "動詞" -> R.string.pos_verb
-        "形容詞" -> R.string.pos_adjective
-        "副詞" -> R.string.pos_adverb
-        "助詞" -> R.string.pos_particle
-        "助動詞" -> R.string.pos_auxiliary
-        "連体詞" -> R.string.pos_adnominal
-        "接続詞" -> R.string.pos_conjunction
-        "感動詞" -> R.string.pos_interjection
-        "接頭詞" -> R.string.pos_prefix
-        "記号" -> R.string.pos_symbol
-        else -> null
     }
 
     /** Queries Mozc for the dictionary entry and part of speech of [surface]/[reading] (engine thread). */
@@ -1647,23 +1731,43 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         return Inflection.extractTarget(mixedPiecePairsOnEngine(pieces, raw, incog), ::describeWord)
     }
 
-    /** Shows [FormsPanel] for [target], returning to keyboard or [SegmentPanel] on back/lock. */
-    private fun openForms(
-        target: Inflection.Target,
+    /** Opens the fused Japanese panel covering the candidate bar and key area (`0px` height jump). */
+    private fun openFusedPanel(
+        resolved: JapaneseResolver.ResolvedPanel,
         returnToSegments: Boolean,
         onPick: (text: String, reading: String) -> Unit,
+        onSwitchChinese: (() -> Unit)? = null,
     ) {
         clearDetails()
-        val height = keyboard.height
+        ensureVocabStore()
+        ensureSpeaker().clearNotice()
+        val barH = barContainer.height.takeIf { it > 0 } ?: resources.getDimensionPixelSize(R.dimen.bar_height)
+        val height = keyboard.height + barH
         val panel = formsPanel ?: ComposeView(this).also { view ->
             formsPanel = view
             view.setContent {
                 FormsPanel(
                     view = formsView,
+                    patterns = grammarPatternsState,
+                    savedVocab = savedVocabState,
+                    speakerState = speakerState,
                     onPick = { chosenText, chosenReading ->
                         formsPickAction?.invoke(chosenText, chosenReading)
                     },
+                    onSwitchChinese = {
+                        formsSwitchChineseAction?.invoke()
+                    },
+                    onToggleBookmark = { item ->
+                        ensureVocabStore()?.toggle(item)
+                    },
+                    onSpeak = { kana ->
+                        ensureSpeaker().speak(kana)
+                    },
+                    onClearSpeakerNotice = {
+                        japaneseSpeaker?.clearNotice()
+                    },
                     onBack = {
+                        japaneseSpeaker?.stop()
                         if (formsReturnToSegments) {
                             showSegments(if (mode == Mode.MIXED) mixedFocus else segmentFocus)
                         } else {
@@ -1675,10 +1779,63 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
         formsReturnToSegments = returnToSegments
         formsPickAction = onPick
-        formsView.value = FormsView(target)
+        formsSwitchChineseAction = onSwitchChinese
+        formsView.value = FormsView(resolved)
         panelHost.removeAllViews()
         panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
         updateQuickStrip()
+    }
+
+    /** Enriches a segment [target] with dictionary & pitch metadata on the engine thread and opens [FormsPanel]. */
+    private fun openForms(
+        target: Inflection.Target,
+        returnToSegments: Boolean,
+        onSwitchChinese: (() -> Unit)? = null,
+        onPick: (text: String, reading: String) -> Unit,
+    ) {
+        val token = ++detailsToken
+        engine.post {
+            val dict = ensureJapaneseDictOnEngine()
+            val loadedPatterns = if (!grammarPatternsLoaded) {
+                runCatching {
+                    assets.open("jp_grammar_patterns.json").bufferedReader(Charsets.UTF_8).use {
+                        GrammarPatterns.parse(it.readText())
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+            val dictEntry = dict?.lookup(target.word.text, target.word.reading)?.firstOrNull()
+            val forms = Inflection.availableForms(target.word)
+            val detected = Inflection.detectForm(target.word, target.currentSurface)
+            val initialForm = if (detected in forms) detected else (forms.firstOrNull() ?: Inflection.ConjugationForm.DICTIONARY)
+            val initialRegister = JapaneseResolver.detectRegister(target.word, initialForm, target.currentSurface, target.forms)
+            val pref = dictEntry?.preferredReading(target.word.reading)
+            val headerReading = pref?.kana ?: target.word.reading
+            val zhSwitch = kanjiScript?.toChinese(target.word.text, activeChineseScript())
+                ?.takeIf { it != target.word.text && onSwitchChinese != null }
+            val resolved = JapaneseResolver.ResolvedPanel.Conjugation(
+                target = target,
+                dictEntry = dictEntry,
+                headerReading = headerReading,
+                pitches = pref?.pitches.orEmpty(),
+                summaryZh = dictEntry?.summaryZh(headerReading).orEmpty(),
+                posBadge = JapaneseResolver.posBadge(target.word),
+                transitivity = dictEntry?.transitivity?.let(Transitivity::parse),
+                initialForm = initialForm,
+                initialRegister = initialRegister,
+                chineseSwitch = zhSwitch,
+                hasPatterns = GrammarPatterns.availableBaseForms(target.word).isNotEmpty(),
+            )
+            main.post {
+                if (loadedPatterns != null && !grammarPatternsLoaded) {
+                    grammarPatternsLoaded = true
+                    grammarPatternsState.value = loadedPatterns
+                }
+                if (token != detailsToken) return@post
+                openFusedPanel(resolved, returnToSegments, onPick, onSwitchChinese)
+            }
+        }
     }
 
     /** Opens [FormsPanel] from [SegmentPanel]'s bottom button for the focused segment or whole sentence. */
@@ -1687,7 +1844,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             val focus = mixedFocus
             if (focus == null) {
                 val target = currentFormsTarget ?: return
-                openForms(target, returnToSegments = true) { chosenText, _ -> commitMixedLiteral(chosenText) }
+                val zhSwitch = kanjiScript?.toChinese(target.word.text, activeChineseScript())
+                    ?.takeIf { it != target.word.text }
+                openForms(
+                    target = target,
+                    returnToSegments = true,
+                    onSwitchChinese = zhSwitch?.let { zh -> { commitMixedLiteral(zh) } },
+                ) { chosenText, _ -> commitMixedLiteral(chosenText) }
                 return
             }
             val piece = mixedPieces().getOrNull(focus) ?: return
@@ -1700,7 +1863,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val focus = segmentFocus
         if (focus == null) {
             val target = currentFormsTarget ?: return
-            openForms(target, returnToSegments = true) { chosenText, _ -> commitJapaneseLiteral(chosenText) }
+            val zhSwitch = kanjiScript?.toChinese(target.word.text, activeChineseScript())
+                ?.takeIf { it != target.word.text }
+            openForms(
+                target = target,
+                returnToSegments = true,
+                onSwitchChinese = zhSwitch?.let { zh -> { commitJapaneseLiteral(zh) } },
+            ) { chosenText, _ -> commitJapaneseLiteral(chosenText) }
             return
         }
         val target = focusedFormsTarget ?: return
@@ -1711,6 +1880,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /** Puts [SegmentPanel] back into [panelHost] when returning from [FormsPanel] to advance segments. */
     private fun restoreSegmentHost() {
+        japaneseSpeaker?.stop()
+        formsView.value = null
         val panel = segmentPanel ?: return showKeyboard()
         if (panelHost.getChildAt(0) !== panel) {
             panelHost.removeAllViews()
@@ -2067,6 +2238,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        japaneseSpeaker?.stop()
         // The microphone is never on while the keyboard is away.
         if (voicePanel != null && ::panelHost.isInitialized && panelHost.getChildAt(0) === voicePanel) showKeyboard()
         voicePanel = null
@@ -2076,7 +2248,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     override fun onFinishInputView(finishingInput: Boolean) {
         popupOverlayActive = false
-        clearDetails()
+        japaneseSpeaker?.stop()
+        if (::panelHost.isInitialized && formsPanel != null && panelHost.getChildAt(0) === formsPanel) {
+            showKeyboard()
+        } else {
+            clearDetails()
+        }
         currentInputConnection?.finishComposingText()
         composing.clear()
         taps.clear()
@@ -2179,6 +2356,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     override fun onDestroy() {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         LearningData.attach(null)
+        vocabWatchJob?.cancel()
+        speakerWatchJob?.cancel()
+        japaneseSpeaker?.shutdown()
+        vocabStore?.close()
         unregisterReceiver(deployDone)
         if (locked) unregisterReceiver(unlocked)
         clipboard.removePrimaryClipChangedListener(clipListener)
@@ -4213,6 +4394,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     private fun showKeyboard() {
         popupOverlayActive = false
+        japaneseSpeaker?.stop()
+        formsView.value = null
         clearDetails()
         if (!::panelHost.isInitialized || panelHost.getChildAt(0) === keyboard) return
         panelHost.removeAllViews()

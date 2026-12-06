@@ -254,4 +254,135 @@ class InflectionTest {
         assertNull(Inflection.word("", "", "動詞,自立,*,*,一段,基本形"))
         assertNull(Inflection.word("書く", "かく", "broken"))
     }
+
+    @Test
+    fun matrix2DGodanIchidanKuruSuruAndCausativePassive() {
+        val narau = checkNotNull(Inflection.word("習う", "ならう", "動詞,自立,*,*,五段・ワ行促音便,基本形"))
+        val narauForms = Inflection.availableForms(narau)
+        assertTrue(Inflection.ConjugationForm.CAUSATIVE_PASSIVE in narauForms)
+        assertTrue(Inflection.ConjugationForm.TARA in narauForms)
+
+        assertEquals("習う", Inflection.conjugate(narau, Inflection.ConjugationForm.DICTIONARY, Register.PLAIN)?.primary?.text)
+        assertEquals("習います", Inflection.conjugate(narau, Inflection.ConjugationForm.DICTIONARY, Register.POLITE)?.primary?.text)
+        assertEquals("習います", Inflection.conjugate(narau, Inflection.ConjugationForm.MASU, Register.PLAIN)?.primary?.text)
+        assertEquals("習って", Inflection.conjugate(narau, Inflection.ConjugationForm.TE, Register.PLAIN)?.primary?.text)
+        assertEquals("習ってください", Inflection.conjugate(narau, Inflection.ConjugationForm.TE, Register.POLITE)?.primary?.text)
+        assertEquals("習った", Inflection.conjugate(narau, Inflection.ConjugationForm.TA, Register.PLAIN)?.primary?.text)
+        assertEquals("習いました", Inflection.conjugate(narau, Inflection.ConjugationForm.TA, Register.POLITE)?.primary?.text)
+        assertEquals("習わない", Inflection.conjugate(narau, Inflection.ConjugationForm.NAI, Register.PLAIN)?.primary?.text)
+        assertEquals("習いません", Inflection.conjugate(narau, Inflection.ConjugationForm.NAI, Register.POLITE)?.primary?.text)
+        assertEquals("習える", Inflection.conjugate(narau, Inflection.ConjugationForm.POTENTIAL, Register.PLAIN)?.primary?.text)
+        assertEquals("習われる", Inflection.conjugate(narau, Inflection.ConjugationForm.PASSIVE, Register.PLAIN)?.primary?.text)
+        assertEquals("習わせる", Inflection.conjugate(narau, Inflection.ConjugationForm.CAUSATIVE, Register.PLAIN)?.primary?.text)
+        val cpNarau = checkNotNull(Inflection.conjugate(narau, Inflection.ConjugationForm.CAUSATIVE_PASSIVE, Register.PLAIN))
+        assertEquals("習わされる", cpNarau.primary.text)
+        assertTrue(cpNarau.alternatives.any { it.text == "習わせられる" })
+        assertEquals("習わされます", Inflection.conjugate(narau, Inflection.ConjugationForm.CAUSATIVE_PASSIVE, Register.POLITE)?.primary?.text)
+        assertEquals("習おう", Inflection.conjugate(narau, Inflection.ConjugationForm.VOLITIONAL, Register.PLAIN)?.primary?.text)
+        assertEquals("習いましょう", Inflection.conjugate(narau, Inflection.ConjugationForm.VOLITIONAL, Register.POLITE)?.primary?.text)
+        assertEquals("習え", Inflection.conjugate(narau, Inflection.ConjugationForm.IMPERATIVE, Register.PLAIN)?.primary?.text)
+        assertEquals("習えば", Inflection.conjugate(narau, Inflection.ConjugationForm.CONDITIONAL, Register.PLAIN)?.primary?.text)
+        assertEquals("習ったら", Inflection.conjugate(narau, Inflection.ConjugationForm.TARA, Register.PLAIN)?.primary?.text)
+        assertEquals("習いましたら", Inflection.conjugate(narau, Inflection.ConjugationForm.TARA, Register.POLITE)?.primary?.text)
+
+        // Godan す-row avoids double さ in causative-passive.
+        val hanasu = checkNotNull(Inflection.word("話す", "はなす", "動詞,自立,*,*,五段・サ行,基本形"))
+        assertEquals("話させられる", Inflection.conjugate(hanasu, Inflection.ConjugationForm.CAUSATIVE_PASSIVE, Register.PLAIN)?.primary?.text)
+
+        // Ichidan, Kuru, Suru, and exceptions.
+        val taberu = checkNotNull(Inflection.word("食べる", "たべる", "動詞,自立,*,*,一段,基本形"))
+        assertEquals("食べさせられる", Inflection.conjugate(taberu, Inflection.ConjugationForm.CAUSATIVE_PASSIVE, Register.PLAIN)?.primary?.text)
+        assertEquals("食べたら", Inflection.conjugate(taberu, Inflection.ConjugationForm.TARA, Register.PLAIN)?.primary?.text)
+
+        val kuru = checkNotNull(Inflection.word("来る", "くる", "動詞,自立,*,*,カ変・来ル,基本形"))
+        assertEquals("来させられる", Inflection.conjugate(kuru, Inflection.ConjugationForm.CAUSATIVE_PASSIVE, Register.PLAIN)?.primary?.text)
+        assertEquals("こさせられる", Inflection.conjugate(kuru, Inflection.ConjugationForm.CAUSATIVE_PASSIVE, Register.PLAIN)?.primary?.reading)
+        assertEquals("来たら", Inflection.conjugate(kuru, Inflection.ConjugationForm.TARA, Register.PLAIN)?.primary?.text)
+        assertEquals("来ます", Inflection.conjugate(kuru, Inflection.ConjugationForm.MASU, Register.POLITE)?.primary?.text)
+        assertEquals("きます", Inflection.conjugate(kuru, Inflection.ConjugationForm.MASU, Register.POLITE)?.primary?.reading)
+
+        val suru = checkNotNull(Inflection.word("する", "する", "動詞,自立,*,*,サ変・スル,基本形"))
+        assertEquals("させられる", Inflection.conjugate(suru, Inflection.ConjugationForm.CAUSATIVE_PASSIVE, Register.PLAIN)?.primary?.text)
+        assertEquals("したら", Inflection.conjugate(suru, Inflection.ConjugationForm.TARA, Register.PLAIN)?.primary?.text)
+
+        val aru = checkNotNull(Inflection.word("ある", "ある", "動詞,自立,*,*,五段・ラ行アル,基本形"))
+        assertFalse(Inflection.ConjugationForm.POTENTIAL in Inflection.availableForms(aru))
+        assertFalse(Inflection.ConjugationForm.IMPERATIVE in Inflection.availableForms(aru))
+        assertEquals("ない", Inflection.conjugate(aru, Inflection.ConjugationForm.NAI, Register.PLAIN)?.primary?.text)
+        assertEquals("ありません", Inflection.conjugate(aru, Inflection.ConjugationForm.NAI, Register.POLITE)?.primary?.text)
+        assertEquals("あったら", Inflection.conjugate(aru, Inflection.ConjugationForm.TARA, Register.PLAIN)?.primary?.text)
+    }
+
+    @Test
+    fun matrix2DIrregularAndProductiveKeigoAcrossForms() {
+        val iku = checkNotNull(Inflection.word("行く", "いく", "動詞,非自立,*,*,五段・カ行促音便,基本形"))
+        assertEquals("いらっしゃって", Inflection.conjugate(iku, Inflection.ConjugationForm.TE, Register.HONORIFIC)?.primary?.text)
+        assertEquals("いらっしゃった", Inflection.conjugate(iku, Inflection.ConjugationForm.TA, Register.HONORIFIC)?.primary?.text)
+        assertEquals("いらっしゃらない", Inflection.conjugate(iku, Inflection.ConjugationForm.NAI, Register.HONORIFIC)?.primary?.text)
+        assertEquals("参って", Inflection.conjugate(iku, Inflection.ConjugationForm.TE, Register.HUMBLE)?.primary?.text)
+        assertEquals("参った", Inflection.conjugate(iku, Inflection.ConjugationForm.TA, Register.HUMBLE)?.primary?.text)
+        assertEquals("参ります", Inflection.conjugate(iku, Inflection.ConjugationForm.MASU, Register.HUMBLE)?.primary?.text)
+
+        val narau = checkNotNull(Inflection.word("習う", "ならう", "動詞,自立,*,*,五段・ワ行促音便,基本形"))
+        assertEquals("お習いになります", Inflection.conjugate(narau, Inflection.ConjugationForm.MASU, Register.HONORIFIC)?.primary?.text)
+        assertEquals("お習いになって", Inflection.conjugate(narau, Inflection.ConjugationForm.TE, Register.HONORIFIC)?.primary?.text)
+        assertEquals("お習いください", Inflection.conjugate(narau, Inflection.ConjugationForm.IMPERATIVE, Register.HONORIFIC)?.primary?.text)
+        assertEquals("お習いします", Inflection.conjugate(narau, Inflection.ConjugationForm.MASU, Register.HUMBLE)?.primary?.text)
+        assertTrue(Inflection.conjugate(narau, Inflection.ConjugationForm.MASU, Register.HUMBLE)?.alternatives.orEmpty().any { it.text == "お習いいたします" })
+        assertEquals("お習いして", Inflection.conjugate(narau, Inflection.ConjugationForm.TE, Register.HUMBLE)?.primary?.text)
+
+        val miru = checkNotNull(Inflection.word("見る", "みる", "動詞,自立,*,*,一段,基本形"))
+        assertEquals("ご覧ください", Inflection.conjugate(miru, Inflection.ConjugationForm.IMPERATIVE, Register.HONORIFIC)?.primary?.text)
+        assertEquals("拝見して", Inflection.conjugate(miru, Inflection.ConjugationForm.TE, Register.HUMBLE)?.primary?.text)
+        assertEquals("拝見します", Inflection.conjugate(miru, Inflection.ConjugationForm.MASU, Register.HUMBLE)?.primary?.text)
+
+        val shiru = checkNotNull(Inflection.word("知る", "しる", "動詞,自立,*,*,五段・ラ行,基本形"))
+        assertEquals("ご存じです", Inflection.conjugate(shiru, Inflection.ConjugationForm.MASU, Register.HONORIFIC)?.primary?.text)
+        assertEquals("存じて", Inflection.conjugate(shiru, Inflection.ConjugationForm.TE, Register.HUMBLE)?.primary?.text)
+        assertTrue(Inflection.conjugate(shiru, Inflection.ConjugationForm.MASU, Register.HUMBLE)?.alternatives.orEmpty().any { it.text == "存じております" })
+
+        val taberu = checkNotNull(Inflection.word("食べる", "たべる", "動詞,自立,*,*,一段,基本形"))
+        assertEquals("召し上がって", Inflection.conjugate(taberu, Inflection.ConjugationForm.TE, Register.HONORIFIC)?.primary?.text)
+        assertEquals("いただいて", Inflection.conjugate(taberu, Inflection.ConjugationForm.TE, Register.HUMBLE)?.primary?.text)
+
+        val suru = checkNotNull(Inflection.word("する", "する", "動詞,自立,*,*,サ変・スル,基本形"))
+        assertEquals("なさって", Inflection.conjugate(suru, Inflection.ConjugationForm.TE, Register.HONORIFIC)?.primary?.text)
+        assertEquals("いたして", Inflection.conjugate(suru, Inflection.ConjugationForm.TE, Register.HUMBLE)?.primary?.text)
+        assertEquals("いたします", Inflection.conjugate(suru, Inflection.ConjugationForm.MASU, Register.HUMBLE)?.primary?.text)
+
+        val iu = checkNotNull(Inflection.word("言う", "いう", "動詞,自立,*,*,五段・ワ行促音便,基本形"))
+        assertEquals("おっしゃって", Inflection.conjugate(iu, Inflection.ConjugationForm.TE, Register.HONORIFIC)?.primary?.text)
+        assertEquals("申して", Inflection.conjugate(iu, Inflection.ConjugationForm.TE, Register.HUMBLE)?.primary?.text)
+
+        val takai = checkNotNull(Inflection.word("高い", "たかい", "形容詞,自立,*,*,形容詞・アウオ段,基本形"))
+        assertEquals("高かったら", Inflection.conjugate(takai, Inflection.ConjugationForm.TARA, Register.PLAIN)?.primary?.text)
+        assertEquals("高くありません", Inflection.conjugate(takai, Inflection.ConjugationForm.NAI, Register.POLITE)?.primary?.text)
+        assertEquals("高くなかった", Inflection.conjugate(takai, Inflection.ConjugationForm.PAST_NEGATIVE, Register.PLAIN)?.primary?.text)
+
+        val shizuka = checkNotNull(Inflection.word("静か", "しずか", "名詞,形容動詞語幹,*,*,*,*"))
+        assertEquals("静かな", Inflection.conjugate(shizuka, Inflection.ConjugationForm.ADNOMINAL, Register.PLAIN)?.primary?.text)
+        assertEquals("静かに", Inflection.conjugate(shizuka, Inflection.ConjugationForm.ADVERBIAL, Register.PLAIN)?.primary?.text)
+        assertEquals("静かではありません", Inflection.conjugate(shizuka, Inflection.ConjugationForm.NAI, Register.POLITE)?.primary?.text)
+        assertEquals("静かだったら", Inflection.conjugate(shizuka, Inflection.ConjugationForm.TARA, Register.PLAIN)?.primary?.text)
+    }
+
+    @Test
+    fun deinflectAndDetectForm() {
+        val narau = checkNotNull(Inflection.resolve("習わない", "ならわない"))
+        assertEquals("習う", narau.text)
+        assertEquals(Inflection.ConjugationForm.NAI, Inflection.detectForm(narau, "習わない"))
+        assertEquals(Inflection.ConjugationForm.TE, Inflection.detectForm(narau, "習って"))
+
+        val takai = checkNotNull(Inflection.resolve("高かった", "たかかった"))
+        assertEquals("高い", takai.text)
+        assertEquals(Inflection.ConjugationForm.TA, Inflection.detectForm(takai, "高かった"))
+
+        val shizuka = checkNotNull(Inflection.resolve("静かです", "しずかです"))
+        assertEquals("静か", shizuka.text)
+
+        // Ichidan dictionary form ending in -える must never mis-resolve as Godan -う.
+        val taberu = checkNotNull(Inflection.resolve("食べる", "たべる"))
+        assertEquals("食べる", taberu.text)
+        assertTrue(taberu.kind is Inflection.Kind.Ichidan)
+    }
 }

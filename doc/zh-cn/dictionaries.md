@@ -196,7 +196,25 @@ zh	你好	ni hao	90
 摘要与大小、只走 HTTPS 的重定向、缺失的文件、损坏的压缩包、取消、失败时保留已安装的版本），`DictionaryRimeTest`
 与 `DictionaryPacksTest`（存储的词表与转换出的词库包在主机 librime 中按可信程度排序；`KOTOMO_PACKS=1` 时从锁定的
 文件转换每个提供的来源），经 `tests/conversion/run.sh` 运行；模拟器上 `DictionaryKeyboardTest` 与
-`DictionaryDownloadTest`（真实下载后在键盘上打出）。
+`DictionaryDownloadTest`（真实下载后在键盘上打出）；以及内置日语词典与查询管线的单元测试
+（`JapaneseDictTest`、`JapaneseResolverTest`、`PitchAccentTest`、`VocabStoreTest`、`GrammarPatternsTest`）。
+
+## 内置日语词典
+
+Kotomo 随包打包 `assets/jp_dict.kdic`（不压缩存放，经 `ime/JapaneseDict.kt` 只读内存映射），在构建时由
+`lexicon/BuildJpDict.java`（`jpDict` Gradle 任务）从原创整理的 GPL-3.0 `lexicon/jp-dict-seed.json`（及可选的
+`--jmdict`、`--pitch`、`--zh` 输入表）编译而成。
+
+```text
+offset  size  content (big-endian)
+0       4     magic "KJPD"
+4       4     format version (1)
+8       16    counts & offsets: entryCount, indexCount, indexOffset (32), keysOffset
+24      8     postingsOffset, recordsOffset
+index[] 12*N  sorted unsigned UTF-8 key slots (keyRelOffset, keyByteLen, count, postingStartIndex)
+```
+
+每条解码记录保存词条原型、词性、自他动词标记、带声调核的假名读音，以及按读音过滤的中英双语释义。
 
 ## 已知差距
 

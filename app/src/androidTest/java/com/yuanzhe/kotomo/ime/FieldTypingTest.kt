@@ -650,8 +650,8 @@ class FieldTypingTest {
     }
 
     /**
-     * T16 (PLAN §10.1, §10.2): a long press on 食べます shows the Forms button; its panel commits
-     * 食べない in place of the composition.
+     * T16 (PLAN §10.1, §10.2): a long press on 食べます opens the fused 2D panel directly; selecting
+     * `-nai` and `Plain` commits 食べない in place of the composition.
      */
     @Test
     fun japaneseFormsReplaceTheComposition() {
@@ -663,15 +663,103 @@ class FieldTypingTest {
                 val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }.visibleBounds
                 "tabemasu".forEach { device.findObject(By.desc(it.toString())).click() }
                 Thread.sleep(READ_MS * 3)
-                // The candidate bar is drawn, not a view tree: the first candidate sits at its start,
-                // the details' button at its end, in the row above the keys.
+                // Long-press the first candidate directly to open the fused 2D conjugation panel.
                 val dp = instrumentation.targetContext.resources.displayMetrics.density
                 val y = (q.top - 32 * dp).toInt()
                 device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
-                checkNotNull(device.wait(Until.findObject(By.text("Forms")), WAIT_MS)) { "no Forms button" }.click()
-                checkNotNull(device.wait(Until.findObject(By.text("食べない")), WAIT_MS)) { "no forms panel" }.click()
+                checkNotNull(device.wait(Until.findObject(By.text("-nai")), WAIT_MS)) { "no 2D conjugation panel" }.click()
+                checkNotNull(device.wait(Until.findObject(By.text("Plain")), WAIT_MS)) { "no Plain register tab" }.click()
+                checkNotNull(device.wait(Until.findObject(By.text("食べない")), WAIT_MS)) { "食べない card missing" }.click()
                 assertEquals("食べない", read(scenario))
                 assertFalse("the form was left composing", composing(scenario))
+            }
+        }
+    }
+
+    /**
+     * Built-in Japanese dictionary inside the fused panel: opening `行く` from long-press -> `Dict`,
+     * switching readings `いく` / `ゆく` updates senses, and bookmark toggles persist across opens.
+     */
+    @Test
+    fun japaneseDictionaryMultiReadingPitchAndBookmark() {
+        inMode(Mode.JAPANESE) {
+            val intent = Intent(instrumentation.targetContext, FieldTestActivity::class.java)
+                .putExtra(FieldTestActivity.EXTRA_INPUT_TYPE, InputType.TYPE_CLASS_TEXT)
+                .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+            ActivityScenario.launch<FieldTestActivity>(intent).use { _ ->
+                val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }.visibleBounds
+                "iku".forEach { device.findObject(By.desc(it.toString())).click() }
+                Thread.sleep(READ_MS * 3)
+                val dp = instrumentation.targetContext.resources.displayMetrics.density
+                val y = (q.top - 32 * dp).toInt()
+                device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)) { "no Dict capsule" }.click()
+                checkNotNull(device.wait(Until.findObject(By.text("ゆく")), WAIT_MS)) { "alternate reading ゆく missing" }.click()
+                checkNotNull(device.wait(Until.findObject(By.textContains("pass away")), WAIT_MS)) { "ゆく-scoped sense missing" }
+                val saveBtn = device.findObject(By.desc("Save word"))
+                if (saveBtn != null) {
+                    saveBtn.click()
+                    checkNotNull(device.wait(Until.findObject(By.desc("Remove bookmark")), WAIT_MS)) { "bookmark did not toggle on" }
+                }
+                checkNotNull(device.findObject(By.desc("Back"))).click()
+                checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
+                checkNotNull(device.wait(Until.findObject(By.text("ゆく")), WAIT_MS)).click()
+                checkNotNull(device.wait(Until.findObject(By.desc("Remove bookmark")), WAIT_MS)) { "bookmark did not persist" }.click()
+                checkNotNull(device.wait(Until.findObject(By.desc("Save word")), WAIT_MS)) { "bookmark did not toggle off" }
+                checkNotNull(device.findObject(By.desc("Back"))).click()
+                checkNotNull(device.wait(Until.findObject(By.desc("Close candidate details")), WAIT_MS)).click()
+            }
+        }
+    }
+
+    /**
+     * Grammar Patterns two-level view: switching to `Patterns` on `習う`, filtering/selecting `～でしょう`,
+     * and committing `習うでしょう` directly in place of the composition.
+     */
+    @Test
+    fun japaneseGrammarPatternsTwoLevelCommit() {
+        inMode(Mode.JAPANESE) {
+            val intent = Intent(instrumentation.targetContext, FieldTestActivity::class.java)
+                .putExtra(FieldTestActivity.EXTRA_INPUT_TYPE, InputType.TYPE_CLASS_TEXT)
+                .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+            ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
+                val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }.visibleBounds
+                "narau".forEach { device.findObject(By.desc(it.toString())).click() }
+                Thread.sleep(READ_MS * 3)
+                val dp = instrumentation.targetContext.resources.displayMetrics.density
+                val y = (q.top - 32 * dp).toInt()
+                device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                checkNotNull(device.wait(Until.findObject(By.text("Patterns")), WAIT_MS)) { "Patterns toggle missing" }.click()
+                checkNotNull(device.wait(Until.findObject(By.text("～でしょう")), WAIT_MS)) { "～でしょう pattern missing" }.click()
+                checkNotNull(device.wait(Until.findObject(By.text("習うでしょう")), WAIT_MS)) { "習うでしょう variant missing" }
+                device.findObjects(By.text("習うでしょう")).last().click()
+                assertEquals("習うでしょう", read(scenario))
+                assertFalse("grammar pattern left composing", composing(scenario))
+            }
+        }
+    }
+
+    /**
+     * Category B non-conjugable Japanese word (`天気`) opens Dictionary directly on long-press
+     * without showing the conjugation/patterns toggle.
+     */
+    @Test
+    fun japaneseNounOpensDictionaryDirectly() {
+        inMode(Mode.JAPANESE) {
+            val intent = Intent(instrumentation.targetContext, FieldTestActivity::class.java)
+                .putExtra(FieldTestActivity.EXTRA_INPUT_TYPE, InputType.TYPE_CLASS_TEXT)
+                .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+            ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
+                val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }.visibleBounds
+                "tenki".forEach { device.findObject(By.desc(it.toString())).click() }
+                Thread.sleep(READ_MS * 3)
+                val dp = instrumentation.targetContext.resources.displayMetrics.density
+                val y = (q.top - 32 * dp).toInt()
+                device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                checkNotNull(device.wait(Until.findObject(By.desc("Pronounce reading")), WAIT_MS)) { "Dictionary speaker missing" }
+                assertFalse("Forms | Patterns toggle should stay hidden for Category B", device.hasObject(By.text("Patterns")))
+                checkNotNull(device.wait(Until.findObject(By.text("→ 中 天气")), WAIT_MS)) { "→ 中 天气 pill missing" }.click()
+                assertEquals("天气", read(scenario))
             }
         }
     }

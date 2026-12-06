@@ -43,9 +43,9 @@ android {
         }
     }
 
-    // The English dictionary and the cross-language lexicon are memory-mapped straight from the
-    // APK, so they must stay uncompressed.
-    androidResources { noCompress += listOf("dict", "klx") }
+    // The English dictionary, cross-language lexicon, and Japanese dictionary are read straight
+    // from the APK, so they must stay uncompressed.
+    androidResources { noCompress += listOf("dict", "klx", "kdic") }
 
     // Mozc is built by scripts/build-mozc.sh (x86_64 Linux or macOS), which puts the libraries and
     // data into build/mozc-prebuilt and compares them with the hashes in build-lock.json. Without
@@ -223,6 +223,40 @@ val crossLexicon = tasks.register<LexiconTask>("crossLexicon") {
 }
 
 /**
+ * Compiles Kotomo's built-in Japanese dictionary seed (`lexicon/jp-dict-seed.json`) into the
+ * compact read-only binary index `jp_dict.kdic` via `lexicon/BuildJpDict.java`.
+ */
+abstract class JpDictTask : DefaultTask() {
+    @get:InputFile abstract val tool: RegularFileProperty
+    @get:InputFile abstract val seed: RegularFileProperty
+    @get:Internal abstract val root: DirectoryProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+    @get:Inject abstract val exec: ExecOperations
+
+    @TaskAction
+    fun build() {
+        val java = File(System.getProperty("java.home"), "bin/java").path
+        exec.exec {
+            workingDir = root.get().asFile
+            commandLine(
+                java,
+                tool.get().asFile.path,
+                outputDir.file("jp_dict.kdic").get().asFile.path,
+                "--seed",
+                seed.get().asFile.path,
+            )
+        }
+    }
+}
+
+val jpDict = tasks.register<JpDictTask>("jpDict") {
+    tool = rootProject.layout.projectDirectory.file("lexicon/BuildJpDict.java")
+    seed = rootProject.layout.projectDirectory.file("lexicon/jp-dict-seed.json")
+    root = rootProject.layout.projectDirectory
+    outputDir = layout.buildDirectory.dir("generated/jpdict")
+}
+
+/**
  * Puts librime's data into the assets under `rime/`: the prebuilt data from
  * scripts/prebuild-rime.sh (staged data plus the compiled `build/`) when it exists, otherwise only
  * the staged text data from core/rime/stage-data.cmake, which the phone then compiles itself.
@@ -306,6 +340,7 @@ androidComponents {
         variant.sources.assets?.addGeneratedSourceDirectory(emojiData, EmojiDataTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(llmPrompt, PromptTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(crossLexicon, LexiconTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(jpDict, JpDictTask::outputDir)
     }
 }
 

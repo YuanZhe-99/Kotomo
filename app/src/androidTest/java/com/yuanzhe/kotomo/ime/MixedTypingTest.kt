@@ -508,7 +508,7 @@ class MixedTypingTest {
         }
     }
 
-    /** Long-pressing a candidate inside the expanded segment panel shows its reading and source above the panel. */
+    /** Long-pressing a candidate inside the expanded segment panel opens Dictionary for Category B words and CandidateDetailsBar for Chinese words. */
     @Test
     fun expandedPanelLongPressShowsCandidateDetails() {
         launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION).use {
@@ -516,7 +516,15 @@ class MixedTypingTest {
             openSegments()
             val candidate = checkNotNull(device.wait(Until.findObject(By.text("コーヒー")), WAIT_MS)) { "coffee loanword not offered" }
             candidate.longClick()
-            checkNotNull(device.wait(Until.findObject(By.descStartsWith("こーひー")), WAIT_MS)) { "details did not appear on long press" }
+            checkNotNull(device.wait(Until.findObject(By.desc("Pronounce reading")), WAIT_MS)) { "Dictionary view did not appear on コーヒー long press" }
+            checkNotNull(device.wait(Until.findObject(By.text("こーひー")), WAIT_MS)) { "Dictionary reading missing" }
+        }
+        launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION).use {
+            keys("nihao")
+            openSegments()
+            checkNotNull(device.wait(Until.findObject(By.text("你好")), WAIT_MS)) { "你好 not offered" }
+            device.findObjects(By.text("你好")).last().longClick()
+            checkNotNull(device.wait(Until.findObject(By.desc("Close candidate details")), WAIT_MS)) { "CandidateDetailsBar did not appear on Chinese long press" }
         }
     }
 
@@ -645,6 +653,7 @@ class MixedTypingTest {
             check(matched) { "Mixed SegmentPanel 池袋 / Forms missing" }
             checkNotNull(device.wait(Until.findObject(By.text("Forms")), WAIT_MS)) { "Mixed SegmentPanel Forms button missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("行く")), WAIT_MS)) { "Mixed forms header missing" }
+            checkNotNull(device.wait(Until.findObject(By.text("-masu")), WAIT_MS)) { "-masu form missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("Humble")), WAIT_MS)) { "Humble tab missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("参ります")), WAIT_MS)) { "参ります card missing" }.click()
             assertEquals("池袋に買いに参ります", read(scenario))
@@ -655,11 +664,62 @@ class MixedTypingTest {
             openSegments()
             checkNotNull(device.wait(Until.findObject(By.text("行こう")), WAIT_MS)) { "piece 行こう missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("Forms")), WAIT_MS)) { "SegmentPanel Forms button missing" }.click()
+            checkNotNull(device.wait(Until.findObject(By.text("-masu")), WAIT_MS)) { "-masu form missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("Polite")), WAIT_MS)) { "Polite tab missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("行きます")), WAIT_MS)) { "行きます card missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.desc(BACKSPACE)), WAIT_MS)) { "keys did not return after final segment lock" }
             enter()
             assertEquals("池袋に買いに行きます", read(scenario))
+        }
+    }
+
+    /**
+     * Mixed-mode direct long-press compatibility: long-pressing a Japanese candidate opens the fused
+     * panel (`0px` window height jump), commits a conjugation cleanly, clears the composing buffer,
+     * and stays in Mixed mode so Chinese pinyin can be typed immediately afterwards.
+     */
+    @Test
+    fun mixedJapaneseLongPressCommitsAndKeepsMixedMode() {
+        launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION).use { scenario ->
+            val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }
+            val baselineTop = q.visibleBounds.top
+            keys("narau")
+            Thread.sleep(READ_MS * 3)
+            val dp = context.resources.displayMetrics.density
+            val y = (q.visibleBounds.top - 32 * dp).toInt()
+            device.swipe((q.visibleBounds.left + 40 * dp).toInt(), y, (q.visibleBounds.left + 40 * dp).toInt(), y, 120)
+            checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)) { "Fused panel Dict button missing in Mixed mode" }
+            checkNotNull(device.wait(Until.findObject(By.text("-te")), WAIT_MS)) { "-te form missing" }.click()
+            checkNotNull(device.wait(Until.findObject(By.text("Plain")), WAIT_MS)) { "Plain register missing" }.click()
+            checkNotNull(device.wait(Until.findObject(By.text("習って")), WAIT_MS)) { "習って card missing" }.click()
+            assertEquals("習って", read(scenario))
+            assertFalse("composing span remained after Mixed panel commit", composing(scenario))
+            val returnedQ = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Keyboard did not return" }
+            assertEquals("keyboard height jumped after Mixed panel", baselineTop, returnedQ.visibleBounds.top)
+
+            // Confirm Mixed mode remained active by typing Chinese pinyin and pressing Enter to commit.
+            keys("nihao")
+            enter()
+            assertEquals("習って你好", read(scenario))
+        }
+    }
+
+    /**
+     * Category C in Mixed mode: long-pressing a pure Chinese candidate (`你好`) keeps
+     * `CandidateDetailsBar` and never opens empty Japanese panels.
+     */
+    @Test
+    fun mixedChineseCandidateStaysOnDetailsBar() {
+        launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION).use { _ ->
+            val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }.visibleBounds
+            keys("nihao")
+            Thread.sleep(READ_MS * 3)
+            val dp = context.resources.displayMetrics.density
+            val y = (q.top - 32 * dp).toInt()
+            device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+            checkNotNull(device.wait(Until.findObject(By.desc("Close candidate details")), WAIT_MS)) { "CandidateDetailsBar missing for Chinese candidate" }
+            assertEquals(null, device.findObject(By.text("Dict")))
+            assertEquals(null, device.findObject(By.text("Patterns")))
         }
     }
 

@@ -202,6 +202,18 @@ Android 能加载的 TrueType 或 OpenType 文件）。
 
 词库有自己的带版本文件（`files/dictionaries/user.json`、`state.json`），见 [dictionaries.md](dictionaries.md)。
 
+## 生词本文件
+
+在内置词典面板中收藏的日语词汇保存在 `files/keyboard/vocab.json`（`ime/VocabStore.kt`），
+在单个后台线程经临时文件原子写入，并与键盘记忆采用一致的版本规则：保留未知字段、从不降低或
+覆盖更新的 `format_version`，首次解锁前（Direct Boot）不读写该文件。
+
+| 键 | 类型 | 含义 |
+|---|---|---|
+| `format_version` | int | 格式版本；本版本写入 `1` |
+| `updated_utc_ms` | long | 最后一次修改的时间，UTC 毫秒 |
+| `items` | list | 已收藏词汇列表，最新收藏在前（`lemma`、`reading`、`pos`、`zh_summary`、`saved_utc_ms`） |
+
 ## 已学习读法文件
 
 混合模式从用户选过的候选中学到的内容保存在 `files/keyboard/learned.json`（`ime/MixedLearning.kt`），与设置

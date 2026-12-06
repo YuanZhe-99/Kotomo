@@ -70,6 +70,38 @@ object Inflection {
     /** A dictionary form (or lexical base entry) and how it conjugates or substitutes. */
     data class Word(val text: String, val reading: String, val kind: Kind)
 
+    /**
+     * Named conjugation rows for the 2D conjugation matrix ([conjugate] × [Register]).
+     * Distinct from [Form], which labels the legacy flat 1D form entries returned by [forms].
+     */
+    enum class ConjugationForm(val key: String) {
+        DICTIONARY("dictionary"),
+        MASU("masu"),
+        TE("te"),
+        TA("ta"),
+        NAI("nai"),
+        POTENTIAL("potential"),
+        PASSIVE("passive"),
+        CAUSATIVE("causative"),
+        CAUSATIVE_PASSIVE("causative_passive"),
+        VOLITIONAL("volitional"),
+        IMPERATIVE("imperative"),
+        CONDITIONAL("conditional"),
+        TARA("tara"),
+        PAST_NEGATIVE("past_negative"),
+        ADNOMINAL("adnominal"),
+        ADVERBIAL("adverbial"),
+    }
+
+    /** One committable surface/reading result inside a 2D conjugation cell. */
+    data class ConjugationVariant(val text: String, val reading: String)
+
+    /** One `(ConjugationForm, Register)` cell holding a primary form and optional alternatives. */
+    data class ConjugationCell(
+        val primary: ConjugationVariant,
+        val alternatives: List<ConjugationVariant> = emptyList(),
+    )
+
     /** How a word conjugates or substitutes across registers. */
     sealed interface Kind {
         data class Godan(val row: Char, val special: Special = Special.NONE) : Kind
@@ -157,6 +189,82 @@ object Inflection {
             is Kind.Lexical -> k.entries
         }
         return all.distinctBy { it.register to it.text }
+    }
+
+    /**
+     * Lists the 2D conjugation rows applicable to [word] in display order.
+     * Inputs: [word] resolved via [resolve] or [word].
+     * Returns: non-empty list of [ConjugationForm]s that produce at least one register cell.
+     */
+    fun availableForms(word: Word): List<ConjugationForm> {
+        val candidates = when (word.kind) {
+            is Kind.Godan, is Kind.Ichidan, Kind.Kuru, is Kind.Suru -> VERB_MATRIX_FORMS
+            is Kind.Adjective -> I_ADJ_MATRIX_FORMS
+            Kind.NaAdjective -> NA_ADJ_MATRIX_FORMS
+            is Kind.Lexical -> listOf(ConjugationForm.DICTIONARY)
+        }
+        return candidates.filter { form -> Register.entries.any { reg -> conjugate(word, form, reg) != null } }
+    }
+
+    /**
+     * Conjugates [word] for the 2D cell `([form], [register])`.
+     * Inputs: [word] dictionary base; [form] target conjugation form; [register] politeness tier.
+     * Returns: a [ConjugationCell] holding primary and alternative variants, or null when that
+     * combination is inapplicable (for instance, passive/imperative on `ある` or passive on keigo).
+     */
+    fun conjugate(word: Word, form: ConjugationForm, register: Register): ConjugationCell? = when (val k = word.kind) {
+        is Kind.Godan, is Kind.Ichidan, Kind.Kuru, is Kind.Suru -> when (register) {
+            Register.PLAIN, Register.POLITE -> plainPoliteVerb(word, form, register)
+            Register.HONORIFIC, Register.HUMBLE -> conjugateKeigoVerb(word, form, register)
+        }
+        is Kind.Adjective -> adjectiveCell(word, k, form, register)
+        Kind.NaAdjective -> naAdjectiveCell(word, form, register)
+        is Kind.Lexical -> if (form != ConjugationForm.DICTIONARY) null else {
+            val matching = k.entries.filter { it.register == register }
+            if (matching.isEmpty()) null else ConjugationCell(
+                primary = ConjugationVariant(matching.first().text, matching.first().reading),
+                alternatives = matching.drop(1).map { ConjugationVariant(it.text, it.reading) },
+            )
+        }
+    }
+
+    /**
+     * Builds the full 2D conjugation matrix of [word] keyed by [ConjugationForm] and [Register].
+     */
+    fun matrix(word: Word): Map<ConjugationForm, Map<Register, ConjugationCell>> = buildMap {
+        for (form in availableForms(word)) {
+            val row = buildMap {
+                for (reg in Register.entries) {
+                    conjugate(word, form, reg)?.let { put(reg, it) }
+                }
+            }
+            if (row.isNotEmpty()) put(form, row)
+        }
+    }
+
+    /**
+     * Infers which [ConjugationForm] of [word] best matches [surface], defaulting to
+     * [ConjugationForm.DICTIONARY].
+     */
+    fun detectForm(word: Word, surface: String): ConjugationForm {
+        if (surface.isEmpty() || surface == word.text) return ConjugationForm.DICTIONARY
+        val forms = availableForms(word)
+        // Prefer PLAIN cells first so `-ます` surfaces map to MASU instead of `(DICTIONARY, POLITE)`.
+        for (form in forms) {
+            val cell = conjugate(word, form, Register.PLAIN) ?: continue
+            if (cell.primary.text == surface || cell.alternatives.any { it.text == surface }) {
+                return form
+            }
+        }
+        for (form in forms) {
+            for (reg in Register.entries) {
+                val cell = conjugate(word, form, reg) ?: continue
+                if (cell.primary.text == surface || cell.alternatives.any { it.text == surface }) {
+                    return form
+                }
+            }
+        }
+        return ConjugationForm.DICTIONARY
     }
 
     /**
@@ -397,28 +505,34 @@ object Inflection {
      * (for instance, `行こう` / `行きます` / `食べません` / `静かでした` inside a Mixed segment).
      */
     private fun deinflect(surface: String, reading: String): Word? {
-        if (surface.length < 2) return null
+        if (surface.isEmpty()) return null
         val r = reading.ifEmpty { surface }
         // Na-adjective endings when surface ends with copula/particle.
         for (tail in NA_DEINFLECT_TAILS) {
             if (surface.length > tail.length && surface.endsWith(tail)) {
                 val stemT = surface.dropLast(tail.length)
                 val stemR = if (r.endsWith(tail) && r.length > tail.length) r.dropLast(tail.length) else stemT
-                if (stemT !in NON_NA_ADJECTIVES && lexical(stemT, stemR)?.kind is Kind.NaAdjective) {
-                    return Word(stemT, stemR, Kind.NaAdjective)
+                if (stemT !in NON_NA_ADJECTIVES &&
+                    (lexical(stemT, stemR)?.kind is Kind.NaAdjective || stemT in COMMON_NA_ADJECTIVES)
+                ) {
+                    return Word(stemT, COMMON_NA_ADJECTIVES[stemT] ?: stemR, Kind.NaAdjective)
                 }
             }
         }
-        // Irregular high-frequency verb inflections (`行こう`, `買いに`, `来ましょう`, etc.).
+        COMMON_NA_ADJECTIVES[surface]?.let { naReading ->
+            return Word(surface, if (reading.isNotEmpty()) reading else naReading, Kind.NaAdjective)
+        }
+        // Irregular high-frequency verb/adjective inflections (`行こう`, `買いに`, `来ましょう`, etc.).
         DEINFLECT_EXACT[surface]?.let { (baseText, baseReading, kind) ->
             return Word(baseText, baseReading, kind)
         }
-        // Suru compounds (`勉強しましょう`, `勉強しました`, `勉強しています`).
+        if (surface.length < 2) return null
+        // Suru compounds (`勉強しましょう`, `勉強しました`, `勉強しています`; >= 2 kanji avoids Godan す stems like `話して`).
         for (tail in SURU_COMPOUND_TAILS) {
             if (surface.length > tail.length && surface.endsWith(tail)) {
                 val stemT = surface.dropLast(tail.length)
                 val stemR = if (r.endsWith(tail) && r.length > tail.length) r.dropLast(tail.length) else stemT
-                if (stemT.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) {
+                if (stemT.length >= 2 && stemT.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) {
                     return Word(stemT + "する", stemR + "する", Kind.Suru(noun = true))
                 }
             }
@@ -433,12 +547,71 @@ object Inflection {
                     // Check common Godan i-column stem (e.g. `買い`, `行き`, `飲み`, `読み`, `待ち`).
                     val godanRow = if (masuStemT != "し" && masuStemR != "き" && masuStemR.length >= 2) GODAN_I_TO_ROW[last] else null
                     if (godanRow != null && masuStemT.last() == last) {
-                        val special = if (masuStemT == "行き" || masuStemT == "いき") Special.IKU else Special.NONE
+                        val special = when {
+                            masuStemT == "行き" || masuStemT == "いき" -> Special.IKU
+                            masuStemT == "あり" || masuStemT == "有り" || masuStemT == "在り" -> Special.ARU
+                            else -> Special.NONE
+                        }
                         return Word(masuStemT.dropLast(1) + godanRow, masuStemR.dropLast(1) + godanRow, Kind.Godan(godanRow, special))
                     }
                     // Ichidan e/i-stem (`食べ`, `見`, `起き`).
                     if (last in "えけせてねへめれげぜでべぺいきしちにひみりぎじぢびぴ") {
                         return Word(masuStemT + "る", masuStemR + "る", Kind.Ichidan())
+                    }
+                }
+            }
+        }
+        // Kanji-stem productive fallback for i-adjectives and verbs (`高かった`, `習わない`, `飲んで`, `食べて`).
+        val hasKanji = surface.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }
+        if (hasKanji && r.length >= 2) {
+            for (tail in I_ADJ_DEINFLECT_TAILS) {
+                if (surface.length > tail.length && surface.endsWith(tail) && r.endsWith(tail)) {
+                    val stemT = surface.dropLast(tail.length)
+                    val stemR = r.dropLast(tail.length)
+                    if (stemT.isNotEmpty() && Character.UnicodeScript.of(stemT.first().code) == Character.UnicodeScript.HAN) {
+                        return Word(stemT + "い", stemR + "い", Kind.Adjective())
+                    }
+                }
+            }
+            if (surface.length >= 2 && surface.endsWith("い") && r.endsWith("い") && surface !in NON_I_ADJECTIVES) {
+                val stemChar = surface[surface.length - 2]
+                if (Character.UnicodeScript.of(stemChar.code) == Character.UnicodeScript.HAN || stemChar in "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ") {
+                    if (surface in COMMON_I_ADJECTIVES) return Word(surface, r, Kind.Adjective())
+                }
+            }
+            for ((tail, row) in GODAN_ONBIN_DEINFLECT) {
+                if (surface.length > tail.length && surface.endsWith(tail) && r.endsWith(tail)) {
+                    val stemT = surface.dropLast(tail.length)
+                    val stemR = r.dropLast(tail.length)
+                    if (stemT.isNotEmpty() && stemT.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) {
+                        if (stemT == "行" && (row == 'う' || row == 'る')) return Word("行く", "いく", Kind.Godan('く', Special.IKU))
+                        val chosenRow = if (tail.startsWith("っ") && stemT in U_ENDING_STEMS) 'う' else row
+                        return Word(stemT + chosenRow, stemR + chosenRow, Kind.Godan(chosenRow))
+                    }
+                }
+            }
+            for (tail in NAI_AND_BA_TAILS) {
+                if (surface.length > tail.length && surface.endsWith(tail) && r.endsWith(tail)) {
+                    val stemT = surface.dropLast(tail.length)
+                    val stemR = r.dropLast(tail.length)
+                    if (stemT.length >= 2 && stemT.last() == stemR.last() &&
+                        Character.UnicodeScript.of(stemT.first().code) == Character.UnicodeScript.HAN
+                    ) {
+                        val row = when (tail) {
+                            "ば" -> GODAN_E_TO_ROW[stemR.last()]
+                            "う" -> if (!surface.endsWith("よう")) GODAN_O_TO_ROW[stemR.last()] else null
+                            "ない", "なかった" -> GODAN_A_TO_ROW[stemR.last()]
+                            else -> null
+                        }
+                        if (row != null) {
+                            val sp = if (stemT.dropLast(1) == "行" && row == 'く') Special.IKU else Special.NONE
+                            return Word(stemT.dropLast(1) + row, stemR.dropLast(1) + row, Kind.Godan(row, sp))
+                        }
+                        if (tail in ICHIDAN_DEINFLECT_TAILS &&
+                            stemR.last() in "えけせてねへめれげぜでべぺいきしちにひみりぎじぢびぴ"
+                        ) {
+                            return Word(stemT + "る", stemR + "る", Kind.Ichidan())
+                        }
                     }
                 }
             }
@@ -709,6 +882,528 @@ object Inflection {
         else -> emptyList()
     }
 
+    // --- 2D conjugation matrix --------------------------------------------------------------
+
+    private data class VerbStems(
+        val stemText: String,
+        val stemReading: String,
+        val masuText: String,
+        val masuReading: String,
+        val naiStemText: String,
+        val naiStemReading: String,
+        val teText: String,
+        val teReading: String,
+        val taText: String,
+        val taReading: String,
+        val potentialText: String?,
+        val potentialReading: String?,
+        val potentialAlt: ConjugationVariant?,
+        val passiveText: String?,
+        val passiveReading: String?,
+        val causativeText: String?,
+        val causativeReading: String?,
+        val causativePassivePrimary: ConjugationVariant?,
+        val causativePassiveAlt: ConjugationVariant?,
+        val volitionalPlain: ConjugationVariant?,
+        val imperativePlain: ConjugationVariant?,
+        val imperativeAlt: ConjugationVariant?,
+        val baPlain: ConjugationVariant,
+        val allowRequest: Boolean,
+        val isAru: Boolean,
+    )
+
+    private fun verbStems(w: Word): VerbStems? = when (val k = w.kind) {
+        is Kind.Godan -> {
+            val (a, i, e, o) = COLUMNS.getValue(k.row)
+            val voiced = k.row in "ぐぬぶむ"
+            val onbin = when (k.special) {
+                Special.IKU -> 'っ'
+                Special.U_ONBIN -> 'う'
+                else -> ONBIN.getValue(k.row)
+            }
+            val st = w.text.dropLast(1)
+            val sr = w.reading.dropLast(1)
+            val isAru = k.special == Special.ARU
+            val masuCol = if (k.special == Special.RA_SPECIAL) 'い' else i
+            val naiT = if (isAru) "" else "$st$a"
+            val naiR = if (isAru) "" else "$sr$a"
+            val teT = "$st$onbin" + if (voiced) "で" else "て"
+            val teR = "$sr$onbin" + if (voiced) "で" else "て"
+            val taT = "$st$onbin" + if (voiced) "だ" else "た"
+            val taR = "$sr$onbin" + if (voiced) "だ" else "た"
+            val allowPotential = !isAru && w.text !in NO_POTENTIAL_VERBS
+            val allowRequest = !isAru && w.text !in NO_REQUEST_VERBS
+            val cpPrimary = when {
+                isAru -> null
+                k.row == 'す' -> ConjugationVariant("${st}させられる", "${sr}させられる")
+                else -> ConjugationVariant("$st${a}される", "$sr${a}される")
+            }
+            val cpAlt = if (!isAru && k.row != 'す') ConjugationVariant("$st${a}せられる", "$sr${a}せられる") else null
+            VerbStems(
+                stemText = st,
+                stemReading = sr,
+                masuText = "$st$masuCol",
+                masuReading = "$sr$masuCol",
+                naiStemText = naiT,
+                naiStemReading = naiR,
+                teText = teT,
+                teReading = teR,
+                taText = taT,
+                taReading = taR,
+                potentialText = if (allowPotential) "$st${e}る" else null,
+                potentialReading = if (allowPotential) "$sr${e}る" else null,
+                potentialAlt = null,
+                passiveText = if (isAru) null else "$st${a}れる",
+                passiveReading = if (isAru) null else "$sr${a}れる",
+                causativeText = if (isAru) null else "$st${a}せる",
+                causativeReading = if (isAru) null else "$sr${a}せる",
+                causativePassivePrimary = cpPrimary,
+                causativePassiveAlt = cpAlt,
+                volitionalPlain = if (isAru) null else ConjugationVariant("$st${o}う", "$sr${o}う"),
+                imperativePlain = if (isAru) null else ConjugationVariant(
+                    st + (if (k.special == Special.RA_SPECIAL) 'い' else e),
+                    sr + (if (k.special == Special.RA_SPECIAL) 'い' else e),
+                ),
+                imperativeAlt = null,
+                baPlain = ConjugationVariant("$st${e}ば", "$sr${e}ば"),
+                allowRequest = allowRequest,
+                isAru = isAru,
+            )
+        }
+        is Kind.Ichidan -> {
+            val st = w.text.dropLast(1)
+            val sr = w.reading.dropLast(1)
+            val allowPotential = w.text !in NO_POTENTIAL_VERBS
+            val allowRequest = w.text !in NO_REQUEST_VERBS && !k.kureru
+            VerbStems(
+                stemText = st,
+                stemReading = sr,
+                masuText = st,
+                masuReading = sr,
+                naiStemText = st,
+                naiStemReading = sr,
+                teText = "${st}て",
+                teReading = "${sr}て",
+                taText = "${st}た",
+                taReading = "${sr}た",
+                potentialText = if (allowPotential) "${st}られる" else null,
+                potentialReading = if (allowPotential) "${sr}られる" else null,
+                potentialAlt = if (allowPotential && st.isNotEmpty()) ConjugationVariant("${st}れる", "${sr}れる") else null,
+                passiveText = "${st}られる",
+                passiveReading = "${sr}られる",
+                causativeText = "${st}させる",
+                causativeReading = "${sr}させる",
+                causativePassivePrimary = ConjugationVariant("${st}させられる", "${sr}させられる"),
+                causativePassiveAlt = null,
+                volitionalPlain = ConjugationVariant("${st}よう", "${sr}よう"),
+                imperativePlain = ConjugationVariant(if (k.kureru) st else "${st}ろ", if (k.kureru) sr else "${sr}ろ"),
+                imperativeAlt = if (k.kureru) null else ConjugationVariant("${st}よ", "${sr}よ"),
+                baPlain = ConjugationVariant("${st}れば", "${sr}れば"),
+                allowRequest = allowRequest,
+                isAru = false,
+            )
+        }
+        Kind.Kuru -> {
+            val kanji = w.text.endsWith("来る")
+            val st = w.text.dropLast(2)
+            val sr = w.reading.dropLast(2)
+            fun v(kuruKana: String, rest: String) =
+                ConjugationVariant(st + (if (kanji) "来" else kuruKana) + rest, sr + kuruKana + rest)
+            val pot = v("こ", "られる")
+            val pass = v("こ", "られる")
+            val caus = v("こ", "させる")
+            val cp = v("こ", "させられる")
+            VerbStems(
+                stemText = st,
+                stemReading = sr,
+                masuText = v("き", "").text,
+                masuReading = v("き", "").reading,
+                naiStemText = v("こ", "").text,
+                naiStemReading = v("こ", "").reading,
+                teText = v("き", "て").text,
+                teReading = v("き", "て").reading,
+                taText = v("き", "た").text,
+                taReading = v("き", "た").reading,
+                potentialText = pot.text,
+                potentialReading = pot.reading,
+                potentialAlt = v("こ", "れる"),
+                passiveText = pass.text,
+                passiveReading = pass.reading,
+                causativeText = caus.text,
+                causativeReading = caus.reading,
+                causativePassivePrimary = cp,
+                causativePassiveAlt = null,
+                volitionalPlain = v("こ", "よう"),
+                imperativePlain = v("こ", "い"),
+                imperativeAlt = null,
+                baPlain = v("く", "れば"),
+                allowRequest = true,
+                isAru = false,
+            )
+        }
+        is Kind.Suru -> {
+            val st = w.text.removeSuffix("する")
+            val sr = w.reading.removeSuffix("する")
+            VerbStems(
+                stemText = st,
+                stemReading = sr,
+                masuText = "${st}し",
+                masuReading = "${sr}し",
+                naiStemText = "${st}し",
+                naiStemReading = "${sr}し",
+                teText = "${st}して",
+                teReading = "${sr}して",
+                taText = "${st}した",
+                taReading = "${sr}した",
+                potentialText = "${st}できる",
+                potentialReading = "${sr}できる",
+                potentialAlt = null,
+                passiveText = "${st}される",
+                passiveReading = "${sr}される",
+                causativeText = "${st}させる",
+                causativeReading = "${sr}させる",
+                causativePassivePrimary = ConjugationVariant("${st}させられる", "${sr}させられる"),
+                causativePassiveAlt = null,
+                volitionalPlain = ConjugationVariant("${st}しよう", "${sr}しよう"),
+                imperativePlain = ConjugationVariant("${st}しろ", "${sr}しろ"),
+                imperativeAlt = ConjugationVariant("${st}せよ", "${sr}せよ"),
+                baPlain = ConjugationVariant("${st}すれば", "${sr}すれば"),
+                allowRequest = true,
+                isAru = false,
+            )
+        }
+        else -> null
+    }
+
+    private fun toPoliteRu(v: ConjugationVariant): ConjugationVariant =
+        if (v.text.endsWith("る") && v.reading.endsWith("る")) {
+            ConjugationVariant(v.text.dropLast(1) + "ます", v.reading.dropLast(1) + "ます")
+        } else {
+            v
+        }
+
+    private fun plainPoliteVerb(w: Word, form: ConjugationForm, register: Register): ConjugationCell? {
+        val s = verbStems(w) ?: return null
+        val polite = register == Register.POLITE
+        val masu = ConjugationVariant("${s.masuText}ます", "${s.masuReading}ます")
+        val mashita = ConjugationVariant("${s.masuText}ました", "${s.masuReading}ました")
+        val mashou = ConjugationVariant("${s.masuText}ましょう", "${s.masuReading}ましょう")
+        val mashite = ConjugationVariant("${s.masuText}まして", "${s.masuReading}まして")
+        val mashitara = ConjugationVariant("${s.masuText}ましたら", "${s.masuReading}ましたら")
+        return when (form) {
+            ConjugationForm.DICTIONARY -> ConjugationCell(if (polite) masu else ConjugationVariant(w.text, w.reading))
+            ConjugationForm.MASU -> ConjugationCell(masu)
+            ConjugationForm.TE -> if (polite) {
+                if (s.allowRequest) {
+                    ConjugationCell(
+                        ConjugationVariant("${s.teText}ください", "${s.teReading}ください"),
+                        listOf(mashite),
+                    )
+                } else {
+                    ConjugationCell(mashite)
+                }
+            } else {
+                ConjugationCell(ConjugationVariant(s.teText, s.teReading))
+            }
+            ConjugationForm.TA -> ConjugationCell(if (polite) mashita else ConjugationVariant(s.taText, s.taReading))
+            ConjugationForm.NAI -> {
+                val plainNai = ConjugationVariant("${s.naiStemText}ない", "${s.naiStemReading}ない")
+                if (polite) {
+                    ConjugationCell(
+                        ConjugationVariant("${s.masuText}ません", "${s.masuReading}ません"),
+                        listOf(ConjugationVariant("${plainNai.text}です", "${plainNai.reading}です")),
+                    )
+                } else {
+                    ConjugationCell(plainNai)
+                }
+            }
+            ConjugationForm.POTENTIAL -> {
+                val pt = s.potentialText ?: return null
+                val pr = s.potentialReading ?: return null
+                val p = ConjugationVariant(pt, pr)
+                val alt = s.potentialAlt
+                if (polite) {
+                    ConjugationCell(toPoliteRu(p), listOfNotNull(alt?.let(::toPoliteRu)))
+                } else {
+                    ConjugationCell(p, listOfNotNull(alt))
+                }
+            }
+            ConjugationForm.PASSIVE -> {
+                val pt = s.passiveText ?: return null
+                val pr = s.passiveReading ?: return null
+                val p = ConjugationVariant(pt, pr)
+                ConjugationCell(if (polite) toPoliteRu(p) else p)
+            }
+            ConjugationForm.CAUSATIVE -> {
+                val ct = s.causativeText ?: return null
+                val cr = s.causativeReading ?: return null
+                val p = ConjugationVariant(ct, cr)
+                ConjugationCell(if (polite) toPoliteRu(p) else p)
+            }
+            ConjugationForm.CAUSATIVE_PASSIVE -> {
+                val p = s.causativePassivePrimary ?: return null
+                val alt = s.causativePassiveAlt
+                if (polite) {
+                    ConjugationCell(toPoliteRu(p), listOfNotNull(alt?.let(::toPoliteRu)))
+                } else {
+                    ConjugationCell(p, listOfNotNull(alt))
+                }
+            }
+            ConjugationForm.VOLITIONAL -> if (polite) {
+                ConjugationCell(mashou)
+            } else {
+                s.volitionalPlain?.let { ConjugationCell(it) }
+            }
+            ConjugationForm.IMPERATIVE -> if (polite) {
+                if (s.allowRequest) ConjugationCell(ConjugationVariant("${s.teText}ください", "${s.teReading}ください")) else null
+            } else {
+                s.imperativePlain?.let { ConjugationCell(it, listOfNotNull(s.imperativeAlt)) }
+            }
+            ConjugationForm.CONDITIONAL -> ConjugationCell(if (polite) mashitara else s.baPlain)
+            ConjugationForm.TARA -> ConjugationCell(
+                if (polite) mashitara else ConjugationVariant("${s.taText}ら", "${s.taReading}ら"),
+            )
+            else -> null
+        }
+    }
+
+    private data class KeigoBaseSpec(
+        val bases: List<Word>,
+        val imperative: ConjugationVariant? = null,
+        val extraAlts: Map<ConjugationForm, List<ConjugationVariant>> = emptyMap(),
+    )
+
+    private fun keigoSpecFor(w: Word, register: Register): KeigoBaseSpec? {
+        if (register == Register.HONORIFIC) {
+            KEIGO_HONORIFIC_SPECS[w.text]?.let { return it }
+            return when (val k = w.kind) {
+                is Kind.Suru -> if (!k.noun) null else {
+                    val noun = w.text.removeSuffix("する")
+                    val nr = w.reading.removeSuffix("する")
+                    val hasPrefix = noun.startsWith("お") || noun.startsWith("ご")
+                    val prefix = when {
+                        hasPrefix -> ""
+                        noun in O_SURU_NOUNS || noun.any { it in '\u3040'..'\u309F' } -> "お"
+                        noun.length >= 2 -> "ご"
+                        else -> ""
+                    }
+                    val bases = buildList {
+                        add(Word("${noun}なさる", "${nr}なさる", Kind.Godan('る', Special.RA_SPECIAL)))
+                        if (prefix.isNotEmpty() || hasPrefix) {
+                            add(Word("$prefix${noun}になる", "$prefix${nr}になる", Kind.Godan('る')))
+                        }
+                        add(Word("${noun}される", "${nr}される", Kind.Ichidan()))
+                    }
+                    val imp = if (prefix.isNotEmpty() || hasPrefix) ConjugationVariant("$prefix${noun}ください", "$prefix${nr}ください") else null
+                    KeigoBaseSpec(bases, imperative = imp)
+                }
+                is Kind.Godan, is Kind.Ichidan -> {
+                    if (w.text in NO_O_KEIGO_VERBS) return null
+                    val s = verbStems(w) ?: return null
+                    val hasKanji = w.text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }
+                    val oneMoraIchidan = w.kind is Kind.Ichidan && w.reading.removeSuffix("る").length <= 1
+                    val passiveWord = s.passiveText?.let { pt -> s.passiveReading?.let { pr -> Word(pt, pr, Kind.Ichidan()) } }
+                    if (hasKanji && !oneMoraIchidan) {
+                        val bases = buildList {
+                            add(Word("お${s.masuText}になる", "お${s.masuReading}になる", Kind.Godan('る')))
+                            if (passiveWord != null) add(passiveWord)
+                        }
+                        val imp = if (w.text !in NO_REQUEST_VERBS) ConjugationVariant("お${s.masuText}ください", "お${s.masuReading}ください") else null
+                        KeigoBaseSpec(bases, imperative = imp)
+                    } else if (passiveWord != null) {
+                        KeigoBaseSpec(listOf(passiveWord))
+                    } else null
+                }
+                else -> null
+            }
+        }
+        if (register == Register.HUMBLE) {
+            KEIGO_HUMBLE_SPECS[w.text]?.let { return it }
+            return when (val k = w.kind) {
+                is Kind.Suru -> if (!k.noun) null else {
+                    val noun = w.text.removeSuffix("する")
+                    val nr = w.reading.removeSuffix("する")
+                    val hasPrefix = noun.startsWith("お") || noun.startsWith("ご")
+                    val prefix = when {
+                        hasPrefix -> ""
+                        noun in O_SURU_NOUNS || noun.any { it in '\u3040'..'\u309F' } -> "お"
+                        noun.length >= 2 -> "ご"
+                        else -> ""
+                    }
+                    val bases = buildList {
+                        add(Word("${noun}いたす", "${nr}いたす", Kind.Godan('す')))
+                        if (prefix.isNotEmpty() || hasPrefix) {
+                            add(Word("$prefix${noun}いたす", "$prefix${nr}いたす", Kind.Godan('す')))
+                            add(Word("$prefix${noun}する", "$prefix${nr}する", Kind.Suru()))
+                        }
+                    }
+                    KeigoBaseSpec(bases)
+                }
+                is Kind.Godan, is Kind.Ichidan -> {
+                    if (w.text in NO_O_KEIGO_VERBS) return null
+                    val s = verbStems(w) ?: return null
+                    val hasKanji = w.text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }
+                    val oneMoraIchidan = w.kind is Kind.Ichidan && w.reading.removeSuffix("る").length <= 1
+                    if (hasKanji && !oneMoraIchidan) {
+                        KeigoBaseSpec(
+                            listOf(
+                                Word("お${s.masuText}する", "お${s.masuReading}する", Kind.Suru()),
+                                Word("お${s.masuText}いたす", "お${s.masuReading}いたす", Kind.Godan('す')),
+                            ),
+                        )
+                    } else null
+                }
+                else -> null
+            }
+        }
+        return null
+    }
+
+    private fun conjugateKeigoVerb(w: Word, form: ConjugationForm, register: Register): ConjugationCell? {
+        val spec = keigoSpecFor(w, register) ?: return null
+        if (form !in KEIGO_ALLOWED_FORMS) return null
+        if (form == ConjugationForm.IMPERATIVE && register != Register.HONORIFIC) return null
+        val primaryBase = spec.bases.first()
+        if (primaryBase.kind == Kind.NaAdjective) {
+            val primaryCell = naAdjectiveCell(primaryBase, form, Register.PLAIN)
+                ?: naAdjectiveCell(primaryBase, form, Register.POLITE)
+                ?: return null
+            val alts = buildList {
+                addAll(primaryCell.alternatives)
+                naAdjectiveCell(primaryBase, form, Register.POLITE)?.let { add(it.primary); addAll(it.alternatives) }
+                spec.extraAlts[form]?.let(::addAll)
+            }.distinct().filter { it != primaryCell.primary }
+            return ConjugationCell(primaryCell.primary, alts)
+        }
+        if (form == ConjugationForm.IMPERATIVE) {
+            val all = buildList {
+                spec.imperative?.let(::add)
+                for (b in spec.bases) {
+                    if ((b.kind as? Kind.Godan)?.special == Special.RA_SPECIAL) {
+                        plainPoliteVerb(b, ConjugationForm.IMPERATIVE, Register.PLAIN)?.let { add(it.primary) }
+                    }
+                }
+                spec.extraAlts[form]?.let(::addAll)
+            }.distinct()
+            return if (all.isEmpty()) null else ConjugationCell(all.first(), all.drop(1))
+        }
+        val variants = buildList {
+            when (form) {
+                ConjugationForm.MASU -> {
+                    for (b in spec.bases) {
+                        plainPoliteVerb(b, ConjugationForm.MASU, Register.POLITE)?.let { add(it.primary); addAll(it.alternatives) }
+                    }
+                }
+                ConjugationForm.DICTIONARY -> {
+                    plainPoliteVerb(primaryBase, ConjugationForm.DICTIONARY, Register.PLAIN)?.let { add(it.primary) }
+                    plainPoliteVerb(primaryBase, ConjugationForm.DICTIONARY, Register.POLITE)?.let { add(it.primary) }
+                    for (b in spec.bases.drop(1)) {
+                        plainPoliteVerb(b, ConjugationForm.DICTIONARY, Register.PLAIN)?.let { add(it.primary) }
+                        plainPoliteVerb(b, ConjugationForm.DICTIONARY, Register.POLITE)?.let { add(it.primary) }
+                    }
+                }
+                ConjugationForm.TE -> {
+                    for (b in spec.bases) {
+                        plainPoliteVerb(b, ConjugationForm.TE, Register.PLAIN)?.let { add(it.primary) }
+                    }
+                }
+                ConjugationForm.TA, ConjugationForm.NAI, ConjugationForm.VOLITIONAL, ConjugationForm.CONDITIONAL, ConjugationForm.TARA -> {
+                    plainPoliteVerb(primaryBase, form, Register.PLAIN)?.let { add(it.primary) }
+                    plainPoliteVerb(primaryBase, form, Register.POLITE)?.let { add(it.primary); addAll(it.alternatives) }
+                    for (b in spec.bases.drop(1)) {
+                        plainPoliteVerb(b, form, Register.PLAIN)?.let { add(it.primary) }
+                        plainPoliteVerb(b, form, Register.POLITE)?.let { add(it.primary) }
+                    }
+                }
+                else -> Unit
+            }
+            spec.extraAlts[form]?.let(::addAll)
+        }.distinct()
+        return if (variants.isEmpty()) null else ConjugationCell(variants.first(), variants.drop(1))
+    }
+
+    private fun adjectiveCell(w: Word, k: Kind.Adjective, form: ConjugationForm, register: Register): ConjugationCell? {
+        if (register == Register.HUMBLE) return null
+        if (register == Register.HONORIFIC) {
+            if (!k.ii) return null
+            return when (form) {
+                ConjugationForm.DICTIONARY -> ConjugationCell(
+                    ConjugationVariant("よろしいです", "よろしいです"),
+                    listOf(ConjugationVariant("よろしい", "よろしい"), ConjugationVariant("結構です", "けっこうです")),
+                )
+                ConjugationForm.CONDITIONAL -> ConjugationCell(ConjugationVariant("よろしければ", "よろしければ"))
+                ConjugationForm.TARA -> ConjugationCell(ConjugationVariant("よろしかったら", "よろしかったら"))
+                ConjugationForm.NAI -> ConjugationCell(ConjugationVariant("よろしくありません", "よろしくありません"))
+                ConjugationForm.TA -> ConjugationCell(ConjugationVariant("よろしかったです", "よろしかったです"))
+                else -> null
+            }
+        }
+        val polite = register == Register.POLITE
+        val st = if (k.ii) (if (w.text.startsWith("良")) "良" else "よ") else w.text.dropLast(1)
+        val sr = if (k.ii) "よ" else w.reading.dropLast(1)
+        fun v(tail: String) = ConjugationVariant(st + tail, sr + tail)
+        return when (form) {
+            ConjugationForm.DICTIONARY -> if (polite) {
+                ConjugationCell(ConjugationVariant("${w.text}です", "${w.reading}です"))
+            } else {
+                ConjugationCell(ConjugationVariant(w.text, w.reading))
+            }
+            ConjugationForm.NAI -> if (polite) {
+                ConjugationCell(v("くありません"), listOf(v("くないです")))
+            } else {
+                ConjugationCell(v("くない"))
+            }
+            ConjugationForm.TA -> ConjugationCell(if (polite) v("かったです") else v("かった"))
+            ConjugationForm.PAST_NEGATIVE -> if (polite) {
+                ConjugationCell(v("くありませんでした"), listOf(v("くなかったです")))
+            } else {
+                ConjugationCell(v("くなかった"))
+            }
+            ConjugationForm.TE -> if (polite) {
+                ConjugationCell(v("くて"))
+            } else {
+                ConjugationCell(v("くて"))
+            }
+            ConjugationForm.CONDITIONAL -> if (polite) null else ConjugationCell(v("ければ"))
+            ConjugationForm.TARA -> ConjugationCell(if (polite) v("かったら") else v("かったら"))
+            ConjugationForm.ADVERBIAL -> if (polite) null else ConjugationCell(v("く"))
+            else -> null
+        }
+    }
+
+    private fun naAdjectiveCell(w: Word, form: ConjugationForm, register: Register): ConjugationCell? {
+        if (register != Register.PLAIN && register != Register.POLITE) return null
+        val polite = register == Register.POLITE
+        val st = w.text
+        val sr = w.reading
+        fun v(tail: String) = ConjugationVariant(st + tail, sr + tail)
+        return when (form) {
+            ConjugationForm.DICTIONARY -> if (polite) {
+                ConjugationCell(v("です"), listOf(v("でございます")))
+            } else {
+                ConjugationCell(v("だ"), listOf(ConjugationVariant(st, sr)))
+            }
+            ConjugationForm.MASU -> if (polite) ConjugationCell(v("です")) else null
+            ConjugationForm.ADNOMINAL -> if (polite) null else ConjugationCell(v("な"))
+            ConjugationForm.ADVERBIAL -> if (polite) null else ConjugationCell(v("に"))
+            ConjugationForm.TE -> if (polite) ConjugationCell(v("でして"), listOf(v("で"))) else ConjugationCell(v("で"))
+            ConjugationForm.TA -> ConjugationCell(if (polite) v("でした") else v("だった"))
+            ConjugationForm.NAI -> if (polite) {
+                ConjugationCell(v("ではありません"), listOf(v("じゃありません"), v("ではないです")))
+            } else {
+                ConjugationCell(v("ではない"), listOf(v("じゃない")))
+            }
+            ConjugationForm.PAST_NEGATIVE -> if (polite) {
+                ConjugationCell(v("ではありませんでした"), listOf(v("じゃありませんでした"), v("ではなかったです")))
+            } else {
+                ConjugationCell(v("ではなかった"), listOf(v("じゃなかった")))
+            }
+            ConjugationForm.CONDITIONAL -> if (polite) null else ConjugationCell(v("なら"), listOf(v("ならば")))
+            ConjugationForm.TARA -> ConjugationCell(if (polite) v("でしたら") else v("だったら"))
+            else -> null
+        }
+    }
+
     /** 五段 rows by the kana id.def names in the conjugation type. */
     private val ROWS = linkedMapOf(
         "カ行" to 'く', "ガ行" to 'ぐ', "サ行" to 'す', "タ行" to 'つ', "ナ行" to 'ぬ',
@@ -761,9 +1456,54 @@ object Inflection {
     private val SURU_COMPOUND_TAILS = listOf("しませんでした", "しましょう", "いたします", "しません", "しました", "します", "した", "して", "しない", "すれば", "できる", "できます", "しよう", "しろ", "する")
     private val MASU_TAILS = listOf("ませんでした", "ましょう", "ません", "ました", "ます")
     private val NA_DEINFLECT_TAILS = listOf("ではありませんでした", "ではありません", "ではなかった", "ではない", "でした", "だった", "です", "なら", "だ", "な", "に", "で")
+    private val I_ADJ_DEINFLECT_TAILS = listOf("くありませんでした", "くありません", "くなかった", "くないです", "かったです", "かったら", "かった", "くない", "くて", "ければ")
+    private val NON_I_ADJECTIVES = setOf("嫌い", "きらい", "お願い", "おねがい", "手伝い", "てつだい", "買い", "習い")
+    private val COMMON_I_ADJECTIVES = setOf("高い", "安い", "大きい", "小さい", "新しい", "古い", "良い", "悪い", "多い", "少ない", "早い", "遅い", "長い", "短い", "広い", "狭い", "近い", "遠い", "難しい", "易しい", "楽しい", "嬉しい", "悲しい", "面白い", "美味しい", "暑い", "寒い", "熱い", "冷たい", "強い", "弱い", "若い", "忙しい", "危ない", "可愛い", "欲しい", "美しい")
+    private val COMMON_NA_ADJECTIVES = mapOf(
+        "静か" to "しずか", "綺麗" to "きれい", "元気" to "げんき", "便利" to "べんり",
+        "不便" to "ふべん", "大切" to "たいせつ", "大事" to "だいじ", "有名" to "ゆうめい",
+        "好き" to "すき", "嫌い" to "きらい", "上手" to "じょうず", "下手" to "へた",
+        "簡単" to "かんたん", "安全" to "あんぜん", "危険" to "きけん", "親切" to "しんせつ",
+        "自由" to "じゆう", "必要" to "ひつよう", "無理" to "むり", "暇" to "ひま",
+        "立派" to "りっぱ", "丁寧" to "ていねい", "真面目" to "まじめ", "賑やか" to "にぎやか",
+        "素敵" to "すてき", "特別" to "とくべつ",
+    )
+    private val U_ENDING_STEMS = setOf("習", "買", "会", "言", "思", "使", "笑", "歌", "洗", "違", "手伝", "払", "拾", "追", "吸", "問", "請")
+    private val GODAN_ONBIN_DEINFLECT = listOf(
+        "いたら" to 'く', "いて" to 'く', "いた" to 'く',
+        "いだら" to 'ぐ', "いで" to 'ぐ', "いだ" to 'ぐ',
+        "したら" to 'す', "して" to 'す', "した" to 'す',
+        "ったら" to 'る', "って" to 'る', "った" to 'る',
+        "んだら" to 'む', "んで" to 'む', "んだ" to 'む',
+    )
+    private val NAI_AND_BA_TAILS = listOf("させられる", "なかった", "られる", "させる", "ない", "れば", "たら", "よう", "て", "た", "ば", "う")
+    private val ICHIDAN_DEINFLECT_TAILS = setOf("ない", "なかった", "て", "た", "たら", "よう", "れば", "られる", "させる", "させられる")
+
+    private val VERB_MATRIX_FORMS = listOf(
+        ConjugationForm.DICTIONARY, ConjugationForm.MASU, ConjugationForm.TE, ConjugationForm.TA,
+        ConjugationForm.NAI, ConjugationForm.POTENTIAL, ConjugationForm.PASSIVE, ConjugationForm.CAUSATIVE,
+        ConjugationForm.CAUSATIVE_PASSIVE, ConjugationForm.VOLITIONAL, ConjugationForm.IMPERATIVE,
+        ConjugationForm.CONDITIONAL, ConjugationForm.TARA,
+    )
+    private val I_ADJ_MATRIX_FORMS = listOf(
+        ConjugationForm.DICTIONARY, ConjugationForm.NAI, ConjugationForm.TA, ConjugationForm.PAST_NEGATIVE,
+        ConjugationForm.TE, ConjugationForm.CONDITIONAL, ConjugationForm.TARA, ConjugationForm.ADVERBIAL,
+    )
+    private val NA_ADJ_MATRIX_FORMS = listOf(
+        ConjugationForm.DICTIONARY, ConjugationForm.ADNOMINAL, ConjugationForm.ADVERBIAL,
+        ConjugationForm.TE, ConjugationForm.TA, ConjugationForm.NAI, ConjugationForm.PAST_NEGATIVE,
+        ConjugationForm.CONDITIONAL, ConjugationForm.TARA,
+    )
+    private val KEIGO_ALLOWED_FORMS = setOf(
+        ConjugationForm.DICTIONARY, ConjugationForm.MASU, ConjugationForm.TE, ConjugationForm.TA,
+        ConjugationForm.NAI, ConjugationForm.VOLITIONAL, ConjugationForm.IMPERATIVE,
+        ConjugationForm.CONDITIONAL, ConjugationForm.TARA,
+    )
 
     /** High-frequency whole-word / irregular inflections when Mozc isn't holding the segment stem separately. */
     private val DEINFLECT_EXACT: Map<String, Triple<String, String, Kind>> = mapOf(
+        "行く" to Triple("行く", "いく", Kind.Godan('く', Special.IKU)),
+        "ゆく" to Triple("行く", "ゆく", Kind.Godan('く', Special.IKU)),
         "行こう" to Triple("行く", "いく", Kind.Godan('く', Special.IKU)),
         "いこう" to Triple("いく", "いく", Kind.Godan('く', Special.IKU)),
         "行って" to Triple("行く", "いく", Kind.Godan('く', Special.IKU)),
@@ -771,20 +1511,221 @@ object Inflection {
         "行きます" to Triple("行く", "いく", Kind.Godan('く', Special.IKU)),
         "行かない" to Triple("行く", "いく", Kind.Godan('く', Special.IKU)),
         "行ける" to Triple("行く", "いく", Kind.Godan('く', Special.IKU)),
+        "習う" to Triple("習う", "ならう", Kind.Godan('う')),
+        "ならう" to Triple("習う", "ならう", Kind.Godan('う')),
+        "習って" to Triple("習う", "ならう", Kind.Godan('う')),
+        "習った" to Triple("習う", "ならう", Kind.Godan('う')),
+        "習える" to Triple("習う", "ならう", Kind.Godan('う')),
+        "来る" to Triple("来る", "くる", Kind.Kuru),
         "来よう" to Triple("来る", "くる", Kind.Kuru),
         "来ない" to Triple("来る", "くる", Kind.Kuru),
         "来ます" to Triple("来る", "くる", Kind.Kuru),
         "来て" to Triple("来る", "くる", Kind.Kuru),
         "来た" to Triple("来る", "くる", Kind.Kuru),
+        "する" to Triple("する", "する", Kind.Suru()),
         "しよう" to Triple("する", "する", Kind.Suru()),
         "します" to Triple("する", "する", Kind.Suru()),
         "しない" to Triple("する", "する", Kind.Suru()),
         "した" to Triple("する", "する", Kind.Suru()),
         "して" to Triple("する", "する", Kind.Suru()),
+        "できる" to Triple("する", "する", Kind.Suru()),
+        "食べる" to Triple("食べる", "たべる", Kind.Ichidan()),
         "食べよう" to Triple("食べる", "たべる", Kind.Ichidan()),
+        "見る" to Triple("見る", "みる", Kind.Ichidan()),
+        "見て" to Triple("見る", "みる", Kind.Ichidan()),
+        "見た" to Triple("見る", "みる", Kind.Ichidan()),
+        "見ない" to Triple("見る", "みる", Kind.Ichidan()),
+        "見ます" to Triple("見る", "みる", Kind.Ichidan()),
+        "ある" to Triple("ある", "ある", Kind.Godan('る', Special.ARU)),
+        "あります" to Triple("ある", "ある", Kind.Godan('る', Special.ARU)),
+        "あった" to Triple("ある", "ある", Kind.Godan('る', Special.ARU)),
+        "あって" to Triple("ある", "ある", Kind.Godan('る', Special.ARU)),
+        "問う" to Triple("問う", "とう", Kind.Godan('う', Special.U_ONBIN)),
+        "問うて" to Triple("問う", "とう", Kind.Godan('う', Special.U_ONBIN)),
+        "問うた" to Triple("問う", "とう", Kind.Godan('う', Special.U_ONBIN)),
+        "請う" to Triple("請う", "こう", Kind.Godan('う', Special.U_ONBIN)),
+        "請うて" to Triple("請う", "こう", Kind.Godan('う', Special.U_ONBIN)),
+        "請うた" to Triple("請う", "こう", Kind.Godan('う', Special.U_ONBIN)),
         "買いに" to Triple("買う", "かう", Kind.Godan('う')),
         "買おう" to Triple("買う", "かう", Kind.Godan('う')),
+        "いい" to Triple("いい", "いい", Kind.Adjective(ii = true)),
+        "良い" to Triple("良い", "いい", Kind.Adjective(ii = true)),
+        "よかった" to Triple("いい", "いい", Kind.Adjective(ii = true)),
+        "よくない" to Triple("いい", "いい", Kind.Adjective(ii = true)),
+        "よくて" to Triple("いい", "いい", Kind.Adjective(ii = true)),
+        "よければ" to Triple("いい", "いい", Kind.Adjective(ii = true)),
+        "良かった" to Triple("良い", "いい", Kind.Adjective(ii = true)),
+        "良くない" to Triple("良い", "いい", Kind.Adjective(ii = true)),
     )
+
+    private val KEIGO_HONORIFIC_SPECS: Map<String, KeigoBaseSpec> = buildMap {
+        fun add(keys: List<String>, spec: KeigoBaseSpec) = keys.forEach { put(it, spec) }
+        val irassharu = Word("いらっしゃる", "いらっしゃる", Kind.Godan('る', Special.RA_SPECIAL))
+        val oide = Word("おいでになる", "おいでになる", Kind.Godan('る'))
+        add(
+            listOf("行く", "いく"),
+            KeigoBaseSpec(
+                bases = listOf(irassharu, oide, Word("行かれる", "いかれる", Kind.Ichidan())),
+                imperative = ConjugationVariant("いらっしゃい", "いらっしゃい"),
+                extraAlts = mapOf(
+                    ConjugationForm.IMPERATIVE to listOf(ConjugationVariant("おいでください", "おいでください")),
+                    ConjugationForm.MASU to listOf(ConjugationVariant("おいでになります", "おいでになります"), ConjugationVariant("行かれます", "いかれます")),
+                ),
+            ),
+        )
+        add(
+            listOf("来る", "くる"),
+            KeigoBaseSpec(
+                bases = listOf(irassharu, oide, Word("来られる", "こられる", Kind.Ichidan())),
+                imperative = ConjugationVariant("いらっしゃい", "いらっしゃい"),
+                extraAlts = mapOf(ConjugationForm.IMPERATIVE to listOf(ConjugationVariant("おいでください", "おいでください"))),
+            ),
+        )
+        add(
+            listOf("いる", "居る"),
+            KeigoBaseSpec(
+                bases = listOf(irassharu, oide),
+                imperative = ConjugationVariant("いらっしゃい", "いらっしゃい"),
+            ),
+        )
+        add(
+            listOf("言う", "いう"),
+            KeigoBaseSpec(
+                bases = listOf(Word("おっしゃる", "おっしゃる", Kind.Godan('る', Special.RA_SPECIAL))),
+                imperative = ConjugationVariant("おっしゃい", "おっしゃい"),
+                extraAlts = mapOf(ConjugationForm.IMPERATIVE to listOf(ConjugationVariant("おっしゃってください", "おっしゃってください"))),
+            ),
+        )
+        add(
+            listOf("する"),
+            KeigoBaseSpec(
+                bases = listOf(Word("なさる", "なさる", Kind.Godan('る', Special.RA_SPECIAL)), Word("される", "される", Kind.Ichidan())),
+                imperative = ConjugationVariant("なさい", "なさい"),
+                extraAlts = mapOf(ConjugationForm.IMPERATIVE to listOf(ConjugationVariant("なさってください", "なさってください"))),
+            ),
+        )
+        add(
+            listOf("食べる", "飲む"),
+            KeigoBaseSpec(
+                bases = listOf(Word("召し上がる", "めしあがる", Kind.Godan('る'))),
+                imperative = ConjugationVariant("召し上がれ", "めしあがれ"),
+                extraAlts = mapOf(ConjugationForm.IMPERATIVE to listOf(ConjugationVariant("お召し上がりください", "おめしあがりください"))),
+            ),
+        )
+        add(
+            listOf("見る"),
+            KeigoBaseSpec(
+                bases = listOf(Word("ご覧になる", "ごらんになる", Kind.Godan('る')), Word("見られる", "みられる", Kind.Ichidan())),
+                imperative = ConjugationVariant("ご覧ください", "ごらんください"),
+            ),
+        )
+        add(
+            listOf("読む"),
+            KeigoBaseSpec(
+                bases = listOf(Word("お読みになる", "およみになる", Kind.Godan('る')), Word("読まれる", "よまれる", Kind.Ichidan())),
+                imperative = ConjugationVariant("お読みください", "およみください"),
+            ),
+        )
+        add(
+            listOf("借りる"),
+            KeigoBaseSpec(
+                bases = listOf(Word("お借りになる", "おかりになる", Kind.Godan('る'))),
+                imperative = ConjugationVariant("お借りください", "おかりください"),
+            ),
+        )
+        add(
+            listOf("知る"),
+            KeigoBaseSpec(bases = listOf(Word("ご存じ", "ごぞんじ", Kind.NaAdjective))),
+        )
+        add(
+            listOf("わかる", "分かる"),
+            KeigoBaseSpec(bases = listOf(Word("お分かりになる", "おわかりになる", Kind.Godan('る')))),
+        )
+        add(
+            listOf("会う"),
+            KeigoBaseSpec(
+                bases = listOf(Word("お会いになる", "おあいになる", Kind.Godan('る'))),
+                imperative = ConjugationVariant("お会いください", "おあいください"),
+            ),
+        )
+        add(
+            listOf("聞く"),
+            KeigoBaseSpec(
+                bases = listOf(Word("お聞きになる", "おききになる", Kind.Godan('る'))),
+                imperative = ConjugationVariant("お聞きください", "おききください"),
+            ),
+        )
+        add(
+            listOf("尋ねる", "訪ねる"),
+            KeigoBaseSpec(bases = listOf(Word("お訪ねになる", "おたずねになる", Kind.Godan('る')))),
+        )
+        add(
+            listOf("思う"),
+            KeigoBaseSpec(bases = listOf(Word("お思いになる", "おおもいになる", Kind.Godan('る')), Word("思われる", "おもわれる", Kind.Ichidan()))),
+        )
+        add(
+            listOf("くれる", "呉れる"),
+            KeigoBaseSpec(
+                bases = listOf(Word("くださる", "くださる", Kind.Godan('る', Special.RA_SPECIAL))),
+                imperative = ConjugationVariant("ください", "ください"),
+            ),
+        )
+        add(
+            listOf("寝る"),
+            KeigoBaseSpec(
+                bases = listOf(Word("お休みになる", "おやすみになる", Kind.Godan('る'))),
+                imperative = ConjugationVariant("お休みください", "おやすみください"),
+            ),
+        )
+        add(
+            listOf("着る"),
+            KeigoBaseSpec(bases = listOf(Word("お召しになる", "おめしになる", Kind.Godan('る')))),
+        )
+        add(
+            listOf("死ぬ", "しぬ"),
+            KeigoBaseSpec(bases = listOf(Word("お亡くなりになる", "おなくなりになる", Kind.Godan('る')))),
+        )
+    }
+
+    private val KEIGO_HUMBLE_SPECS: Map<String, KeigoBaseSpec> = buildMap {
+        fun add(keys: List<String>, spec: KeigoBaseSpec) = keys.forEach { put(it, spec) }
+        val mairu = Word("参る", "まいる", Kind.Godan('る'))
+        val ukagau = Word("伺う", "うかがう", Kind.Godan('う'))
+        add(listOf("行く", "いく", "来る", "くる"), KeigoBaseSpec(bases = listOf(mairu, ukagau)))
+        add(listOf("いる", "居る"), KeigoBaseSpec(bases = listOf(Word("おる", "おる", Kind.Godan('る')))))
+        add(listOf("言う", "いう"), KeigoBaseSpec(bases = listOf(Word("申す", "もうす", Kind.Godan('す')), Word("申し上げる", "もうしあげる", Kind.Ichidan()))))
+        add(listOf("する"), KeigoBaseSpec(bases = listOf(Word("いたす", "いたす", Kind.Godan('す')))))
+        add(listOf("食べる", "飲む"), KeigoBaseSpec(bases = listOf(Word("いただく", "いただく", Kind.Godan('く')), Word("頂戴する", "ちょうだいする", Kind.Suru()))))
+        add(listOf("見る"), KeigoBaseSpec(bases = listOf(Word("拝見する", "はいけんする", Kind.Suru()), Word("拝見いたす", "はいけんいたす", Kind.Godan('す')))))
+        add(listOf("読む"), KeigoBaseSpec(bases = listOf(Word("拝読する", "はいどくする", Kind.Suru()), Word("拝読いたす", "はいどくいたす", Kind.Godan('す')))))
+        add(listOf("借りる"), KeigoBaseSpec(bases = listOf(Word("拝借する", "はいしゃくする", Kind.Suru()), Word("お借りする", "おかりする", Kind.Suru()), Word("拝借いたす", "はいしゃくいたす", Kind.Godan('す')))))
+        add(
+            listOf("知る"),
+            KeigoBaseSpec(
+                bases = listOf(Word("存じる", "ぞんじる", Kind.Ichidan()), Word("存じ上げる", "ぞんじあげる", Kind.Ichidan())),
+                extraAlts = mapOf(
+                    ConjugationForm.MASU to listOf(ConjugationVariant("存じております", "ぞんじております"), ConjugationVariant("存じ上げております", "ぞんじあげております")),
+                    ConjugationForm.DICTIONARY to listOf(ConjugationVariant("存じておる", "ぞんじておる")),
+                ),
+            ),
+        )
+        add(
+            listOf("わかる", "分かる"),
+            KeigoBaseSpec(
+                bases = listOf(Word("承知する", "しょうちする", Kind.Suru()), Word("承知いたす", "しょうちいたす", Kind.Godan('す'))),
+                extraAlts = mapOf(
+                    ConjugationForm.MASU to listOf(ConjugationVariant("かしこまりました", "かしこまりました")),
+                    ConjugationForm.TA to listOf(ConjugationVariant("かしこまりました", "かしこまりました")),
+                ),
+            ),
+        )
+        add(listOf("会う"), KeigoBaseSpec(bases = listOf(Word("お目にかかる", "おめにかかる", Kind.Godan('る')))))
+        add(listOf("聞く"), KeigoBaseSpec(bases = listOf(ukagau, Word("拝聴する", "はいちょうする", Kind.Suru()), Word("お聞きする", "おききする", Kind.Suru()))))
+        add(listOf("尋ねる", "訪ねる"), KeigoBaseSpec(bases = listOf(ukagau)))
+        add(listOf("思う"), KeigoBaseSpec(bases = listOf(Word("存じる", "ぞんじる", Kind.Ichidan()), Word("存じ上げる", "ぞんじあげる", Kind.Ichidan()))))
+        add(listOf("あげる", "上げる", "やる"), KeigoBaseSpec(bases = listOf(Word("差し上げる", "さしあげる", Kind.Ichidan()))))
+        add(listOf("もらう", "貰う", "受ける"), KeigoBaseSpec(bases = listOf(Word("いただく", "いただく", Kind.Godan('く')), Word("頂戴する", "ちょうだいする", Kind.Suru()))))
+    }
 
     /** Irregular & contextual keigo verbs across honorific and humble registers (distinct [Form] keys per verb). */
     private val KEIGO: Map<String, List<Inflected>> = buildMap {

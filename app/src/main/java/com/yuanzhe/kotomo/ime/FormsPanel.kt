@@ -1,25 +1,38 @@
 package com.yuanzhe.kotomo.ime
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,32 +56,42 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yuanzhe.kotomo.R
+import com.yuanzhe.kotomo.ime.GrammarPatterns.JlptLevel
+import com.yuanzhe.kotomo.ime.Inflection.ConjugationForm
 import com.yuanzhe.kotomo.ime.Inflection.Form
 import com.yuanzhe.kotomo.ime.Inflection.Kind
 import com.yuanzhe.kotomo.ime.Inflection.LexicalCategory
 import com.yuanzhe.kotomo.ime.Inflection.Register
-import kotlin.math.abs
+
+/** Top-level tab shown inside Kotomo's fused Japanese inspection and inflection panel. */
+enum class PanelTab { CONJUGATION, PATTERNS, DICTIONARY }
 
 /**
  * UI state driving [FormsPanel].
  *
- * Inputs: [target] holds the resolved word, surrounding sentence context (`prefix`/`suffix`), and
- * conjugated forms across registers; [allowScriptVariants] enables hiragana / katakana / half-width
- * katakana pills when inspecting an isolated word or segment without attached affixes.
+ * Inputs: [resolved] holds either a conjugable target + optional dictionary metadata (`Category A`)
+ * or a single dictionary-only Japanese word (`Category B`); [initialTab] selects the initial view.
  */
 data class FormsView(
-    val target: Inflection.Target,
-    val allowScriptVariants: Boolean = target.prefix.isEmpty() && target.suffix.isEmpty(),
+    val resolved: JapaneseResolver.ResolvedPanel,
+    val initialTab: PanelTab = when (resolved) {
+        is JapaneseResolver.ResolvedPanel.Conjugation -> PanelTab.CONJUGATION
+        is JapaneseResolver.ResolvedPanel.Dictionary -> PanelTab.DICTIONARY
+    },
 )
 
-/** Maps a politeness [register] tab to its localized label string resource. */
+/** Maps a politeness [register] tab to its legacy string resource (kept for compatibility). */
+@StringRes
 fun registerLabel(register: Register): Int = when (register) {
     Register.PLAIN -> R.string.register_plain
     Register.POLITE -> R.string.register_polite
@@ -76,7 +99,46 @@ fun registerLabel(register: Register): Int = when (register) {
     Register.HUMBLE -> R.string.register_humble
 }
 
+/** Maps a 2D conjugation politeness [register] to its localized primary label string resource. */
+@StringRes
+fun registerTitleRes(register: Register): Int = when (register) {
+    Register.PLAIN -> R.string.jp_reg_plain
+    Register.POLITE -> R.string.jp_reg_polite
+    Register.HONORIFIC -> R.string.jp_reg_honorific
+    Register.HUMBLE -> R.string.jp_reg_humble
+}
+
+/** Maps a 2D conjugation politeness [register] to its optional explanatory subtitle resource, or null. */
+@StringRes
+fun registerSubtitleRes(register: Register): Int? = when (register) {
+    Register.PLAIN, Register.POLITE -> null
+    Register.HONORIFIC -> R.string.jp_reg_honorific_sub
+    Register.HUMBLE -> R.string.jp_reg_humble_sub
+}
+
+/** Maps a 2D [ConjugationForm] to its localized label resource. */
+@StringRes
+fun conjugationFormLabel(form: ConjugationForm): Int = when (form) {
+    ConjugationForm.DICTIONARY -> R.string.jp_cform_dictionary
+    ConjugationForm.MASU -> R.string.jp_cform_masu
+    ConjugationForm.TE -> R.string.jp_cform_te
+    ConjugationForm.TA -> R.string.jp_cform_ta
+    ConjugationForm.NAI -> R.string.jp_cform_nai
+    ConjugationForm.POTENTIAL -> R.string.jp_cform_potential
+    ConjugationForm.PASSIVE -> R.string.jp_cform_passive
+    ConjugationForm.CAUSATIVE -> R.string.jp_cform_causative
+    ConjugationForm.CAUSATIVE_PASSIVE -> R.string.jp_cform_causative_passive
+    ConjugationForm.VOLITIONAL -> R.string.jp_cform_volitional
+    ConjugationForm.IMPERATIVE -> R.string.jp_cform_imperative
+    ConjugationForm.CONDITIONAL -> R.string.jp_cform_conditional
+    ConjugationForm.TARA -> R.string.jp_cform_tara
+    ConjugationForm.PAST_NEGATIVE -> R.string.jp_cform_past_negative
+    ConjugationForm.ADNOMINAL -> R.string.jp_cform_adnominal
+    ConjugationForm.ADVERBIAL -> R.string.jp_cform_adverbial
+}
+
 /** Maps a resolved word [kind] to its localized grammatical class summary. */
+@StringRes
 fun kindLabel(kind: Kind): Int = when (kind) {
     is Kind.Godan -> R.string.kind_godan
     is Kind.Ichidan -> R.string.kind_ichidan
@@ -92,7 +154,8 @@ fun kindLabel(kind: Kind): Int = when (kind) {
     }
 }
 
-/** Maps a [form] entry to its default localized label in [FormsPanel]. */
+/** Maps a legacy flat [form] entry to its localized label resource. */
+@StringRes
 fun formLabel(form: Form): Int = when (form) {
     Form.PLAIN -> R.string.form_plain
     Form.POLITE -> R.string.form_polite
@@ -128,14 +191,8 @@ fun formLabel(form: Form): Int = when (form) {
     Form.HUMBLE_PAST -> R.string.form_humble_past
 }
 
-/** Converts katakana codepoints (`ァ`–`ヶ`) in [kana] to hiragana while leaving other text intact. */
-private fun toHiragana(kana: String): String = buildString(kana.length) {
-    for (ch in kana) {
-        append(if (ch in '\u30A1'..'\u30F6') (ch.code - 0x60).toChar() else ch)
-    }
-}
+private fun toHiragana(kana: String): String = JapaneseDict.toHiragana(kana)
 
-/** Converts hiragana codepoints (`ぁ`–`ゖ`) in [kana] to katakana while leaving other text intact. */
 private fun toKatakana(kana: String): String = buildString(kana.length) {
     for (ch in kana) {
         append(if (ch in '\u3041'..'\u3096') (ch.code + 0x60).toChar() else ch)
@@ -143,56 +200,348 @@ private fun toKatakana(kana: String): String = buildString(kana.length) {
 }
 
 /**
- * Displays Japanese verb/adjective conjugations, keigo registers, and curated lexical equivalents
- * inside the keyboard panel area (PLAN §10.1).
- *
- * Inputs: [view] supplies the resolved [Inflection.Target] and script-variant policy; [onPick]
- * receives `(committedSurface, segmentReading)` when the user selects a form card or script variant;
- * [onBack] closes the panel and restores the previous keyboard or segment view.
- * Notes: defaults to the first non-empty register (always [Register.PLAIN] when present so common
- * plain inflections such as `食べない` are visible without switching tabs), supports horizontal
- * swipe across available registers, and switches from 3 columns to 2 columns at large font scales.
+ * Fused three-view Japanese panel covering the candidate bar and key area without window height
+ * jump:
+ * 1. [PanelTab.CONJUGATION]: 2D conjugation matrix (`ConjugationForm` rail × swipeable 4-register
+ *    cards + alternative forms + script variants).
+ * 2. [PanelTab.PATTERNS]: Two-level grammar pattern filter (base-form strip × JLPT rail × patterns
+ *    -> register/tone variants with live prefix/suffix joined preview).
+ * 3. [PanelTab.DICTIONARY]: Built-in dictionary detail card with multi-reading capsules, aligned
+ *    pitch-accent contour header, bookmark toggle, TTS pronunciation, and bilingual definitions.
  */
 @Composable
 fun FormsPanel(
     view: State<FormsView?>,
+    patterns: State<List<GrammarPatterns.Pattern>>,
+    savedVocab: State<List<VocabItem>>,
+    speakerState: State<JapaneseSpeaker.State>,
     onPick: (text: String, reading: String) -> Unit,
+    onSwitchChinese: () -> Unit,
+    onToggleBookmark: (VocabItem) -> Unit,
+    onSpeak: (kana: String) -> Unit,
+    onClearSpeakerNotice: () -> Unit,
     onBack: () -> Unit,
 ) {
     val current = view.value ?: return
-    val target = current.target
+    val resolved = current.resolved
+
+    var activeTab by remember(current) { mutableStateOf(current.initialTab) }
+    var dictReturnTab by remember(current) { mutableStateOf<PanelTab?>(null) }
+    var selectedPattern by remember(current) { mutableStateOf<GrammarPatterns.Pattern?>(null) }
+
+    val bgColor = kbColor(R.color.kb_background)
+    val keyColor = kbColor(R.color.kb_key)
+    val fnColor = kbColor(R.color.kb_key_function)
+    val inkColor = kbColor(R.color.kb_ink)
+    val secondaryColor = kbColor(R.color.kb_ink_secondary)
+    val accentBg = kbColor(R.color.kb_accent_container)
+    val accentFg = kbColor(R.color.kb_on_accent_container)
+    val accentSolid = kbColor(R.color.kb_accent)
+
+    val conjugable = resolved as? JapaneseResolver.ResolvedPanel.Conjugation
+    val showFloatingToggle = conjugable != null &&
+        conjugable.hasPatterns &&
+        activeTab != PanelTab.DICTIONARY &&
+        selectedPattern == null
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(bgColor),
+    ) {
+        when (activeTab) {
+            PanelTab.CONJUGATION, PanelTab.PATTERNS -> {
+                if (conjugable != null) {
+                    val word = conjugable.target.word
+                    val forms = remember(conjugable) { Inflection.availableForms(word) }
+                    var selectedForm by remember(conjugable) { mutableStateOf(conjugable.initialForm) }
+                    var selectedRegister by remember(conjugable) { mutableStateOf(conjugable.initialRegister) }
+
+                    val patternBaseForms = remember(conjugable) { GrammarPatterns.availableBaseForms(word) }
+                    var selectedPatternBase by remember(conjugable) {
+                        mutableStateOf(
+                            if (conjugable.initialForm in patternBaseForms) {
+                                conjugable.initialForm
+                            } else {
+                                patternBaseForms.firstOrNull() ?: ConjugationForm.DICTIONARY
+                            },
+                        )
+                    }
+                    var selectedJlpt by remember(conjugable) { mutableStateOf(JlptLevel.ALL) }
+
+                    Column(Modifier.fillMaxSize()) {
+                        if (!(activeTab == PanelTab.PATTERNS && selectedPattern != null)) {
+                            SharedWordHeader(
+                                conjugable = conjugable,
+                                inkColor = inkColor,
+                                secondaryColor = secondaryColor,
+                                fnColor = fnColor,
+                                accentBg = accentBg,
+                                accentFg = accentFg,
+                                onOpenDict = {
+                                    dictReturnTab = activeTab
+                                    activeTab = PanelTab.DICTIONARY
+                                },
+                                onSwitchChinese = onSwitchChinese,
+                                onClose = onBack,
+                            )
+                            HorizontalHairline(secondaryColor)
+                        }
+
+                        if (activeTab == PanelTab.CONJUGATION) {
+                            ConjugationBody(
+                                conjugable = conjugable,
+                                availableForms = forms,
+                                selectedForm = selectedForm,
+                                onSelectForm = { selectedForm = it },
+                                selectedRegister = selectedRegister,
+                                onSelectRegister = { selectedRegister = it },
+                                hasFloatingToggle = showFloatingToggle,
+                                bgColor = bgColor,
+                                keyColor = keyColor,
+                                fnColor = fnColor,
+                                inkColor = inkColor,
+                                secondaryColor = secondaryColor,
+                                accentBg = accentBg,
+                                accentFg = accentFg,
+                                accentSolid = accentSolid,
+                                onPick = onPick,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            )
+                        } else {
+                            GrammarPatternsBody(
+                                conjugable = conjugable,
+                                patterns = patterns.value,
+                                baseForms = patternBaseForms,
+                                selectedBaseForm = selectedPatternBase,
+                                onSelectBaseForm = { selectedPatternBase = it },
+                                selectedJlpt = selectedJlpt,
+                                onSelectJlpt = { selectedJlpt = it },
+                                selectedPattern = selectedPattern,
+                                onSelectPattern = { selectedPattern = it },
+                                keyColor = keyColor,
+                                fnColor = fnColor,
+                                inkColor = inkColor,
+                                secondaryColor = secondaryColor,
+                                accentBg = accentBg,
+                                accentFg = accentFg,
+                                onPick = onPick,
+                                onClose = onBack,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            PanelTab.DICTIONARY -> {
+                DictionaryDetailView(
+                    resolved = resolved,
+                    savedVocab = savedVocab.value,
+                    speakerState = speakerState.value,
+                    keyColor = keyColor,
+                    fnColor = fnColor,
+                    inkColor = inkColor,
+                    secondaryColor = secondaryColor,
+                    accentBg = accentBg,
+                    accentFg = accentFg,
+                    accentSolid = accentSolid,
+                    onSwitchChinese = onSwitchChinese,
+                    onToggleBookmark = onToggleBookmark,
+                    onSpeak = onSpeak,
+                    onClearNotice = onClearSpeakerNotice,
+                    onClose = {
+                        onClearSpeakerNotice()
+                        val backTab = dictReturnTab
+                        if (backTab != null) {
+                            dictReturnTab = null
+                            activeTab = backTab
+                        } else {
+                            onBack()
+                        }
+                    },
+                )
+            }
+        }
+
+        if (showFloatingToggle) {
+            FloatingModeToggle(
+                activeTab = activeTab,
+                fnColor = fnColor,
+                inkColor = inkColor,
+                secondaryColor = secondaryColor,
+                accentBg = accentBg,
+                accentFg = accentFg,
+                onSelect = { tab ->
+                    selectedPattern = null
+                    activeTab = tab
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 10.dp, bottom = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SharedWordHeader(
+    conjugable: JapaneseResolver.ResolvedPanel.Conjugation,
+    inkColor: Color,
+    secondaryColor: Color,
+    fnColor: Color,
+    accentBg: Color,
+    accentFg: Color,
+    onOpenDict: () -> Unit,
+    onSwitchChinese: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val word = conjugable.target.word
+    val closeSize = dimensionResource(R.dimen.jp_icon_circle)
+    val closeDesc = stringResource(R.string.candidate_details_close)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = word.text,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = inkColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                BadgePill(
+                    text = stringResource(conjugable.posBadge.labelRes),
+                    bgColor = accentBg,
+                    fgColor = accentFg,
+                )
+                conjugable.chineseSwitch?.let { zh ->
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(fnColor)
+                            .clickable(onClick = onSwitchChinese)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.candidate_to_chinese, zh),
+                            fontSize = 11.sp,
+                            color = inkColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(fnColor)
+                    .clickable(onClick = onOpenDict)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.jp_btn_dict),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = inkColor,
+                    maxLines = 1,
+                )
+            }
+            CircleIconButton(
+                size = closeSize,
+                bgColor = fnColor,
+                iconRes = R.drawable.ic_clip_close,
+                iconTint = inkColor,
+                contentDesc = closeDesc,
+                onClick = onClose,
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (conjugable.headerReading.isNotEmpty()) {
+                PitchAccentText(
+                    kana = conjugable.headerReading,
+                    pitches = conjugable.pitches,
+                    color = secondaryColor,
+                    textStyle = TextStyle(fontSize = 12.sp),
+                    contourHeight = 6.dp,
+                )
+            }
+            if (conjugable.summaryZh.isNotEmpty()) {
+                Text(
+                    text = conjugable.summaryZh,
+                    fontSize = 12.sp,
+                    color = secondaryColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = if (conjugable.headerReading.isNotEmpty()) 5.dp else 0.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ConjugationBody(
+    conjugable: JapaneseResolver.ResolvedPanel.Conjugation,
+    availableForms: List<ConjugationForm>,
+    selectedForm: ConjugationForm,
+    onSelectForm: (ConjugationForm) -> Unit,
+    selectedRegister: Register,
+    onSelectRegister: (Register) -> Unit,
+    hasFloatingToggle: Boolean,
+    bgColor: Color,
+    keyColor: Color,
+    fnColor: Color,
+    inkColor: Color,
+    secondaryColor: Color,
+    accentBg: Color,
+    accentFg: Color,
+    accentSolid: Color,
+    onPick: (String, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val target = conjugable.target
     val word = target.word
-
-    val gap = dimensionResource(R.dimen.forms_gap)
-    val radius = dimensionResource(R.dimen.forms_radius)
-    val chipHeight = dimensionResource(R.dimen.forms_chip_height)
-    val chipPad = dimensionResource(R.dimen.forms_chip_pad)
-    val closeSize = dimensionResource(R.dimen.forms_close_size)
-    val tabBarHeight = dimensionResource(R.dimen.forms_tab_bar_height)
-    val variantHeight = dimensionResource(R.dimen.forms_variant_height)
-
     val density = LocalDensity.current
-    val headerSp = with(density) { dimensionResource(R.dimen.forms_header_text).toSp() }
-    val metaSp = with(density) { dimensionResource(R.dimen.forms_meta_text).toSp() }
-    val tabSp = with(density) { dimensionResource(R.dimen.forms_tab_text).toSp() }
-    val labelSp = with(density) { dimensionResource(R.dimen.forms_label_text).toSp() }
-    val textSp = with(density) { dimensionResource(R.dimen.forms_text).toSp() }
+    val railWidth = dimensionResource(R.dimen.jp_rail_width)
+    val resultSp = with(density) { dimensionResource(R.dimen.jp_card_result_text).toSp() }
+    val cardTextSp = with(density) { dimensionResource(R.dimen.forms_text).toSp() }
 
-    val grouped = remember(current) { target.forms.groupBy { it.register } }
-    val availableRegisters = remember(grouped) {
-        Register.entries.filter { grouped[it].orEmpty().isNotEmpty() }
-    }
-    val initialRegister = availableRegisters.firstOrNull() ?: Register.PLAIN
-    var selectedRegister by remember(current) { mutableStateOf(initialRegister) }
-    if (selectedRegister !in availableRegisters && availableRegisters.isNotEmpty()) {
-        selectedRegister = initialRegister
+    val cell = remember(word, selectedForm, selectedRegister) {
+        Inflection.conjugate(word, selectedForm, selectedRegister)
     }
 
-    val scrollState = rememberScrollState()
-    LaunchedEffect(current, selectedRegister) { scrollState.scrollTo(0) }
+    val rightScroll = rememberScrollState()
+    LaunchedEffect(word, selectedForm, selectedRegister) {
+        rightScroll.scrollTo(0)
+    }
 
-    val scriptVariants = remember(current) {
-        if (!current.allowScriptVariants || target.prefix.isNotEmpty() || target.suffix.isNotEmpty()) {
+    val scriptVariants = remember(conjugable, selectedForm, selectedRegister) {
+        if (target.prefix.isNotEmpty() || target.suffix.isNotEmpty() || selectedForm != ConjugationForm.DICTIONARY) {
             emptyList()
         } else {
             val reading = word.reading
@@ -203,243 +552,833 @@ fun FormsPanel(
                     toHiragana(reading),
                     toKatakana(reading),
                     Inflection.halfWidthKatakana(reading),
-                ).filter { it.isNotEmpty() }.distinct().takeIf { it.size >= 2 }.orEmpty()
+                ).filter { it.isNotEmpty() && it != cell?.primary?.text }.distinct()
             }
         }
     }
 
-    val closeDesc = stringResource(R.string.candidate_details_close)
-    val bgColor = kbColor(R.color.kb_background)
-    val keyColor = kbColor(R.color.kb_key)
-    val fnColor = kbColor(R.color.kb_key_function)
-    val inkColor = kbColor(R.color.kb_ink)
-    val secondaryColor = kbColor(R.color.kb_ink_secondary)
-    val accentBg = kbColor(R.color.kb_accent_container)
-    val accentFg = kbColor(R.color.kb_on_accent_container)
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(bgColor)
-            .padding(horizontal = gap, vertical = gap),
-        verticalArrangement = Arrangement.spacedBy(gap),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = closeSize),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(gap),
+    Row(modifier) {
+        // Left scrollable conjugation form rail.
+        LazyColumn(
+            modifier = Modifier
+                .width(railWidth)
+                .fillMaxHeight()
+                .background(fnColor.copy(alpha = 0.45f)),
+            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(gap),
-                ) {
-                    Text(
-                        text = word.text,
-                        fontSize = headerSp,
-                        fontWeight = FontWeight.Bold,
-                        color = inkColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (word.reading.isNotEmpty() && word.reading != word.text) {
-                        Text(
-                            text = word.reading,
-                            fontSize = metaSp,
-                            color = secondaryColor,
-                            maxLines = 1,
-                        )
-                    }
-                    Text(
-                        text = stringResource(kindLabel(word.kind)),
-                        fontSize = metaSp,
-                        color = secondaryColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (target.prefix.isNotEmpty() || target.suffix.isNotEmpty()) {
-                    val preview = buildAnnotatedString {
-                        append(target.prefix)
-                        withStyle(SpanStyle(background = accentBg, color = accentFg, fontWeight = FontWeight.Medium)) {
-                            append(target.currentSurface)
-                        }
-                        append(target.suffix)
-                    }
-                    Text(
-                        text = preview,
-                        fontSize = metaSp,
-                        color = secondaryColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Box(
-                Modifier
-                    .size(closeSize)
-                    .clip(CircleShape)
-                    .clickable(onClick = onBack)
-                    .semantics { contentDescription = closeDesc },
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_clip_close),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(inkColor),
-                )
-            }
-        }
-
-        val tabOuterRadius = radius + 4.dp
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = tabBarHeight)
-                .clip(RoundedCornerShape(tabOuterRadius))
-                .background(fnColor)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Register.entries.forEach { reg ->
-                val hasForms = grouped[reg].orEmpty().isNotEmpty()
-                val isSelected = reg == selectedRegister
-                val tabLabel = stringResource(registerLabel(reg))
+            items(availableForms, key = { it.name }) { form ->
+                val isSelected = form == selectedForm
+                val label = stringResource(conjugationFormLabel(form))
                 Box(
                     Modifier
-                        .weight(1f)
-                        .heightIn(min = tabBarHeight - 6.dp)
-                        .clip(RoundedCornerShape(radius))
+                        .fillMaxWidth()
+                        .heightIn(min = 34.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(if (isSelected) accentBg else Color.Transparent)
-                        .clickable(enabled = hasForms, role = Role.Tab) { selectedRegister = reg }
+                        .clickable { onSelectForm(form) }
                         .semantics { selected = isSelected }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
-                        text = tabLabel,
-                        color = when {
-                            isSelected -> accentFg
-                            hasForms -> inkColor
-                            else -> secondaryColor.copy(alpha = 0.45f)
-                        },
-                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                        text = label,
+                        color = if (isSelected) accentFg else inkColor,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = tabSp),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
                     )
                 }
             }
         }
 
-        val columns = if (density.fontScale >= 1.4f) 2 else 3
-        val activeForms = grouped[selectedRegister].orEmpty()
+        VerticalHairline(secondaryColor)
+
+        // Right 4-register tabs + swipeable conjugation card region.
         Column(
             Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .pointerInput(current, availableRegisters) {
-                    if (availableRegisters.size <= 1) return@pointerInput
-                    var dragSum = 0f
-                    val thresholdPx = with(density) { 48.dp.toPx() }
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragSum = 0f },
-                        onDragCancel = { dragSum = 0f },
-                        onHorizontalDrag = { _, dragAmount -> dragSum += dragAmount },
-                        onDragEnd = {
-                            val idx = availableRegisters.indexOf(selectedRegister)
-                            if (idx >= 0) {
-                                val next = when {
-                                    dragSum <= -thresholdPx && idx < availableRegisters.lastIndex -> idx + 1
-                                    dragSum >= thresholdPx && idx > 0 -> idx - 1
-                                    else -> idx
-                                }
-                                if (next != idx) selectedRegister = availableRegisters[next]
-                            }
-                            dragSum = 0f
-                        },
-                    )
-                }
-                .verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(gap),
+                .fillMaxHeight()
+                .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            activeForms.chunked(columns).forEach { rowItems ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(gap),
-                ) {
-                    rowItems.forEach { item ->
-                        val isCurrent = item.text == target.currentSurface
-                        val cardBg = if (isCurrent) accentBg else keyColor
-                        val cardFg = if (isCurrent) accentFg else inkColor
-                        val cardSub = if (isCurrent) accentFg else secondaryColor
-                        val fullText = target.prefix + item.text + target.suffix
-                        val fullReading = if (target.prefix.isEmpty()) item.reading + target.suffix else item.reading
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .heightIn(min = chipHeight)
-                                .clip(RoundedCornerShape(radius))
-                                .background(cardBg)
-                                .clickable { onPick(fullText, fullReading) }
-                                .padding(horizontal = chipPad, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
+            Text(
+                text = stringResource(R.string.jp_swipe_hint),
+                fontSize = 10.sp,
+                color = secondaryColor,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(fnColor)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Register.entries.forEach { reg ->
+                    val isSelected = reg == selectedRegister
+                    val title = stringResource(registerTitleRes(reg))
+                    val sub = registerSubtitleRes(reg)?.let { stringResource(it) }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(if (isSelected) accentBg else Color.Transparent)
+                            .clickable(role = Role.Tab) { onSelectRegister(reg) }
+                            .semantics { selected = isSelected }
+                            .padding(horizontal = 3.dp, vertical = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = title,
+                            color = if (isSelected) accentFg else inkColor,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
+                        )
+                        if (sub != null) {
                             Text(
-                                text = item.text,
-                                color = cardFg,
-                                fontWeight = if (isCurrent) FontWeight.Medium else FontWeight.Normal,
-                                maxLines = 1,
-                                autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = textSp),
-                            )
-                            Text(
-                                text = stringResource(item.customLabel ?: formLabel(item.form)),
-                                color = cardSub,
-                                fontSize = labelSp,
+                                text = sub,
+                                color = if (isSelected) accentFg.copy(alpha = 0.85f) else secondaryColor,
+                                fontSize = 9.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-                    repeat(columns - rowItems.size) {
-                        Spacer(Modifier.weight(1f))
+                }
+            }
+
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .pointerInput(word, selectedForm, selectedRegister) {
+                        var dragSum = 0f
+                        val thresholdPx = with(density) { 42.dp.toPx() }
+                        val all = Register.entries
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragSum = 0f },
+                            onDragCancel = { dragSum = 0f },
+                            onHorizontalDrag = { _, dragAmount -> dragSum += dragAmount },
+                            onDragEnd = {
+                                val idx = all.indexOf(selectedRegister)
+                                if (idx >= 0) {
+                                    val next = when {
+                                        dragSum <= -thresholdPx && idx < all.lastIndex -> idx + 1
+                                        dragSum >= thresholdPx && idx > 0 -> idx - 1
+                                        else -> idx
+                                    }
+                                    if (next != idx) onSelectRegister(all[next])
+                                }
+                                dragSum = 0f
+                            },
+                        )
+                    },
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rightScroll)
+                        .padding(bottom = if (hasFloatingToggle) 44.dp else 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (cell == null) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 96.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(bgColor),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.jp_conj_unavailable),
+                                fontSize = 13.sp,
+                                color = secondaryColor,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        val primary = cell.primary
+                        if (target.prefix.isNotEmpty() || target.suffix.isNotEmpty()) {
+                            val sentencePreview = buildAnnotatedString {
+                                append(target.prefix)
+                                withStyle(SpanStyle(color = accentSolid, fontWeight = FontWeight.SemiBold)) {
+                                    append(primary.text)
+                                }
+                                append(target.suffix)
+                            }
+                            Text(
+                                text = sentencePreview,
+                                fontSize = 12.sp,
+                                color = secondaryColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        val fullPrimaryText = target.prefix + primary.text + target.suffix
+                        val fullPrimaryReading = if (target.prefix.isEmpty()) primary.reading + target.suffix else primary.reading
+                        Surface(
+                            color = keyColor,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, secondaryColor.copy(alpha = 0.16f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 74.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onPick(fullPrimaryText, fullPrimaryReading) },
+                        ) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = primary.text,
+                                    color = inkColor,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = 15.sp, maxFontSize = resultSp),
+                                )
+                                if (primary.reading.isNotEmpty() && primary.reading != primary.text) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = primary.reading,
+                                        fontSize = 13.sp,
+                                        color = secondaryColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+
+                        if (cell.alternatives.isNotEmpty()) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                cell.alternatives.forEach { alt ->
+                                    val fullAltText = target.prefix + alt.text + target.suffix
+                                    val fullAltReading = if (target.prefix.isEmpty()) alt.reading + target.suffix else alt.reading
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(keyColor)
+                                            .border(1.dp, secondaryColor.copy(alpha = 0.15f), RoundedCornerShape(9.dp))
+                                            .clickable { onPick(fullAltText, fullAltReading) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(
+                                            text = alt.text,
+                                            fontSize = cardTextSp * 0.82f,
+                                            color = inkColor,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (scriptVariants.isNotEmpty()) {
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = if (hasFloatingToggle) 140.dp else 0.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.Start),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                scriptVariants.forEach { variant ->
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(fnColor)
+                                            .clickable { onPick(variant, word.reading) }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    ) {
+                                        Text(
+                                            text = variant,
+                                            fontSize = 12.sp,
+                                            color = secondaryColor,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GrammarPatternsBody(
+    conjugable: JapaneseResolver.ResolvedPanel.Conjugation,
+    patterns: List<GrammarPatterns.Pattern>,
+    baseForms: List<ConjugationForm>,
+    selectedBaseForm: ConjugationForm,
+    onSelectBaseForm: (ConjugationForm) -> Unit,
+    selectedJlpt: JlptLevel,
+    onSelectJlpt: (JlptLevel) -> Unit,
+    selectedPattern: GrammarPatterns.Pattern?,
+    onSelectPattern: (GrammarPatterns.Pattern?) -> Unit,
+    keyColor: Color,
+    fnColor: Color,
+    inkColor: Color,
+    secondaryColor: Color,
+    accentBg: Color,
+    accentFg: Color,
+    onPick: (String, String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val target = conjugable.target
+    val word = target.word
+    val jlptWidth = dimensionResource(R.dimen.jp_jlpt_rail_width)
+
+    if (selectedPattern != null) {
+        val joinedVariants = remember(word, selectedPattern) {
+            selectedPattern.variants.mapNotNull { variant ->
+                GrammarPatterns.join(word, selectedPattern, variant)?.let { variant to it }
+            }
+        }
+        val firstPreview = joinedVariants.firstOrNull()?.second?.first ?: target.currentSurface
+        val closeSize = dimensionResource(R.dimen.jp_icon_circle)
+
+        Column(modifier) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CircleIconButton(
+                    size = closeSize,
+                    bgColor = fnColor,
+                    iconRes = R.drawable.ic_dict_back,
+                    iconTint = inkColor,
+                    contentDesc = stringResource(R.string.jp_patterns_back),
+                    onClick = { onSelectPattern(null) },
+                )
+                Text(
+                    text = target.prefix + firstPreview + target.suffix,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = inkColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = if (conjugable.headerReading.isNotEmpty()) 5.dp else 0.dp),
+                )
+                BadgePill(
+                    text = selectedPattern.pattern,
+                    bgColor = accentBg,
+                    fgColor = accentFg,
+                )
+                CircleIconButton(
+                    size = closeSize,
+                    bgColor = fnColor,
+                    iconRes = R.drawable.ic_clip_close,
+                    iconTint = inkColor,
+                    contentDesc = stringResource(R.string.candidate_details_close),
+                    onClick = onClose,
+                )
+            }
+            HorizontalHairline(secondaryColor)
+
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                itemsIndexed(joinedVariants) { _, (variant, joined) ->
+                    val fullText = target.prefix + joined.first + target.suffix
+                    val fullReading = if (target.prefix.isEmpty()) joined.second + target.suffix else joined.second
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(keyColor)
+                            .border(1.dp, secondaryColor.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                            .clickable { onPick(fullText, fullReading) }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        BadgePill(
+                            text = variant.register,
+                            bgColor = accentBg,
+                            fgColor = accentFg,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = fullText,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = inkColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = "...${variant.suffix}",
+                            fontSize = 13.sp,
+                            color = secondaryColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val filtered = remember(patterns, word, selectedBaseForm, selectedJlpt) {
+        GrammarPatterns.filter(patterns, word, selectedBaseForm, selectedJlpt)
+    }
+
+    Column(modifier) {
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(fnColor.copy(alpha = 0.3f)),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(baseForms, key = { it.name }) { form ->
+                val isSelected = form == selectedBaseForm
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (isSelected) accentBg else keyColor)
+                        .clickable { onSelectBaseForm(form) }
+                        .semantics { selected = isSelected }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = stringResource(conjugationFormLabel(form)),
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) accentFg else inkColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        HorizontalHairline(secondaryColor)
+
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier
+                    .width(jlptWidth)
+                    .fillMaxHeight()
+                    .background(fnColor.copy(alpha = 0.45f)),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(JlptLevel.entries, key = { it.name }) { level ->
+                    val isSelected = level == selectedJlpt
+                    val label = if (level == JlptLevel.ALL) {
+                        stringResource(R.string.jp_patterns_all_jlpt)
+                    } else {
+                        level.label
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) accentBg else Color.Transparent)
+                            .clickable { onSelectJlpt(level) }
+                            .semantics { selected = isSelected }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) accentFg else inkColor,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
 
-            if (scriptVariants.isNotEmpty()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+            VerticalHairline(secondaryColor)
+
+            if (filtered.isEmpty()) {
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().padding(16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = stringResource(R.string.forms_script_variants),
-                        fontSize = labelSp,
+                        text = stringResource(R.string.jp_patterns_empty),
+                        fontSize = 13.sp,
+                        color = secondaryColor,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 50.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(filtered, key = { it.id }) { pattern ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(keyColor)
+                                .border(1.dp, secondaryColor.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                                .clickable { onSelectPattern(pattern) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = pattern.pattern,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = inkColor,
+                                        maxLines = 1,
+                                    )
+                                    BadgePill(
+                                        text = pattern.jlptLevel.label,
+                                        bgColor = accentBg,
+                                        fgColor = accentFg,
+                                    )
+                                    pattern.tags.firstOrNull()?.let { tag ->
+                                        BadgePill(
+                                            text = tag,
+                                            bgColor = fnColor,
+                                            fgColor = secondaryColor,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = pattern.meaningZh,
+                                    fontSize = 12.sp,
+                                    color = secondaryColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Image(
+                                painter = painterResource(R.drawable.ic_dict_chevron),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(secondaryColor),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DictionaryDetailView(
+    resolved: JapaneseResolver.ResolvedPanel,
+    savedVocab: List<VocabItem>,
+    speakerState: JapaneseSpeaker.State,
+    keyColor: Color,
+    fnColor: Color,
+    inkColor: Color,
+    secondaryColor: Color,
+    accentBg: Color,
+    accentFg: Color,
+    accentSolid: Color,
+    onSwitchChinese: () -> Unit,
+    onToggleBookmark: (VocabItem) -> Unit,
+    onSpeak: (String) -> Unit,
+    onClearNotice: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val lemma: String
+    val defaultReading: String
+    val defaultPitches: List<Int>
+    val posBadge: PosBadge
+    val transitivity: Transitivity?
+    val entry: JapaneseDict.Entry?
+    val summaryZh: String
+    val chineseSwitch: String?
+
+    when (resolved) {
+        is JapaneseResolver.ResolvedPanel.Conjugation -> {
+            lemma = resolved.target.word.text
+            defaultReading = resolved.headerReading
+            defaultPitches = resolved.pitches
+            posBadge = resolved.posBadge
+            transitivity = resolved.transitivity
+            entry = resolved.dictEntry
+            summaryZh = resolved.summaryZh
+            chineseSwitch = resolved.chineseSwitch
+        }
+        is JapaneseResolver.ResolvedPanel.Dictionary -> {
+            lemma = resolved.lemma
+            defaultReading = resolved.reading
+            defaultPitches = resolved.pitches
+            posBadge = resolved.posBadge
+            transitivity = resolved.transitivity
+            entry = resolved.dictEntry
+            summaryZh = resolved.summaryZh
+            chineseSwitch = resolved.chineseSwitch
+        }
+    }
+
+    val readings = entry?.readings.orEmpty()
+    var selectedKana by remember(resolved) {
+        mutableStateOf(
+            entry?.preferredReading(defaultReading)?.kana ?: defaultReading,
+        )
+    }
+    val activeReadingObj = remember(entry, selectedKana) {
+        readings.firstOrNull { JapaneseDict.toHiragana(it.kana) == JapaneseDict.toHiragana(selectedKana) }
+            ?: readings.firstOrNull()
+    }
+    val activeKana = activeReadingObj?.kana ?: selectedKana
+    val activePitches = activeReadingObj?.pitches ?: defaultPitches
+    val senses = remember(entry, activeKana) {
+        entry?.sensesFor(activeKana).orEmpty()
+    }
+
+    val posText = stringResource(posBadge.labelRes)
+    val transText = transitivity?.let { stringResource(it.labelRes) }
+    val posFullText = if (transText != null) "$posText・$transText" else posText
+
+    val isBookmarked = remember(savedVocab, lemma, activeKana) {
+        val hira = JapaneseDict.toHiragana(activeKana)
+        savedVocab.any { it.lemma == lemma && JapaneseDict.toHiragana(it.reading) == hira }
+    }
+
+    val circleSize = dimensionResource(R.dimen.jp_icon_circle)
+    val lemmaSp = with(LocalDensity.current) { dimensionResource(R.dimen.jp_dict_lemma_text).toSp() }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = lemma,
+                    fontSize = lemmaSp,
+                    fontWeight = FontWeight.Bold,
+                    color = inkColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (activeKana.isNotEmpty()) {
+                        PitchAccentText(
+                            kana = activeKana,
+                            pitches = activePitches,
+                            color = secondaryColor,
+                            textStyle = TextStyle(fontSize = 13.sp),
+                        )
+                    }
+                    Text(
+                        text = "· $posFullText",
+                        fontSize = 13.sp,
                         color = secondaryColor,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (chineseSwitch != null) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(fnColor)
+                            .clickable(onClick = onSwitchChinese)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.candidate_to_chinese, chineseSwitch),
+                            fontSize = 11.sp,
+                            color = inkColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircleIconButton(
+                    size = circleSize,
+                    bgColor = if (isBookmarked) accentBg else fnColor,
+                    iconRes = if (isBookmarked) R.drawable.ic_dict_bookmark else R.drawable.ic_dict_bookmark_outline,
+                    iconTint = if (isBookmarked) accentSolid else inkColor,
+                    contentDesc = stringResource(
+                        if (isBookmarked) R.string.jp_dict_bookmark_remove else R.string.jp_dict_bookmark_add,
+                    ),
+                    onClick = {
+                        onToggleBookmark(
+                            VocabItem(
+                                lemma = lemma,
+                                reading = activeKana,
+                                pos = posText,
+                                zhSummary = entry?.summaryZh(activeKana)?.ifEmpty { summaryZh } ?: summaryZh,
+                            ),
+                        )
+                    },
+                )
+                CircleIconButton(
+                    size = circleSize,
+                    bgColor = if (speakerState.active) accentBg else fnColor,
+                    iconRes = R.drawable.ic_dict_speaker,
+                    iconTint = if (speakerState.active) accentFg else inkColor,
+                    contentDesc = stringResource(R.string.jp_dict_speak),
+                    onClick = { onSpeak(activeKana.ifEmpty { lemma }) },
+                )
+                CircleIconButton(
+                    size = circleSize,
+                    bgColor = fnColor,
+                    iconRes = R.drawable.ic_clip_close,
+                    iconTint = inkColor,
+                    contentDesc = stringResource(R.string.jp_dict_back),
+                    onClick = onClose,
+                )
+            }
+        }
+
+        speakerState.noticeResId?.let { noticeRes ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(fnColor.copy(alpha = 0.7f))
+                    .clickable(onClick = onClearNotice)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = stringResource(noticeRes),
+                    fontSize = 11.sp,
+                    color = secondaryColor,
+                    maxLines = 2,
+                )
+            }
+        }
+
+        if (readings.size > 1) {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(readings, key = { it.kana }) { readingItem ->
+                    val isSelected = JapaneseDict.toHiragana(readingItem.kana) == JapaneseDict.toHiragana(activeKana)
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isSelected) accentBg else fnColor)
+                            .clickable {
+                                onClearNotice()
+                                selectedKana = readingItem.kana
+                            }
+                            .semantics { selected = isSelected }
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            text = readingItem.kana,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) accentFg else inkColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        HorizontalHairline(secondaryColor)
+
+        if (senses.isEmpty()) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.jp_dict_senses_empty),
+                    fontSize = 13.sp,
+                    color = secondaryColor,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                itemsIndexed(senses) { idx, sense ->
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        scriptVariants.forEach { variant ->
-                            val isCurrent = variant == target.currentSurface
-                            Box(
-                                Modifier
-                                    .weight(1f)
-                                    .heightIn(min = variantHeight)
-                                    .clip(RoundedCornerShape(radius))
-                                    .background(if (isCurrent) accentBg else keyColor)
-                                    .clickable { onPick(variant, word.reading) }
-                                    .padding(horizontal = chipPad, vertical = 4.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
+                        Text(
+                            text = "${idx + 1}.",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = secondaryColor,
+                        )
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            if (sense.zh.isNotEmpty()) {
                                 Text(
-                                    text = variant,
-                                    color = if (isCurrent) accentFg else inkColor,
-                                    maxLines = 1,
-                                    autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = textSp),
+                                    text = sense.zh,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = inkColor,
+                                )
+                            }
+                            if (sense.en.isNotEmpty()) {
+                                Text(
+                                    text = sense.en,
+                                    fontSize = 12.sp,
+                                    color = secondaryColor,
+                                    modifier = Modifier.padding(start = 6.dp),
                                 )
                             }
                         }
@@ -448,4 +1387,125 @@ fun FormsPanel(
             }
         }
     }
+}
+
+@Composable
+private fun FloatingModeToggle(
+    activeTab: PanelTab,
+    fnColor: Color,
+    inkColor: Color,
+    secondaryColor: Color,
+    accentBg: Color,
+    accentFg: Color,
+    onSelect: (PanelTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val toggleHeight = dimensionResource(R.dimen.jp_floating_toggle_height)
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = fnColor,
+        shadowElevation = 3.dp,
+        border = BorderStroke(1.dp, secondaryColor.copy(alpha = 0.25f)),
+        modifier = modifier.height(toggleHeight),
+    ) {
+        Row(
+            Modifier.padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            listOf(
+                PanelTab.CONJUGATION to stringResource(R.string.jp_tab_conjugation),
+                PanelTab.PATTERNS to stringResource(R.string.jp_tab_patterns),
+            ).forEach { (tab, label) ->
+                val isSelected = activeTab == tab
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (isSelected) accentBg else Color.Transparent)
+                        .clickable(role = Role.Tab) { onSelect(tab) }
+                        .semantics { selected = isSelected }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) accentFg else inkColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BadgePill(
+    text: String,
+    bgColor: Color,
+    fgColor: Color,
+) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bgColor)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = text,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = fgColor,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun CircleIconButton(
+    size: Dp,
+    bgColor: Color,
+    iconRes: Int,
+    iconTint: Color,
+    contentDesc: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = contentDesc },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(iconTint),
+            modifier = Modifier.size(size * 0.56f),
+        )
+    }
+}
+
+@Composable
+private fun HorizontalHairline(secondaryColor: Color) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(secondaryColor.copy(alpha = 0.14f)),
+    )
+}
+
+@Composable
+private fun VerticalHairline(secondaryColor: Color) {
+    Box(
+        Modifier
+            .width(1.dp)
+            .fillMaxHeight()
+            .background(secondaryColor.copy(alpha = 0.14f)),
+    )
 }

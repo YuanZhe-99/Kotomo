@@ -226,6 +226,19 @@ it starts and keeps it in memory.
 
 The dictionaries keep their own versioned files (`files/dictionaries/user.json`, `state.json`), described in [dictionaries.md](dictionaries.md).
 
+## Vocabulary bookmarks file
+
+Saved Japanese words bookmarked inside the built-in dictionary panel live in
+`files/keyboard/vocab.json` (`ime/VocabStore.kt`), written atomically on a single background thread
+and versioned like keyboard memory: unknown members are kept, a newer `format_version` is never
+lowered or overwritten, and before first unlock (Direct Boot) no file is read or written.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `format_version` | int | format version; this build writes `1` |
+| `updated_utc_ms` | long | time of the last change, UTC milliseconds |
+| `items` | list | bookmarked words, newest first (`lemma`, `reading`, `pos`, `zh_summary`, `saved_utc_ms`) |
+
 ## Learned readings file
 
 What Mixed mode learned from the candidates the person chose lives in
