@@ -1,5 +1,14 @@
 # 版本历史
 
+## 0.2.0（2026-12-06）
+
+- 内置日语词典、声调折线、发音朗读、二维活用变形与 JLPT 句式接续（`JapaneseDict`、`VocabStore`、`PitchAccent`、`JapaneseSpeaker`、`Inflection`、`GrammarPatterns`、`JapaneseResolver`、`FormsPanel`、`KotomoService`）：
+  - 新增随包只读二进制日语词典（`jp_dict.kdic`，由 `lexicon/BuildJpDict.java` 从 `lexicon/jp-dict-seed.json` 编译生成，含 100 词条 / 25,019 字节，通过 `noCompress` 不压缩存储），支持按汉字词头、写法变体或假名读音进行无锁 `O(log N)` 二分查找、中英双语编号释义、联动释义/声调/发音的多读音胶囊切换（如 `いく` / `ゆく`）、懒加载 `ja-JP` `TextToSpeech` 朗读（`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`）、按拍切分的声调折线绘制（`⓪`、`①`、`②..n-1`、`n`）及版本化本地生词本持久化（`files/keyboard/vocab.json`，`VocabFormat` v1）。
+  - 将 `FormsPanel` 升级为三视图融合 Compose 面板（`CONJUGATION` / `PATTERNS` / `DICTIONARY`，含共享顶部词条信息栏与右下角悬浮 `活用 | 句式` 胶囊）；在纯日语与混合模式下长按 A/B 类日语候选词时，直接以 `bar_height + keyboard.height` 等高覆盖弹出（`0px` 高度跳动，保留底部系统切换栏），C/D 类候选保留原有 `CandidateDetailsBar` 交互，混合模式下上屏变形或句式结果后继续保持 `Mode.MIXED`。
+  - 扩展 `Inflection` 二维活用矩阵（13 种活用形 × 4 档敬语体裁，含不规则换词敬语、使役受身形、`たら` 形与汉字反解词干），并新增 `GrammarPatterns`（`app/src/main/assets/jp_grammar_patterns.json`，覆盖 7 种基础形态与 55 条 JLPT N5–N1 常用句式及语体变体拼接）。
+- 上游（2026-12-06 核对）：CC-CEDICT 更新至 `2026-12-06T07:40:29Z`（`java lexicon/CheckSamples.java`：`40/40`、误报 `0/8`）；Mozc `3.35.6354`、OpenCC `1.4.2` 与 HeliBoard `4.2`（更新版本 `v4.3-beta1`/`v4.3-beta2` 仍为测试版预发布）未变；`librime` 保持锁定在 `1.17.0`（上游已有 `1.18.0`，待在 Linux 主机完成补丁与整套转换语料验证后再升级）。
+- 2026-12-06 标记发布（`versionCode` 10）。已在 Windows 开发主机（JDK 21）验证：`java tool/CheckDocs.java`、`java lexicon/CheckSamples.java`（`40/40`、误报 `0/8`）、定点 JVM 单元测试（`GrammarPatternsTest`、`InflectionTest`、`JapaneseDictTest`、`JapaneseResolverTest`、`KanjiScriptTest`、`PitchAccentTest` 与 `VocabStoreTest` 共 `29/29` 通过）、`lintDebug`，以及改版本号后的 `./gradlew assembleDebug assembleRelease`（含 `:app:emojiData`、`:app:jpDict` 与 R8 混淆构建）；并在模拟器（`emulator-5554`、`sdk_gphone64_arm64`、Android API 36、`arm64-v8a`、debug）验证：`CandidateBarTest` `3/3`、`FieldTypingTest` `38/38`、`MixedTypingTest` `37/37`（连跑首个用例出现 1 次 IME 拉起瞬态失败后独立重跑全部通过）及英文浅色/深色主题截图（`0px` 高度变化）。本次 Windows 发布周期未在物理真机（TTS 实音播放、真机延迟、R8 包真机安装）、Linux 主机整套转换语料（`tests/conversion/`）及非英文/`2.0x` 字体缩放截图上验证。
+
 ## 0.1.8（2026-11-23）
 
 - 消除输入与剪贴板推荐引起的键盘高度跳动并重构快捷输入条（`QuickPaste`、`QuickPasteStrip`、`KotomoService`、`CandidateBar`、`EmojiPanel`）：
