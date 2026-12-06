@@ -22,7 +22,7 @@
 
 ### 0.1 一页现状
 
-**v0.2.0 为当前发布基线**（`versionCode` 10，契约第 10 版 `kLockText`/`kSharedZhJa`）：在 `v0.1.8`（整合 `SegmentPanel` 与等高 `QuickPasteStrip`）基础上，新增内置日语词典（`jp_dict.kdic` 100 词条二进制索引、声调折线与多读音切换、`ja-JP` TTS 朗读及版本化本地生词本 `vocab.json`）、二维活用变形（13 活用形 × 4 档敬语含不规则换词敬语与音便）、55 条 JLPT N5–N1 句式接续，以及纯日语与混合模式长按直出融合面板（`0px` 高度跳动，上屏保持混合模式）。下表为 `v0.1.0` 发布前的分层基线；之后三轮真机反馈（A1–A11、B1–B9、C1–C7、D1，全部已修）记在 `tests/device/feedback-2026-11-13.zh-cn.md`。发布之后留给用户的事项是 §2.5 的 18–22。
+**v0.2.1 为当前发布基线**（`versionCode` 11，契约第 10 版 `kLockText`/`kSharedZhJa`）：在 `v0.2.0`（内置日语词典、声调折线与发音、二维活用、JLPT 句式及混合模式长按直出面板）基础上，响应 GitHub Issue #5 与 #6 新增候选词点击震动开关（`keys.candidate_haptics`）及输入中短按/长按回车自定义与一键互换（`<mode>.enter_long_press`），修复 `.deps/` 命中旧缓存时 `EmojiData.java` 与 `CrossLexicon.java` 未自动重下新锁定的 CI 问题，并更新 `README.md`、`PRIVACY_POLICY.md` 与双语文档。下表为 `v0.1.0` 发布前的分层基线；之后三轮真机反馈（A1–A11、B1–B9、C1–C7、D1，全部已修）记在 `tests/device/feedback-2026-11-13.zh-cn.md`。发布之后留给用户的事项是 §2.5 的 18–22。
 
 | 层 | 状态 | 一句话 |
 | --- | --- | --- |

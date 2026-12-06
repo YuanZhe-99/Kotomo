@@ -1,5 +1,14 @@
 # 版本历史
 
+## 0.2.1（2026-12-06）
+
+- 候选词点击震动反馈设置（`Settings.candidateHaptics`、`keys.candidate_haptics`，GitHub Issue #5）：在“设置 → 按键与手势”下新增独立开关（默认开启），在 `CandidateBar`、`CandidatesPanel`、`SegmentPanel`（词语与假名/原文胶囊）及 `FormsPanel` 中点选候选时触发短促的 `HapticFeedbackConstants.KEYBOARD_TAP` 震动；通过回车、空格或实体键提交，以及点击展开箭头均不重复震动。
+- 输入中可自定义的短按与长按回车行为（`EnterLongPress`、`CompositionKeys.withEnter` / `resolveEnter`、`<mode>.enter_long_press`、`KeyboardView.canLongPressEnter`，GitHub Issue #6）：在“设置 → 混合 / 中文 / 日文模式”下新增按模式独立的长按回车选项（`shown`、`first`、`off`，混合模式默认 `shown`、中文与日文模式默认 `first`），切换短按回车行为时自动互换配对的长按动作（长按设为 `off` 时保持不变），并支持 TalkBack `ACTION_LONG_CLICK` 无障碍操作。
+- 修复 CI `.deps/` 旧缓存未更新问题（`lexicon/EmojiData.java`、`lexicon/CrossLexicon.java`）：对齐 `BuildEnglishDict.java` 与 `BuildRimeDict.java` 的做法，在联网模式下当 `.deps/` 中命中已缓存文件但 SHA-256 与当前锁定不一致时自动重新下载并原子替换，解决 `v0.2.0` 运行 `47703871234` 与 `47703868820` 中 `data` 作业失败的问题。
+- 文档更新：更新 [README.md](../../README.md)、[PRIVACY_POLICY.md](../../PRIVACY_POLICY.md)（补充 `files/keyboard/vocab.json`）、[doc/zh-cn/README.md](README.md)、[doc/zh-cn/development.md](development.md)、[doc/zh-cn/decisions.md](decisions.md)、[doc/zh-cn/settings-format.md](settings-format.md) 及 [doc/zh-cn/functions/INDEX.md](functions/INDEX.md) 并保持双语结构一致。
+- 上游（2026-12-06 核对，与 `0.2.0` 相同）：librime `1.17.0`（上游已有 `1.18.0`，待 Linux 验证）、Mozc `3.35.6354`、OpenCC `1.4.2`、HeliBoard `4.2`（`v4.3-beta1`/`v4.3-beta2` 仍为测试版预发布）以及 CC-CEDICT `2026-12-06T07:40:29Z`。
+- 2026-12-06 标记发布（`versionCode` 11）。已在 Windows 开发主机（JDK 21）验证：`java tool/CheckDocs.java`（`docs: ok`）、`.deps/` 过期缓存重下复现测试（`EmojiData.java`、`CrossLexicon.java` 与 `CheckSamples.java` `40/40` / `0/8`）、10 个 JVM 单元测试类（`SettingsStoreTest` `18/18`、`FieldsTest` `10/10`、`LayoutTest` `24/24`、`ShiftStateTest` `8/8`、`InflectionTest` `13/13`、`GrammarPatternsTest` `3/3`、`JapaneseDictTest` `2/2`、`JapaneseResolverTest` `2/2`、`PitchAccentTest` `3/3`、`VocabStoreTest` `2/2`，共 `85/85` 通过）、`lintDebug`，以及改版本号后的 `./gradlew assembleDebug assembleRelease`（含 R8 与 `lintVitalRelease`）；并在模拟器（`emulator-5554`、`sdk_gphone64_arm64`、Android API 36、`arm64-v8a`、debug）验证：`CandidateBarTest` `4/4`、`FieldTypingTest` `39/39`、`MixedTypingTest` `38/38`，及浅色/深色模式设置截图（“按键与手势”、“混合模式”）。物理真机验证（实机震动体感、TTS 实音播放、延迟、R8 包真机安装）、Linux 主机 C++ 转换语料（`tests/conversion/`）与未过滤全量主机单元测试未在本次 Windows 发布周期内运行。
+
 ## 0.2.0（2026-12-06）
 
 - 内置日语词典、声调折线、发音朗读、二维活用变形与 JLPT 句式接续（`JapaneseDict`、`VocabStore`、`PitchAccent`、`JapaneseSpeaker`、`Inflection`、`GrammarPatterns`、`JapaneseResolver`、`FormsPanel`、`KotomoService`）：
