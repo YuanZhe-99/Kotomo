@@ -200,38 +200,44 @@ public final class CrossLexicon {
      * Makes sure one pinned file is present under .deps/ and matches its hash.
      * Inputs: offline forbids downloading; problems receives one line per failure; hashes
      * receives the verified hash by path.
-     * Side effects: downloads to a .part file and moves it into place only when the hash matches.
+     * Side effects: downloads or re-downloads stale cached files to a .part file and moves it
+     * into place only when the hash matches.
      */
     private static void ensure(Source s, Remote r, boolean offline, List<String> problems, Map<String, String> hashes) {
         Path file = DEPS.resolve(s.id()).resolve(r.file());
         try {
-            if (!Files.exists(file)) {
+            if (Files.exists(file)) {
+                String existing = sha256(file);
+                if (existing.equals(r.sha256())) {
+                    hashes.put(slash(file), existing);
+                    return;
+                }
                 if (offline) {
-                    problems.add("missing " + slash(file) + " (offline)");
+                    problems.add(slash(file) + ": sha256 " + existing + ", pinned " + r.sha256());
                     return;
                 }
-                Files.createDirectories(file.getParent());
-                Path part = file.resolveSibling(r.file() + ".part");
-                System.out.println("fetch " + r.url());
-                HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
-                HttpResponse<Path> res = http.send(HttpRequest.newBuilder(URI.create(r.url())).build(),
-                        HttpResponse.BodyHandlers.ofFile(part));
-                if (res.statusCode() != 200) {
-                    problems.add("fetch " + r.url() + ": HTTP " + res.statusCode());
-                    return;
-                }
-                String got = sha256(part);
-                if (!got.equals(r.sha256())) {
-                    problems.add(slash(part) + ": sha256 " + got + ", pinned " + r.sha256() + " (upstream changed; move the pin deliberately)");
-                    return;
-                }
-                Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-            String got = sha256(file);
-            if (!got.equals(r.sha256())) {
-                problems.add(slash(file) + ": sha256 " + got + ", pinned " + r.sha256());
+            } else if (offline) {
+                problems.add("missing " + slash(file) + " (offline)");
                 return;
             }
+            Files.createDirectories(file.getParent());
+            Path part = file.resolveSibling(r.file() + ".part");
+            System.out.println("fetch " + r.url());
+            HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
+            HttpResponse<Path> res = http.send(HttpRequest.newBuilder(URI.create(r.url())).build(),
+                    HttpResponse.BodyHandlers.ofFile(part));
+            if (res.statusCode() != 200) {
+                Files.deleteIfExists(part);
+                problems.add("fetch " + r.url() + ": HTTP " + res.statusCode());
+                return;
+            }
+            String got = sha256(part);
+            if (!got.equals(r.sha256())) {
+                Files.deleteIfExists(part);
+                problems.add(slash(part) + ": sha256 " + got + ", pinned " + r.sha256() + " (upstream changed; move the pin deliberately)");
+                return;
+            }
+            Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
             hashes.put(slash(file), got);
         } catch (IOException e) {
             problems.add(slash(file) + ": " + e);
