@@ -38,21 +38,7 @@
 `pinyin_to_kanji`、`english_to_kanji` 与 `english_to_katakana` 全部关闭、且没有打开任何 `japanese.fuzzy.*`
 规则时不询问协调层。`readings` 让候选栏在
 跨语言的日文候选旁显示它的读音。尚未读取的有：两种模式的 `pinyin_to_katakana`（没有把拼音对应到片假名词的数据）。
-
-| 键 | 类型 | 含义 |
-|---|---|---|
-| `format_version` | int | 最后写入该文件的格式版本；本版本写入 `1`，从不降低更新版本写入的值 |
-| `updated_utc_ms` | long | 最后一次修改的时间，自纪元起的 UTC 毫秒数 |
-
-- 文件或某个键不存在时读出默认值；第一次修改时才创建文件。因此从"没有文件"到版本 1 不需要迁移步骤。
-- 本版本不认识的键从不删除。
-- 本版本不理解的值（未知的枚举名、超出范围的数字）读作默认值，并保留在文件中，直到用户修改这一项设置；
-  因此更新版本写入的值在运行旧版本后仍然保留。
-- 枚举值以小写的常量名保存（`balanced`、`left`）；重命名常量即是格式变更。
-
-## 键
-
-跨语言开关由谁读取见上文"版本与兼容"；下表列出全部的键。
+下表列出全部的键。
 
 | 键 | 类型 | 默认值 | 设置 |
 |---|---|---|---|
@@ -86,6 +72,7 @@
 | `keys.backspace_restores_commit` | boolean | `false` | 混合模式上屏后紧接着按退格，恢复组合以及其中选过的片段（PLAN §5.6）；关闭时和别处一样只删一个字。中文、英文、日文模式始终只删除。与撤销自动替换的退格无关，这个开关不影响它 |
 | `keys.corner_hints` | boolean | `true` | 在按键角上显示长按符号 |
 | `keys.haptics` | boolean | `true` | 按键震动 |
+| `keys.candidate_haptics` | boolean | `true` | 在候选栏或展开的候选/片段/活用句式面板点选候选词时短促震动 |
 | `keys.sound` | boolean | `false` | 按键时播放系统按键音 |
 | `gestures.space_cursor`、`gestures.delete_swipe`、`gestures.double_space_period`、`gestures.space_language`、`gestures.smart_space` | boolean | `true` | 每个手势一个开关：沿空格键滑动移动光标、从删除键向左滑动按词删除、快速按两次空格输入句号、长按空格选择语言、建议的英文单词后输入标点时的智能空格 |
 | `punctuation.smart_quotes`、`punctuation.auto_pair` | boolean | `false` | 智能标点（PLAN §10.8）：`"` 与 `'` 键按光标前的字符输入弯引号与撇号；开括号或开引号同时输入对应的闭合符号，再输入这个闭合符号时跳过它，紧接着退格则删除这对空括号。代码、网址、邮箱与直接输入的输入框中都不生效 |

@@ -208,6 +208,8 @@
     <string name="keys_hints_desc">在按鍵角落顯示長按符號</string>
     <string name="keys_haptics">按鍵震動</string>
     <string name="keys_haptics_desc">每次按鍵短暫震動</string>
+    <string name="keys_candidate_haptics">候選詞點擊震動</string>
+    <string name="keys_candidate_haptics_desc">點選候選詞時短暫震動</string>
     <string name="incognito_title">無痕模式</string>
     <string name="incognito_desc">不學習、不記錄歷史與剪貼簿</string>
     <string name="learning_clear_title">學習資料</string>

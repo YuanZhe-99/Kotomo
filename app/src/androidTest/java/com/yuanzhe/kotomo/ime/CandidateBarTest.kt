@@ -1,6 +1,7 @@
 package com.yuanzhe.kotomo.ime
 
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -41,6 +42,46 @@ class CandidateBarTest {
     fun longCandidateWithLanguageBadgeLeavesRoomForNext() {
         assertEquals(1, pickPastTheCap(listOf(LONG, "二", "三"), listOf(LONG_READING, "", ""), listOf("日", "中", "EN")))
         assertEquals(0, pick(listOf(LONG, "二", "三"), listOf(LONG_READING, "", ""), listOf("日", "中", "EN")) { res.getDimension(R.dimen.bar_pad_start) * 2 })
+    }
+
+    /** Issue #5: tapping a candidate vibrates when `candidateHaptics` is enabled and stays silent when off or expanding. */
+    @Test
+    fun tappingCandidateTriggersHapticsOnlyWhenEnabled() {
+        val haptics = mutableListOf<Int>()
+        var expanded = false
+        instrumentation.runOnMainSync {
+            val bar = object : CandidateBar(context, onPick = {}, onExpand = { expanded = true }, onTool = {}) {
+                override fun performHapticFeedback(feedbackConstant: Int): Boolean {
+                    haptics += feedbackConstant
+                    return true
+                }
+            }
+            val width = res.displayMetrics.widthPixels
+            bar.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            bar.layout(0, 0, width, bar.measuredHeight)
+            bar.show(listOf("你好", "拟好"), 0)
+
+            val candidateX = res.getDimension(R.dimen.bar_pad_start) * 2
+            val expandX = width - res.getDimension(R.dimen.bar_expand) / 2f
+            val y = bar.measuredHeight / 2f
+            fun tapAt(x: Float) {
+                val down = SystemClock.uptimeMillis()
+                bar.dispatchTouchEvent(MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0))
+                bar.dispatchTouchEvent(MotionEvent.obtain(down, down + 50, MotionEvent.ACTION_UP, x, y, 0))
+            }
+
+            tapAt(candidateX)
+            assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), haptics)
+
+            bar.candidateHaptics = false
+            tapAt(candidateX)
+            assertEquals(1, haptics.size)
+
+            bar.candidateHaptics = true
+            tapAt(expandX)
+            assertEquals(1, haptics.size)
+            assertEquals(true, expanded)
+        }
     }
 
     /** Taps one pill padding past the widest a candidate may be, measured from the row's start. */

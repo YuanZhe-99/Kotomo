@@ -25,7 +25,7 @@ import com.yuanzhe.kotomo.R
  * press → candidates drawn in [Probe.candidateDraw].
  */
 @SuppressLint("ViewConstructor")
-class CandidateBar(
+open class CandidateBar(
     context: Context,
     private val onPick: (index: Int) -> Unit,
     private val onExpand: () -> Unit,
@@ -135,6 +135,9 @@ class CandidateBar(
             field = value
             invalidate()
         }
+
+    /** Haptic feedback when tapping a candidate pill (`keys.candidate_haptics`, Issue #5). */
+    var candidateHaptics = true
 
     /** Whether an expanded candidate or segment panel is open in the keyboard's place. */
     var expanded = false
@@ -403,7 +406,10 @@ class CandidateBar(
             } else {
                 val cx = x + scroll
                 val index = candidates.indices.firstOrNull { cx >= bounds[it] && cx < bounds[it + 1] }
-                if (index != null) onPick(index)
+                if (index != null) {
+                    if (candidateHaptics) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                    onPick(index)
+                }
             }
             hint == null -> {
                 val shown = shownTools

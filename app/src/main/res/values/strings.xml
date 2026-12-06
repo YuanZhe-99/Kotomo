@@ -223,6 +223,8 @@
     <string name="keys_hints_desc">Show the long-press symbol in each key\'s corner</string>
     <string name="keys_haptics">Vibrate on key press</string>
     <string name="keys_haptics_desc">A short vibration with each key</string>
+    <string name="keys_candidate_haptics">Vibrate on candidate tap</string>
+    <string name="keys_candidate_haptics_desc">A short vibration when tapping a candidate</string>
     <string name="incognito_title">Incognito mode</string>
     <string name="incognito_desc">No learning, no history, no clipboard recording</string>
     <string name="learning_clear_title">Learning data</string>

@@ -208,6 +208,8 @@
     <string name="keys_hints_desc">長押しで入力できる記号をキーの角に表示します</string>
     <string name="keys_haptics">キーを押したときのバイブレーション</string>
     <string name="keys_haptics_desc">キーごとに短く振動します</string>
+    <string name="keys_candidate_haptics">候補タップ時のバイブレーション</string>
+    <string name="keys_candidate_haptics_desc">候補をタップしたときに短く振動します</string>
     <string name="incognito_title">シークレットモード</string>
     <string name="incognito_desc">学習せず、履歴もクリップボードも記録しません</string>
     <string name="learning_clear_title">学習データ</string>

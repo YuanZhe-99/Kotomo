@@ -595,6 +595,9 @@ internal fun KeysPage(settings: Settings, store: SettingsStore) {
         SwitchRow(R.string.keys_long_press, R.string.keys_long_press_desc, settings.longPressSymbols) { on -> store.set { it.copy(longPressSymbols = on) } }
         SwitchRow(R.string.keys_hints, R.string.keys_hints_desc, settings.keyHints) { on -> store.set { it.copy(keyHints = on) } }
         SwitchRow(R.string.keys_haptics, R.string.keys_haptics_desc, settings.haptics) { on -> store.set { it.copy(haptics = on) } }
+        SwitchRow(R.string.keys_candidate_haptics, R.string.keys_candidate_haptics_desc, settings.candidateHaptics) { on ->
+            store.set { it.copy(candidateHaptics = on) }
+        }
         SwitchRow(R.string.keys_sound, R.string.keys_sound_desc, settings.keySound) { on -> store.set { it.copy(keySound = on) } }
         SwitchRow(R.string.keys_shift_separator, R.string.keys_shift_separator_desc, settings.shiftSeparator) { on -> store.set { it.copy(shiftSeparator = on) } }
         SwitchRow(R.string.keys_backspace_restores, R.string.keys_backspace_restores_desc, settings.backspaceRestores) { on -> store.set { it.copy(backspaceRestores = on) } }

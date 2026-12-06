@@ -194,6 +194,8 @@ data class Settings(
     val backspaceRestores: Boolean = false,
     val keyHints: Boolean = true,
     val haptics: Boolean = true,
+    /** Vibrates briefly when tapping a candidate (Issue #5; `keys.candidate_haptics`). */
+    val candidateHaptics: Boolean = true,
     val keySound: Boolean = false,
     val gestures: Gestures = Gestures(),
     /** Curly quotes for the ASCII quote keys (PLAN §10.8); off by default. */
@@ -370,6 +372,7 @@ internal object SettingsFormat {
     private val backspaceRestores = booleanPreferencesKey("keys.backspace_restores_commit")
     private val keyHints = booleanPreferencesKey("keys.corner_hints")
     private val haptics = booleanPreferencesKey("keys.haptics")
+    private val candidateHaptics = booleanPreferencesKey("keys.candidate_haptics")
     private val keySound = booleanPreferencesKey("keys.sound")
     private val spaceCursor = booleanPreferencesKey("gestures.space_cursor")
     private val deleteSwipe = booleanPreferencesKey("gestures.delete_swipe")
@@ -456,6 +459,7 @@ internal object SettingsFormat {
             backspaceRestores = p[backspaceRestores] ?: d.backspaceRestores,
             keyHints = p[keyHints] ?: d.keyHints,
             haptics = p[haptics] ?: d.haptics,
+            candidateHaptics = p[candidateHaptics] ?: d.candidateHaptics,
             keySound = p[keySound] ?: d.keySound,
             gestures = Gestures(
                 spaceCursor = p[spaceCursor] ?: d.gestures.spaceCursor,
@@ -550,6 +554,7 @@ internal object SettingsFormat {
         p.put(backspaceRestores, old.backspaceRestores, new.backspaceRestores)
         p.put(keyHints, old.keyHints, new.keyHints)
         p.put(haptics, old.haptics, new.haptics)
+        p.put(candidateHaptics, old.candidateHaptics, new.candidateHaptics)
         p.put(keySound, old.keySound, new.keySound)
         p.put(spaceCursor, old.gestures.spaceCursor, new.gestures.spaceCursor)
         p.put(deleteSwipe, old.gestures.deleteSwipe, new.gestures.deleteSwipe)

@@ -46,25 +46,7 @@ coordinator for Japanese candidates only and adds the cross-language ones to Moz
 `japanese.fuzzy.*` rule on, it does not ask at all.
 `readings` shows a cross-language Japanese candidate's reading next to it in the candidate bar.
 Not read yet: `pinyin_to_katakana` in either mode (no data maps pinyin to katakana words).
-
-| Key | Type | Meaning |
-|---|---|---|
-| `format_version` | int | Format version that last wrote the file; this build writes `1` and never lowers a newer value |
-| `updated_utc_ms` | long | Time of the last change, UTC milliseconds since the epoch |
-
-- A missing file, or a missing key, reads as the default; the file is created on the first change.
-  Moving from "no file" to version 1 therefore needs no migration step.
-- Keys this version does not know are never removed.
-- A value this version does not understand (an unknown enum name, a number out of range) reads as
-  the default and stays in the file until the person changes that setting, so a newer version's
-  value survives a run of an older version.
-- Enum values are stored as the lowercase constant name (`balanced`, `left`); renaming a constant
-  is a format change.
-
-## Keys
-
-What reads the cross-language switches is described under "Versioning and compatibility" above;
-the table lists every key.
+The table lists every key.
 
 | Key | Type | Default | Setting |
 |---|---|---|---|
@@ -98,6 +80,7 @@ the table lists every key.
 | `keys.backspace_restores_commit` | boolean | `false` | Backspace right after a Mixed-mode commit brings the composition back, with the pieces chosen in it (PLAN §5.6); off, it deletes one character as anywhere else. Chinese, English and Japanese mode always delete. Not the undo of an automatic replacement, which this switch does not touch |
 | `keys.corner_hints` | boolean | `true` | Show the long-press symbol in the key's corner |
 | `keys.haptics` | boolean | `true` | Vibrate on key press |
+| `keys.candidate_haptics` | boolean | `true` | Vibrate briefly when tapping a candidate in the bar or expanded candidate/segment/forms panels |
 | `keys.sound` | boolean | `false` | The system's key click on key press |
 | `gestures.space_cursor`, `gestures.delete_swipe`, `gestures.double_space_period`, `gestures.space_language`, `gestures.smart_space` | boolean | `true` | One switch per gesture: slide on the space bar to move the cursor, slide left from delete to delete words, two quick spaces type a full stop, long-press space for the language choice, smart space around punctuation after a suggested English word |
 | `punctuation.smart_quotes`, `punctuation.auto_pair` | boolean | `false` | Smart punctuation (PLAN §10.8): the `"` and `'` keys type curly quotes and apostrophes from the character before the cursor; an opening bracket or quote types its closing one too, typing that closing mark steps over it and backspace right away deletes the empty pair. Neither applies in code, URL, e-mail or direct-input fields |

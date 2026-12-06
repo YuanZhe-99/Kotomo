@@ -780,6 +780,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         candidateBar = CandidateBar(this, ::pick, ::toggleCandidates, ::onTool, ::showDetails) { leaveSearch(toPanel = true) }
         candidateBar.onListChanged = ::clearDetails
         candidateBar.tools = settings.tools
+        candidateBar.candidateHaptics = settings.candidateHaptics
         panelHost = FrameLayout(this).apply { addView(keyboard) }
         keyboard.viewTreeObserver.addOnDrawListener(object : ViewTreeObserver.OnDrawListener {
             override fun onDraw() {
@@ -954,6 +955,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 CandidatesPanel(
                     candidates = shownCandidates,
                     onPick = { index ->
+                        buzzCandidate(panelHost)
                         clearDetails()
                         val at = if (mode == Mode.MIXED && !direct) mixedIndexes.getOrNull(index) else null
                         val prefix = at != null && at >= 0 &&
@@ -1752,6 +1754,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     savedVocab = savedVocabState,
                     speakerState = speakerState,
                     onPick = { chosenText, chosenReading ->
+                        buzzCandidate(panelHost)
                         formsPickAction?.invoke(chosenText, chosenReading)
                     },
                     onSwitchChinese = {
@@ -3049,6 +3052,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         quickOneHanded.value = hand.side
         keyboard.hints = s.keyHints
         keyboard.haptics = s.haptics
+        if (::candidateBar.isInitialized) candidateBar.candidateHaptics = s.candidateHaptics
         keyboard.longPressSymbols = s.longPressSymbols
         keyboard.radius = (appliedLook?.keyRadiusDp ?: s.keyRadiusDp) * resources.displayMetrics.density
         keyboard.sound = s.keySound
@@ -3827,6 +3831,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
     }
 
+    /** Plays short tap haptic feedback on [view] when `keys.candidate_haptics` is enabled (Issue #5). */
+    private fun buzzCandidate(view: View) {
+        if (settings.candidateHaptics) view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
     /** Opens [SegmentPanel] in the keyboard's place, optionally focusing segment/word [initialFocus]. */
     private fun showSegments(initialFocus: Int? = null) {
         val height = keyboard.height
@@ -3836,8 +3845,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 SegmentPanel(
                     view = segmentView,
                     onFocus = ::focusSegment,
-                    onPick = ::pickSegment,
-                    onPickKana = ::pickSegmentKana,
+                    onPick = { index ->
+                        buzzCandidate(panelHost)
+                        pickSegment(index)
+                    },
+                    onPickKana = { index ->
+                        buzzCandidate(panelHost)
+                        pickSegmentKana(index)
+                    },
                     onResize = ::resizeSegment,
                     onBack = ::showKeyboard,
                     onLongPick = ::showSegmentDetails,

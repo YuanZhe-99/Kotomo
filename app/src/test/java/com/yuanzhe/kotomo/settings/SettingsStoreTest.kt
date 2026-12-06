@@ -76,6 +76,7 @@ class SettingsStoreTest {
         oneHanded = OneHanded.LEFT,
         heightPercent = 85,
         keyHints = false,
+        candidateHaptics = false,
         keySound = true,
         gestures = Gestures(spaceCursor = false, deleteSwipe = false, doubleSpacePeriod = false, spaceLanguage = false, smartSpace = false),
         incognito = true,
@@ -90,6 +91,7 @@ class SettingsStoreTest {
         assertEquals(Mode.MIXED, s.defaultMode)
         assertEquals(MixedLevel.BALANCED, s.mixed.level)
         assertTrue(s.mixed.languageTags)
+        assertTrue(s.candidateHaptics)
         assertEquals(CrossLanguage(), s.japanese)
         assertFalse(s.incognito)
         assertEquals(ClipboardSettings(history = true, retentionDays = 7, quickPaste = true), s.clipboard)
@@ -301,6 +303,21 @@ class SettingsStoreTest {
             SettingsStore(data, scope).update { it.copy(hiddenTools = it.hiddenTools - Tool.EDIT) }
             assertEquals("settings,clipboard,ai,translate,edit,emoji,language,dictionaries,themes,floating,undo,redo,handwriting,voice,hologram", data.data.first()[order])
             assertEquals("ai,emoji,language,dictionaries,themes,floating,undo,redo,handwriting,voice", data.data.first()[hidden])
+        }
+    }
+
+    /** Issue #5: `keys.candidate_haptics` toggles candidate tap haptics independently of key-press haptics. */
+    @Test
+    fun candidateHapticsTogglesIndependentlyOfKeyHaptics() {
+        withData { data, scope ->
+            val store = SettingsStore(data, scope)
+            store.update { it.copy(candidateHaptics = false) }
+            val prefs = data.data.first()
+            assertEquals(false, prefs[booleanPreferencesKey("keys.candidate_haptics")])
+            assertEquals(null, prefs[booleanPreferencesKey("keys.haptics")])
+            val read = SettingsFormat.read(prefs)
+            assertFalse(read.candidateHaptics)
+            assertTrue(read.haptics)
         }
     }
 
