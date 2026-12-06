@@ -50,10 +50,13 @@
 | `mixed.weight_chinese`、`mixed.weight_english`、`mixed.weight_japanese`、`mixed.weight_emoji` | int 0–100 | 70、60、60、30 | 混合模式中各语言的候选权重。某种语言的候选按它的权重偏离默认值的多少上移或下移（取默认值时不移动）；Emoji 权重决定各模式中 Emoji 的位置（PLAN §10.6）：100 时排在最好的两个候选之后，每低 20 点后移一位。`mixed.emoji_eager` 可以把完整的词最贴切的 Emoji 提前 |
 | `mixed.space` | string | `separate` | 混合模式组合中的空格（ADR-010）：`separate` 在组合内标出一处边界、不提交任何内容，`commit_first` 提交首选候选，`next` 把首选候选显示在输入框里，再按一次换到下一个（此时回车提交当前显示的那个） |
 | `mixed.enter` | string | `first` | 混合模式组合中的回车：`first` 提交首选候选，`shown` 提交输入框显示的字母 |
+| `mixed.enter_long_press` | string | `shown` | 混合模式组合中的长按回车：`shown` 提交输入的字母，`first` 提交首选候选，`off` 与短按相同 |
 | `japanese.space` | string | `next` | 日文模式组合中的空格：`next` 或 `commit_first`，含义同 `mixed.space`；其他值读作默认值 |
 | `japanese.enter` | string | `shown` | 日文模式组合中的回车：`shown` 提交输入的假名（已选定分段后提交转换结果），`first` 提交首选候选 |
+| `japanese.enter_long_press` | string | `first` | 日文模式组合中的长按回车：`first` 提交首选候选，`shown` 提交输入的假名，`off` 与短按相同 |
 | `chinese.space` | string | `commit_first` | 中文模式组合中的空格：`commit_first` 或 `next`；其他值读作默认值 |
 | `chinese.enter` | string | `shown` | 中文模式组合中的回车：`shown` 提交输入的字母，`first` 提交首选候选 |
+| `chinese.enter_long_press` | string | `first` | 中文模式组合中的长按回车：`first` 提交首选候选，`shown` 提交输入的字母，`off` 与短按相同 |
 | `mixed.emoji_eager` | boolean | `true` | 积极匹配 Emoji，各模式都生效（反馈 C2）：打出的字母是一个完整的 Emoji 词（`cat`、`pingguo`）而不只是某个词的开头时，它最贴切的那个 Emoji 最晚排在最好的三个候选之后，与 Emoji 权重无关；这个词的其他 Emoji 仍在权重决定的位置。关闭：所有 Emoji 只按 `mixed.weight_emoji` 放置。两种状态下一个词的 Emoji 都是最贴切的在前 |
 | `mixed.language_tags` | boolean | `true` | 在混合模式的候选栏与展开面板的每个候选词旁显示小小的目标语言标识（`中` / `EN` / `日`） |
 | `mixed.abbreviation` | boolean | `true` | 混合模式的简拼：音节可以只打声母（`tq` → 天气、`woxhni` → 我喜欢你）。关闭时只有完整音节按拼音读取，正在打的最后一个音节除外。中文模式始终读取简拼 |

@@ -388,6 +388,23 @@ class FieldTypingTest {
     }
 
     /**
+     * Issue #6: long-pressing Enter in Chinese and Japanese modes commits the first candidate by
+     * default while short-press keeps raw letters or kana.
+     */
+    @Test
+    fun chineseAndJapaneseLongPressEnterFollowSettings() {
+        val noAction = EditorInfo.IME_FLAG_NO_ENTER_ACTION
+        inMode(Mode.CHINESE) {
+            assertEquals("你好", typeWithLongPressEnter(noAction, "nihao", expected = "你好"))
+            assertEquals("nihao", typeInto(InputType.TYPE_CLASS_TEXT, noAction, "nihao", expected = "nihao", space = false, enter = true))
+        }
+        inMode(Mode.JAPANESE) {
+            assertEquals("日本", typeWithLongPressEnter(noAction, "nihon", expected = "日本"))
+            assertEquals("にほん", typeInto(InputType.TYPE_CLASS_TEXT, noAction, "nihon", expected = "にほん", space = false, enter = true))
+        }
+    }
+
+    /**
      * T03 negative: Enter keeps the kana as typed instead of converting.
      * Notes: the field asks for no Enter action, so the key is the plain Enter (a single-line
      * field would make it Done).
@@ -1198,6 +1215,31 @@ class FieldTypingTest {
     private fun changeSettings(change: (Settings) -> Settings) = runBlocking {
         SettingsStore.get(instrumentation.targetContext).update(change)
         Thread.sleep(READ_MS)
+    }
+
+    /** Launches a field, types [letters], holds Enter past the long-press timeout, and reads text. */
+    private fun typeWithLongPressEnter(imeOptions: Int, letters: String, expected: String): String {
+        val intent = Intent(instrumentation.targetContext, FieldTestActivity::class.java)
+            .putExtra(FieldTestActivity.EXTRA_INPUT_TYPE, InputType.TYPE_CLASS_TEXT)
+            .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, imeOptions)
+        ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
+            var text = ""
+            repeat(ATTEMPTS) {
+                checkNotNull(device.wait(Until.findObject(By.desc(letters.first().toString())), WAIT_MS)) { "Kotomo's keys did not appear" }
+                letters.forEach { device.findObject(By.desc(it.toString())).click() }
+                Thread.sleep(READ_MS * 2)
+                val bounds = checkNotNull(device.findObject(By.descStartsWith(ENTER))).visibleBounds
+                val cx = bounds.centerX()
+                val cy = bounds.centerY()
+                device.swipe(cx, cy, cx, cy, 140)
+                device.waitForIdle()
+                text = read(scenario)
+                if (text == expected) return text
+                scenario.onActivity { it.findViewById<EditText>(FieldTestActivity.FIELD_ID).setText("") }
+                Thread.sleep(WAIT_MS)
+            }
+            return text
+        }
     }
 
     /**

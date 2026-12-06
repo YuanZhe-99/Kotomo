@@ -173,6 +173,9 @@
     <string name="enter_shown_kana_desc">輸入的假名原樣送出</string>
     <string name="enter_first">送出首選候選</string>
     <string name="enter_first_desc">與點選第一個候選相同</string>
+    <string name="composition_enter_long">輸入中長按 Enter 鍵</string>
+    <string name="enter_long_off">關閉</string>
+    <string name="enter_long_off_desc">長按與短按行為相同</string>
     <string name="japanese_cross">日文模式中的跨語言轉換</string>
     <string name="japanese_cross_note">這些開關用於日文模式。混合模式有自己的開關。</string>
     <string name="chinese_script">字形</string>

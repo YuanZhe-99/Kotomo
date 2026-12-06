@@ -106,19 +106,52 @@ class SettingsStoreTest {
     @Test
     fun compositionKeysDefaultPerModeAndRejectWhatAModeDoesNotOffer() {
         val d = Settings()
-        assertEquals(CompositionKeys(SpaceKey.SEPARATE, EnterKey.FIRST), d.mixed.keys)
-        assertEquals(CompositionKeys(SpaceKey.NEXT, EnterKey.SHOWN), d.japaneseKeys)
-        assertEquals(CompositionKeys(SpaceKey.COMMIT_FIRST, EnterKey.SHOWN), d.chineseKeys)
+        assertEquals(CompositionKeys(SpaceKey.SEPARATE, EnterKey.FIRST, EnterLongPress.SHOWN), d.mixed.keys)
+        assertEquals(CompositionKeys(SpaceKey.NEXT, EnterKey.SHOWN, EnterLongPress.FIRST), d.japaneseKeys)
+        assertEquals(CompositionKeys(SpaceKey.COMMIT_FIRST, EnterKey.SHOWN, EnterLongPress.FIRST), d.chineseKeys)
         val prefs = androidx.datastore.preferences.core.mutablePreferencesOf(
             stringPreferencesKey("chinese.space") to "separate",
             stringPreferencesKey("japanese.space") to "separate",
             stringPreferencesKey("mixed.space") to "commit_first",
             stringPreferencesKey("mixed.enter") to "sometimes",
+            stringPreferencesKey("mixed.enter_long_press") to "sometimes",
         )
         val s = SettingsFormat.read(prefs)
         assertEquals(SpaceKey.COMMIT_FIRST, s.chineseKeys.space)
         assertEquals(SpaceKey.NEXT, s.japaneseKeys.space)
-        assertEquals(CompositionKeys(SpaceKey.COMMIT_FIRST, EnterKey.FIRST), s.mixed.keys)
+        assertEquals(CompositionKeys(SpaceKey.COMMIT_FIRST, EnterKey.FIRST, EnterLongPress.SHOWN), s.mixed.keys)
+    }
+
+    /** Issue #6: `withEnter` swaps paired long-press actions while leaving `OFF` intact, and `OFF` round-trips. */
+    @Test
+    fun enterAndLongPressEnterSwapAndPersist() {
+        val mixed = CompositionKeys.MIXED
+        assertEquals(EnterKey.FIRST, mixed.resolveEnter(longPress = false))
+        assertEquals(EnterKey.SHOWN, mixed.resolveEnter(longPress = true))
+
+        val swapped = mixed.withEnter(EnterKey.SHOWN)
+        assertEquals(CompositionKeys(SpaceKey.SEPARATE, EnterKey.SHOWN, EnterLongPress.FIRST), swapped)
+        assertEquals(EnterKey.SHOWN, swapped.resolveEnter(longPress = false))
+        assertEquals(EnterKey.FIRST, swapped.resolveEnter(longPress = true))
+
+        val disabledLong = mixed.copy(enterLong = EnterLongPress.OFF)
+        assertEquals(CompositionKeys(SpaceKey.SEPARATE, EnterKey.SHOWN, EnterLongPress.OFF), disabledLong.withEnter(EnterKey.SHOWN))
+        assertEquals(EnterKey.FIRST, disabledLong.resolveEnter(longPress = true))
+
+        withData { data, scope ->
+            val store = SettingsStore(data, scope)
+            store.update {
+                it.copy(
+                    mixed = it.mixed.copy(keys = swapped),
+                    chineseKeys = it.chineseKeys.copy(enterLong = EnterLongPress.OFF),
+                    japaneseKeys = it.japaneseKeys.withEnter(EnterKey.FIRST),
+                )
+            }
+            val read = SettingsFormat.read(data.data.first())
+            assertEquals(swapped, read.mixed.keys)
+            assertEquals(EnterLongPress.OFF, read.chineseKeys.enterLong)
+            assertEquals(CompositionKeys(SpaceKey.NEXT, EnterKey.FIRST, EnterLongPress.SHOWN), read.japaneseKeys)
+        }
     }
 
     @Test

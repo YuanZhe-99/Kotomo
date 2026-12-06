@@ -16,6 +16,7 @@ import com.yuanzhe.kotomo.engine.English
 import com.yuanzhe.kotomo.engine.Rime
 import com.yuanzhe.kotomo.fieldtest.FieldTestActivity
 import com.yuanzhe.kotomo.settings.EnterKey
+import com.yuanzhe.kotomo.settings.EnterLongPress
 import com.yuanzhe.kotomo.settings.SpaceKey
 import com.yuanzhe.kotomo.settings.Settings
 import com.yuanzhe.kotomo.settings.SettingsStore
@@ -723,6 +724,43 @@ class MixedTypingTest {
         }
     }
 
+    /**
+     * Issue #6: long-pressing Enter while composing commits the opposite/configured form (`shown`
+     * by default in Mixed mode), swapping short & long in one tap reverses them, and `OFF` makes
+     * long-press match short-press.
+     */
+    @Test
+    fun mixedLongPressEnterCommitsRawAndSupportsSwap() {
+        launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION).use { scenario ->
+            keys("nihao")
+            enter()
+            assertEquals("你好", read(scenario))
+            clear(scenario)
+
+            keys("nihao")
+            longPressEnter()
+            assertEquals("nihao", read(scenario))
+            assertFalse("long-press Enter left composition open", composing(scenario))
+            clear(scenario)
+
+            change { it.copy(mixed = it.mixed.copy(keys = it.mixed.keys.withEnter(EnterKey.SHOWN))) }
+            keys("nihao")
+            enter()
+            assertEquals("nihao", read(scenario))
+            clear(scenario)
+
+            keys("nihao")
+            longPressEnter()
+            assertEquals("你好", read(scenario))
+            clear(scenario)
+
+            change { it.copy(mixed = it.mixed.copy(keys = it.mixed.keys.copy(enter = EnterKey.FIRST, enterLong = EnterLongPress.OFF))) }
+            keys("nihao")
+            longPressEnter()
+            assertEquals("你好", read(scenario))
+        }
+    }
+
     /** Applies [update] to the settings and gives the keyboard a moment to follow the store. */
     private fun change(update: (Settings) -> Settings) = runBlocking {
         store.update(update)
@@ -773,6 +811,16 @@ class MixedTypingTest {
     private fun enter() {
         Thread.sleep(READ_MS)
         device.findObject(By.descStartsWith(ENTER)).click()
+        device.waitForIdle()
+    }
+
+    /** Lets the last key's candidates arrive, then long-presses Enter via a stationary hold. */
+    private fun longPressEnter() {
+        Thread.sleep(READ_MS)
+        val bounds = checkNotNull(device.findObject(By.descStartsWith(ENTER))).visibleBounds
+        val cx = bounds.centerX()
+        val cy = bounds.centerY()
+        device.swipe(cx, cy, cx, cy, 140)
         device.waitForIdle()
     }
 

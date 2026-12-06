@@ -139,16 +139,16 @@ JNI），用户已于 2026-11-11 追认；这些 C 函数怎样交接是本记�
 模式（`PLAN.md` §2.5 决定 5，用户已于 2026-11-11 追认）。组合中空格键与回车做什么，是每种模式各自的设置项
 （用户决定，2026-11-12，取代决定 6 的固定规则），选项是两组很短的固定集合，默认值如下：
 
-| 模式 | 空格（`<mode>.space`） | 回车（`<mode>.enter`） |
-|---|---|---|
-| 中文 | `commit_first`；另有 `next` | `shown`（字母）；另有 `first` |
-| 日文 | `next`，与日文输入法一致；另有 `commit_first` | `shown`（假名）；另有 `first` |
-| 混合 | `separate`；另有 `commit_first`、`next` | `first`；另有 `shown`（字母） |
+| 模式 | 空格（`<mode>.space`） | 回车（`<mode>.enter`） | 长按回车（`<mode>.enter_long_press`） |
+|---|---|---|---|
+| 中文 | `commit_first`；另有 `next` | `shown`（字母）；另有 `first` | `first`；另有 `shown`、`off` |
+| 日文 | `next`，与日文输入法一致；另有 `commit_first` | `shown`（假名）；另有 `first` | `first`；另有 `shown`、`off` |
+| 混合 | `separate`；另有 `commit_first`、`next` | `first`；另有 `shown`（字母） | `shown`；另有 `first`、`off` |
 
 `separate` 在组合内标出一处边界、不提交任何内容。`commit_first` 提交首选候选。`next` 是转换：第一次按下把首选
 候选显示在输入框里但不提交，之后每按一次换到下一个候选（最后一个之后回到第一个）；此时回车提交当前显示的候选
-（两种回车选项都一样），退格回到输入时的组合串，输入一个字符则先提交该候选、再输入这个字符。其他情况下回车提交
-输入框显示的组合串（`shown`）或首选候选（`first`）。
+（除非长按回车显式设置为 `shown` 以恢复并提交原始组合），退格回到输入时的组合串，输入一个字符则先提交该候选、再输入这个字符。其他情况下回车提交
+输入框显示的组合串（`shown`）或首选候选（`first`）；组合期间长按回车按 `<mode>.enter_long_press` 执行（`shown`、`first` 或 `off` 跟随短按；在设置中切换短按行为时，除非长按为 `off`，否则会自动互换配对的长按动作）。
 
 **原因。** 协调层把空格读作边界提示而不是字符（`chidai ni kai ni ikou` 与 `chidainikainiikou` 转换结果相同），
 所以混合模式的默认值仍是 `separate`：空格若会提交，计划自己的整句示例就无法输入。日文模式遵从输入日文的人对

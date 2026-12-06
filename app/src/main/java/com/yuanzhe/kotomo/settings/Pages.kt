@@ -312,10 +312,25 @@ private fun KeysSections(mode: Mode, keys: CompositionKeys, change: (Composition
         }
     }
     Section(stringResource(R.string.composition_enter)) {
-        RadioRow(R.string.enter_shown, if (mode == Mode.JAPANESE) R.string.enter_shown_kana_desc else R.string.enter_shown_desc, keys.enter == EnterKey.SHOWN) {
-            change(keys.copy(enter = EnterKey.SHOWN))
+        val shownDesc = if (mode == Mode.JAPANESE) R.string.enter_shown_kana_desc else R.string.enter_shown_desc
+        RadioRow(R.string.enter_shown, shownDesc, keys.enter == EnterKey.SHOWN) {
+            change(keys.withEnter(EnterKey.SHOWN))
         }
-        RadioRow(R.string.enter_first, R.string.enter_first_desc, keys.enter == EnterKey.FIRST) { change(keys.copy(enter = EnterKey.FIRST)) }
+        RadioRow(R.string.enter_first, R.string.enter_first_desc, keys.enter == EnterKey.FIRST) {
+            change(keys.withEnter(EnterKey.FIRST))
+        }
+    }
+    Section(stringResource(R.string.composition_enter_long)) {
+        val shownDesc = if (mode == Mode.JAPANESE) R.string.enter_shown_kana_desc else R.string.enter_shown_desc
+        RadioRow(R.string.enter_shown, shownDesc, keys.enterLong == EnterLongPress.SHOWN) {
+            change(keys.copy(enterLong = EnterLongPress.SHOWN))
+        }
+        RadioRow(R.string.enter_first, R.string.enter_first_desc, keys.enterLong == EnterLongPress.FIRST) {
+            change(keys.copy(enterLong = EnterLongPress.FIRST))
+        }
+        RadioRow(R.string.enter_long_off, R.string.enter_long_off_desc, keys.enterLong == EnterLongPress.OFF) {
+            change(keys.copy(enterLong = EnterLongPress.OFF))
+        }
     }
 }
 

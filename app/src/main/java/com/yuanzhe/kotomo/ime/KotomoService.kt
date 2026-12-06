@@ -54,6 +54,7 @@ import com.yuanzhe.kotomo.ime.clipboard.QuickPaste
 import com.yuanzhe.kotomo.ime.clipboard.QuickPasteStrip
 import com.yuanzhe.kotomo.settings.ChineseScript
 import com.yuanzhe.kotomo.settings.EnterKey
+import com.yuanzhe.kotomo.settings.EnterLongPress
 import com.yuanzhe.kotomo.settings.SpaceKey
 import com.yuanzhe.kotomo.settings.PcWide
 import com.yuanzhe.kotomo.settings.Settings
@@ -776,6 +777,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val popups = PopupLayer(this)
         popupOverlayActive = false
         keyboard = KeyboardView(this, popups, ::onKey)
+        keyboard.canLongPressEnter = ::hasEnterLongPress
         detailsBar = CandidateDetailsBar(this) { clearDetails() }
         candidateBar = CandidateBar(this, ::pick, ::toggleCandidates, ::onTool, ::showDetails) { leaveSearch(toPanel = true) }
         candidateBar.onListChanged = ::clearDetails
@@ -2500,8 +2502,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             }
             KeyAction.Enter -> {
                 previousWord = null
-                if (composing.isNotEmpty() && mode == Mode.JAPANESE && japaneseReading.isNotEmpty() && settings.japaneseKeys.enter == EnterKey.FIRST) {
-                    // `japanese.enter` = first: Enter commits the first candidate.
+                if (composing.isNotEmpty() && mode == Mode.JAPANESE && japaneseReading.isNotEmpty() && settings.japaneseKeys.resolveEnter(longPress) == EnterKey.FIRST) {
+                    // `japanese.enter` / `japanese.enter_long_press` = first: Enter commits the first candidate.
                     pick(0)
                     return
                 } else if (composing.isNotEmpty() && mode == Mode.JAPANESE && japaneseReading.isNotEmpty()) {
@@ -2511,7 +2513,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     composing.clear()
                     taps.clear()
                     clearJapanese()
-                } else if (composing.isNotEmpty() && mode == Mode.MIXED && !direct && settings.mixed.keys.enter == EnterKey.FIRST) {
+                } else if (composing.isNotEmpty() && mode == Mode.MIXED && !direct && settings.mixed.keys.resolveEnter(longPress) == EnterKey.FIRST) {
                     // Enter commits the best candidate (ADR-010); the letters as typed stay a candidate.
                     commitMixed(null, null)
                     return
@@ -2613,9 +2615,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             }
             KeyAction.Space -> rimeKey(SPACE, downTime) { typeSpace(downTime) }
             KeyAction.Backspace -> rimeKey(BACKSPACE, downTime) { if (!punctuation.backspace(ic)) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
-            // `chinese.enter`: the letters as typed (librime's Return), or the first candidate
-            // (librime's space) while there is a composition.
-            KeyAction.Enter -> rimeKey(RETURN, downTime, whileComposing = SPACE.takeIf { settings.chineseKeys.enter == EnterKey.FIRST }) { editorEnter() }
+            // `chinese.enter` / `chinese.enter_long_press`: the letters as typed (librime's Return),
+            // or the first candidate (librime's space) while there is a composition.
+            KeyAction.Enter -> rimeKey(RETURN, downTime, whileComposing = SPACE.takeIf { settings.chineseKeys.resolveEnter(longPress) == EnterKey.FIRST }) { editorEnter() }
             else -> return false
         }
         return true
@@ -2896,7 +2898,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         when (action) {
             KeyAction.Space -> if (settings.keys(mode)?.space == SpaceKey.NEXT) nextCandidate() else return false.also { leaveChosen(true) }
             KeyAction.Backspace -> leaveChosen(true)
-            KeyAction.Enter -> {
+            KeyAction.Enter -> if (longPress && settings.keys(mode)?.resolveEnter(true) == EnterKey.SHOWN) {
+                leaveChosen(true)
+                return false
+            } else {
                 leaveChosen(false)
                 pick(at)
             }
@@ -3828,6 +3833,19 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 longer = Candidates.resize(segments, focus, 1) != null,
                 hasForms = focusedFormsTarget != null,
             )
+        }
+    }
+
+    /** Whether long-pressing Enter currently triggers a composition commit action (Issue #6). */
+    private fun hasEnterLongPress(): Boolean {
+        if (direct || emojiSearch != null || quick != null) return false
+        val choice = settings.keys(mode)?.enterLong ?: return false
+        if (choice == EnterLongPress.OFF) return false
+        return when (mode) {
+            Mode.MIXED -> composing.isNotEmpty()
+            Mode.JAPANESE -> composing.isNotEmpty() && japaneseReading.isNotEmpty()
+            Mode.CHINESE -> chinesePreedit.isNotEmpty() || rimeAsked != rimeAnswered
+            else -> false
         }
     }
 

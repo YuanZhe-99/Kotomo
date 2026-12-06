@@ -173,6 +173,9 @@
     <string name="enter_shown_kana_desc">入力したかなのまま確定</string>
     <string name="enter_first">最初の候補で確定</string>
     <string name="enter_first_desc">最初の候補をタップするのと同じ</string>
+    <string name="composition_enter_long">入力中の Enter キー長押し</string>
+    <string name="enter_long_off">オフ</string>
+    <string name="enter_long_off_desc">長押しも短押しと同じ動作にします</string>
     <string name="japanese_cross">日本語モードでの言語をまたぐ変換</string>
     <string name="japanese_cross_note">日本語モードで使う設定です。ミックスモードには別の設定があります。</string>
     <string name="chinese_script">字体</string>

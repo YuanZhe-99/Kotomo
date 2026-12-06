@@ -53,15 +53,56 @@ enum class SpaceKey { SEPARATE, COMMIT_FIRST, NEXT }
  */
 enum class EnterKey { SHOWN, FIRST }
 
-/** Holds one input mode's space and Enter behavior during composition. */
-data class CompositionKeys(val space: SpaceKey, val enter: EnterKey) {
+/**
+ * Chooses what a long press on Enter commits while a composition is open (Issue #6): [OFF]
+ * disables the separate long-press action, [SHOWN] commits the composition as shown (letters or
+ * kana), and [FIRST] commits the first candidate.
+ */
+enum class EnterLongPress { OFF, SHOWN, FIRST }
+
+/** Holds one input mode's space, short-press Enter, and long-press Enter behavior during composition. */
+data class CompositionKeys(
+    val space: SpaceKey,
+    val enter: EnterKey,
+    val enterLong: EnterLongPress = defaultLongPress(enter),
+) {
+    /**
+     * Returns a copy with short-press Enter set to [next]; if [enterLong] matched [next], swaps
+     * [enterLong] to the previous short-press action while leaving [EnterLongPress.OFF] untouched.
+     */
+    fun withEnter(next: EnterKey): CompositionKeys {
+        if (next == enter) return this
+        val swappedLong = if (enterLong.matches(next)) enter.toLongPress() else enterLong
+        return copy(enter = next, enterLong = swappedLong)
+    }
+
+    /** Resolves what Enter commits for a short or [longPress] press during composition. */
+    fun resolveEnter(longPress: Boolean): EnterKey =
+        if (!longPress) enter else when (enterLong) {
+            EnterLongPress.SHOWN -> EnterKey.SHOWN
+            EnterLongPress.FIRST -> EnterKey.FIRST
+            EnterLongPress.OFF -> enter
+        }
+
     companion object {
-        /** Chinese mode as shipped: space commits the first candidate, Enter the letters. */
-        val CHINESE = CompositionKeys(SpaceKey.COMMIT_FIRST, EnterKey.SHOWN)
-        /** Japanese mode as Japanese keyboards do: space converts, Enter commits what is shown. */
-        val JAPANESE = CompositionKeys(SpaceKey.NEXT, EnterKey.SHOWN)
-        /** Mixed mode (ADR-010): space separates, Enter commits the first candidate. */
-        val MIXED = CompositionKeys(SpaceKey.SEPARATE, EnterKey.FIRST)
+        private fun defaultLongPress(enter: EnterKey): EnterLongPress =
+            if (enter == EnterKey.FIRST) EnterLongPress.SHOWN else EnterLongPress.FIRST
+
+        private fun EnterKey.toLongPress(): EnterLongPress = when (this) {
+            EnterKey.SHOWN -> EnterLongPress.SHOWN
+            EnterKey.FIRST -> EnterLongPress.FIRST
+        }
+
+        private fun EnterLongPress.matches(key: EnterKey): Boolean =
+            (this == EnterLongPress.SHOWN && key == EnterKey.SHOWN) ||
+                (this == EnterLongPress.FIRST && key == EnterKey.FIRST)
+
+        /** Chinese mode as shipped: space commits the first candidate, Enter the letters, long-press Enter the first candidate. */
+        val CHINESE = CompositionKeys(SpaceKey.COMMIT_FIRST, EnterKey.SHOWN, EnterLongPress.FIRST)
+        /** Japanese mode as Japanese keyboards do: space converts, Enter commits what is shown, long-press Enter the first candidate. */
+        val JAPANESE = CompositionKeys(SpaceKey.NEXT, EnterKey.SHOWN, EnterLongPress.FIRST)
+        /** Mixed mode (ADR-010): space separates, Enter commits the first candidate, long-press Enter the letters. */
+        val MIXED = CompositionKeys(SpaceKey.SEPARATE, EnterKey.FIRST, EnterLongPress.SHOWN)
 
         /** The space choices a mode offers: a boundary inside the composition exists in Mixed mode only. */
         fun spaceChoices(mode: Mode): List<SpaceKey> =
@@ -355,10 +396,13 @@ internal object SettingsFormat {
     private val mixedAbbreviation = booleanPreferencesKey("mixed.abbreviation")
     private val mixedSpace = stringPreferencesKey("mixed.space")
     private val mixedEnter = stringPreferencesKey("mixed.enter")
+    private val mixedEnterLong = stringPreferencesKey("mixed.enter_long_press")
     private val japaneseSpace = stringPreferencesKey("japanese.space")
     private val japaneseEnter = stringPreferencesKey("japanese.enter")
+    private val japaneseEnterLong = stringPreferencesKey("japanese.enter_long_press")
     private val chineseSpace = stringPreferencesKey("chinese.space")
     private val chineseEnter = stringPreferencesKey("chinese.enter")
+    private val chineseEnterLong = stringPreferencesKey("chinese.enter_long_press")
     private val chineseScript = stringPreferencesKey("chinese.script")
     private val englishSuggestions = booleanPreferencesKey("english.suggestions")
     private val englishAutoCapitalize = booleanPreferencesKey("english.auto_capitalize")
@@ -438,12 +482,12 @@ internal object SettingsFormat {
                 emojiEager = p[mixedEmojiEager] ?: d.mixed.emojiEager,
                 languageTags = p[mixedLanguageTags] ?: d.mixed.languageTags,
                 abbreviation = p[mixedAbbreviation] ?: d.mixed.abbreviation,
-                keys = readKeys(p, Mode.MIXED, mixedSpace, mixedEnter, d.mixed.keys),
+                keys = readKeys(p, Mode.MIXED, mixedSpace, mixedEnter, mixedEnterLong, d.mixed.keys),
             ),
             japanese = readCross(p, "japanese"),
             japaneseFuzzy = JapaneseFuzzyRule.entries.filterTo(mutableSetOf()) { p[japaneseFuzzyKey(it)] ?: (it in d.japaneseFuzzy) },
-            japaneseKeys = readKeys(p, Mode.JAPANESE, japaneseSpace, japaneseEnter, d.japaneseKeys),
-            chineseKeys = readKeys(p, Mode.CHINESE, chineseSpace, chineseEnter, d.chineseKeys),
+            japaneseKeys = readKeys(p, Mode.JAPANESE, japaneseSpace, japaneseEnter, japaneseEnterLong, d.japaneseKeys),
+            chineseKeys = readKeys(p, Mode.CHINESE, chineseSpace, chineseEnter, chineseEnterLong, d.chineseKeys),
             chineseScript = p.enum(chineseScript, ChineseScript.entries, d.chineseScript),
             chineseFuzzy = FuzzyRule.entries.filterTo(mutableSetOf()) { p[fuzzyKey(it)] ?: (it in d.chineseFuzzy) },
             chineseKeyCorrection = p[chineseKeyCorrection] ?: d.chineseKeyCorrection,
@@ -534,9 +578,9 @@ internal object SettingsFormat {
         p.put(mixedEmojiEager, old.mixed.emojiEager, new.mixed.emojiEager)
         p.put(mixedLanguageTags, old.mixed.languageTags, new.mixed.languageTags)
         p.put(mixedAbbreviation, old.mixed.abbreviation, new.mixed.abbreviation)
-        writeKeys(p, mixedSpace, mixedEnter, old.mixed.keys, new.mixed.keys)
-        writeKeys(p, japaneseSpace, japaneseEnter, old.japaneseKeys, new.japaneseKeys)
-        writeKeys(p, chineseSpace, chineseEnter, old.chineseKeys, new.chineseKeys)
+        writeKeys(p, mixedSpace, mixedEnter, mixedEnterLong, old.mixed.keys, new.mixed.keys)
+        writeKeys(p, japaneseSpace, japaneseEnter, japaneseEnterLong, old.japaneseKeys, new.japaneseKeys)
+        writeKeys(p, chineseSpace, chineseEnter, chineseEnterLong, old.chineseKeys, new.chineseKeys)
         writeCross(p, "japanese", old.japanese, new.japanese)
         JapaneseFuzzyRule.entries.forEach { p.put(japaneseFuzzyKey(it), it in old.japaneseFuzzy, it in new.japaneseFuzzy) }
         p.put(chineseScript, old.chineseScript.key, new.chineseScript.key)
@@ -631,13 +675,31 @@ internal object SettingsFormat {
     /** Names the key of one cross-language switch, `<mode>.cross.<name>`. */
     private fun crossKey(mode: String, name: String) = booleanPreferencesKey("$mode.cross.$name")
 
-    /** Reads one mode's space and Enter choices; a space value the mode does not offer reads as [default]. */
-    private fun readKeys(p: Preferences, mode: Mode, space: Preferences.Key<String>, enter: Preferences.Key<String>, default: CompositionKeys) =
-        CompositionKeys(p.enum(space, CompositionKeys.spaceChoices(mode), default.space), p.enum(enter, EnterKey.entries, default.enter))
+    /** Reads one mode's space, Enter, and long-press Enter choices; a space value the mode does not offer reads as [default]. */
+    private fun readKeys(
+        p: Preferences,
+        mode: Mode,
+        space: Preferences.Key<String>,
+        enter: Preferences.Key<String>,
+        enterLong: Preferences.Key<String>,
+        default: CompositionKeys,
+    ) = CompositionKeys(
+        p.enum(space, CompositionKeys.spaceChoices(mode), default.space),
+        p.enum(enter, EnterKey.entries, default.enter),
+        p.enum(enterLong, EnterLongPress.entries, default.enterLong),
+    )
 
-    private fun writeKeys(p: MutablePreferences, space: Preferences.Key<String>, enter: Preferences.Key<String>, old: CompositionKeys, new: CompositionKeys) {
+    private fun writeKeys(
+        p: MutablePreferences,
+        space: Preferences.Key<String>,
+        enter: Preferences.Key<String>,
+        enterLong: Preferences.Key<String>,
+        old: CompositionKeys,
+        new: CompositionKeys,
+    ) {
         p.put(space, old.space.key, new.space.key)
         p.put(enter, old.enter.key, new.enter.key)
+        p.put(enterLong, old.enterLong.key, new.enterLong.key)
     }
 
     /** Names the key of one fuzzy-pinyin rule's switch, `chinese.fuzzy.<rule>`. */

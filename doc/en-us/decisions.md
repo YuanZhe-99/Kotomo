@@ -175,18 +175,22 @@ modes only (`PLAN.md` §2.5 decision 5, confirmed by the user on 2026-11-11). Wh
 and Enter do while a composition is open is a setting of each mode (user decision, 2026-11-12,
 replacing the fixed rule of decision 6), with two small sets of choices and these defaults:
 
-| Mode | Space (`<mode>.space`) | Enter (`<mode>.enter`) |
-|---|---|---|
-| Chinese | `commit_first`; also `next` | `shown` (the letters); also `first` |
-| Japanese | `next`, as Japanese keyboards do; also `commit_first` | `shown` (the kana); also `first` |
-| Mixed | `separate`; also `commit_first`, `next` | `first`; also `shown` (the letters) |
+| Mode | Space (`<mode>.space`) | Enter (`<mode>.enter`) | Long-press Enter (`<mode>.enter_long_press`) |
+|---|---|---|---|
+| Chinese | `commit_first`; also `next` | `shown` (the letters); also `first` | `first`; also `shown`, `off` |
+| Japanese | `next`, as Japanese keyboards do; also `commit_first` | `shown` (the kana); also `first` | `first`; also `shown`, `off` |
+| Mixed | `separate`; also `commit_first`, `next` | `first`; also `shown` (the letters) | `shown`; also `first`, `off` |
 
 `separate` marks a boundary inside the composition and commits nothing. `commit_first` commits
 the first candidate. `next` converts: the first press shows the first candidate in the field
 without committing it, each further press the next one (after the last, the first again); Enter
-then commits the candidate shown under either Enter choice, backspace returns to the composition
+then commits the candidate shown under either Enter choice (unless long-press Enter explicitly
+chooses `shown` to restore and commit the raw composition), backspace returns to the composition
 as typed, and a character commits the candidate and is typed after it. Enter otherwise commits
-the composition as the field shows it (`shown`) or the first candidate (`first`).
+the composition as the field shows it (`shown`) or the first candidate (`first`), and long-pressing
+Enter while composing resolves `<mode>.enter_long_press` (`shown`, `first`, or `off` to follow the
+short press; swapping the short-press choice in settings also swaps the paired long-press choice
+unless it is `off`).
 
 **Why.** The coordinator reads a space as a boundary hint, not as a character
 (`chidai ni kai ni ikou` and `chidainikainiikou` convert alike), so Mixed mode keeps `separate`

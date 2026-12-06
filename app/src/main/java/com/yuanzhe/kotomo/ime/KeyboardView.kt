@@ -254,6 +254,9 @@ class KeyboardView(
     /** A long press on the space bar opens the language choice. */
     var spaceLanguage = true
 
+    /** Whether holding Enter while composing triggers a separate long-press action (Issue #6). */
+    var canLongPressEnter: () -> Boolean = { false }
+
     /**
      * How each PC modifier is on (PLAN §10.11): latched and held keys are drawn in the accent
      * color, a locked one also underlined. Set on every refresh of the PC layout.
@@ -458,6 +461,11 @@ class KeyboardView(
             }
             KeyAction.Emoji -> openModes(key)
             KeyAction.Space -> if (spaceLanguage) openModes(key)
+            KeyAction.Enter -> if (canLongPressEnter()) {
+                longPressed = true
+                buzz(HapticFeedbackConstants.LONG_PRESS)
+                onKey(KeyAction.Enter, true, SystemClock.uptimeMillis())
+            }
             else -> {
                 val letter = key.key.label.singleOrNull()?.isLetter() == true
                 if (key.key.more.isNotEmpty() && (longPressSymbols || !letter)) {
@@ -520,13 +528,24 @@ class KeyboardView(
             node.contentDescription = describe(k.key)
             node.setBoundsInParent(Rect(k.left.toInt(), k.top.toInt(), k.right.toInt(), k.bottom.toInt()))
             node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+            if (k.key.action == KeyAction.Enter && canLongPressEnter()) {
+                node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
+            }
         }
 
         override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: android.os.Bundle?): Boolean {
             val k = keys().getOrNull(id) ?: return false
-            if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
-            onKey(k.key.action, false, SystemClock.uptimeMillis())
-            return true
+            return when (action) {
+                AccessibilityNodeInfoCompat.ACTION_CLICK -> {
+                    onKey(k.key.action, false, SystemClock.uptimeMillis())
+                    true
+                }
+                AccessibilityNodeInfoCompat.ACTION_LONG_CLICK if (k.key.action == KeyAction.Enter && canLongPressEnter()) -> {
+                    onKey(KeyAction.Enter, true, SystemClock.uptimeMillis())
+                    true
+                }
+                else -> false
+            }
         }
     }
 
