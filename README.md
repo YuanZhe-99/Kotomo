@@ -10,10 +10,11 @@ words can also produce Japanese kanji and katakana directly.
 
 > **Status:** beta (`v0.2.1` on
 > [GitHub Releases](https://github.com/YuanZhe-99/Kotomo/releases)). Built and tested on Linux/Windows
-> hosts and Android emulator; on-device latency/memory measurements, Gemini Nano writing help, live
-> WebDAV sync, and milestone gates G0–G5 remain unverified on physical hardware. See
-> [platform notes](doc/en-us/platform-notes.md), [version history](doc/en-us/version-history.md),
-> and [PLAN.md](PLAN.md) (in Chinese).
+> hosts and Android emulator, with optional on-device translation (ML Kit) and writing help
+> (Gemini Nano: proofreading, rewriting) tested and working on Galaxy Z Fold8; on-device
+> latency/memory measurements, on-device voice typing, live WebDAV sync, and milestone gates G0–G5
+> remain unverified on physical hardware. See [platform notes](doc/en-us/platform-notes.md),
+> [version history](doc/en-us/version-history.md), and [PLAN.md](PLAN.md) (in Chinese).
 
 ## Download & Install
 
@@ -35,7 +36,7 @@ words can also produce Japanese kanji and katakana directly.
 | Ranking, touch-position correction, and Mixed-mode personal learning that can be reviewed, pinned, demoted, encrypted, exported/imported, and cleared | implemented |
 | User, downloadable (`rime-ice`, `THUOCL`, `fcitx5-pinyin-zhwiki`), and LLM-promptable dictionaries; password encryption; three-language emoji suggestions and style packs | implemented |
 | Gboard-style layouts, split/tablet/foldable/one-handed/floating/PC layouts, customizable key & candidate tap haptics, customizable short-press and long-press Enter while composing, themes, and encrypted clipboard history (text & images + verification codes) | implemented |
-| Optional on-device translation (ML Kit) and writing help (Gemini Nano: proofreading, rewriting) | translation tested on emulator; Gemini Nano requires a supported physical device (`NOT_RUN`) |
+| Optional on-device translation (ML Kit) and writing help (Gemini Nano: proofreading, rewriting) | implemented; tested and working on Galaxy Z Fold8 (writing help requires a Gemini Nano-supported device) |
 | Local `.kbak` backup/restore and optional folder / HTTPS WebDAV sync | implemented (WebDAV sync not verified against a live server) |
 | Hardware keyboard, handwriting (panel & Android 14+ stylus), and offline voice typing | handwriting & hardware keys tested on emulator; on-device voice typing untested (`NOT_RUN`) |
 
