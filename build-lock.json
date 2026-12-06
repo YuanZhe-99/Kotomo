@@ -147,9 +147,9 @@
       }
     },
     "cc-cedict": {
-      "version": "2026-11-14T02:25:17Z",
+      "version": "2026-12-06T07:40:29Z",
       "url": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip",
-      "sha256": "d03cba2ee4d886aed7b55d81a558fc5fe8f1e00d6da7135eb68f4949c543504f"
+      "sha256": "219aadeb08da6106d6fb03ceebff1517a904a07dd0246bf4c4cba0d6f177e109"
     },
     "jmdict-eng": {
       "version": "jmdict-simplified 3.6.2+20261109214828 (JMdict 2026-11-09)",
