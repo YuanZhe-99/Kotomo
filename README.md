@@ -8,23 +8,36 @@ hold all three and converts as a whole sentence: `chidai ni kai ni ikou` becomes
 (池袋 typed by its Chinese reading), and `zailiucard` becomes 在留カード. Chinese pinyin and English
 words can also produce Japanese kanji and katakana directly.
 
-> **Status:** planning and scaffold. Nothing here can be installed or typed with yet. See
-> [PLAN.md](PLAN.md) (in Chinese) and the [platform notes](doc/en-us/platform-notes.md).
+> **Status:** beta (`v0.2.1` on
+> [GitHub Releases](https://github.com/YuanZhe-99/Kotomo/releases)). Built and tested on Linux/Windows
+> hosts and Android emulator; on-device latency/memory measurements, Gemini Nano writing help, live
+> WebDAV sync, and milestone gates G0–G5 remain unverified on physical hardware. See
+> [platform notes](doc/en-us/platform-notes.md), [version history](doc/en-us/version-history.md),
+> and [PLAN.md](PLAN.md) (in Chinese).
+
+## Download & Install
+
+- Prebuilt signed APKs (`Kotomo-v*-arm64-v8a.apk` for phones and tablets, `Kotomo-v*-x86_64.apk`
+  for emulators and ChromeOS; Android 8.0 / API 26+) are published on
+  [GitHub Releases](https://github.com/YuanZhe-99/Kotomo/releases).
+- After installing, open **Kotomo** (or **System Settings → System → Keyboard**) to enable Kotomo
+  and switch to it.
 
 ## Features
 
 | Feature | Status |
 |---|---|
-| Chinese (pinyin, whole sentences, fuzzy and double pinyin), English and Japanese (romaji, kana–kanji conversion) modes, all offline | planned |
-| Mixed mode: three languages recognized in one continuous string, converted as a whole sentence, with per-segment correction | planned |
-| Chinese pinyin → Japanese kanji words; English → katakana and kanji words | planned |
-| Simplified and Traditional Chinese with regional vocabulary | planned |
-| Ranking, correction and personal learning that can be reviewed and cleared | planned |
-| Japanese conjugation and keigo, readings on candidates | planned |
-| Built-in, downloadable and custom dictionaries; emoji suggestions in three languages | planned |
-| Gboard-style layouts and gestures, themes, emoji style packs, clipboard history | planned |
-| Optional on-device AI (Gemini Nano): proofreading, translation, rewriting | planned |
-| Local backup and optional WebDAV sync | planned |
+| Chinese (pinyin, whole sentences, 11 fuzzy-pinyin rules, double pinyin, 9-key, quick input, stroke lookup), English (correction, next-word prediction, touch-point key correction), and Japanese (romaji, 12-key flick, kana–kanji conversion, 12 fuzzy rules) modes, all offline | implemented (tested on host & emulator; device checklist pending) |
+| Mixed mode: Chinese pinyin, English, and Japanese romaji in one continuous string, converted as a whole sentence, with per-segment editing, language badges, and partial prefix commits | implemented |
+| Cross-language conversion: Chinese pinyin → Japanese kanji words; English → katakana and kanji words | implemented (`cross.klx` compiled lexicon) |
+| Built-in Japanese dictionary (`jp_dict.kdic`): pitch accent contours, multi-reading switching, offline `ja-JP` pronunciation, bilingual ZH/EN senses, local vocabulary bookmarks (`vocab.json`), 2D conjugation & keigo (13 forms × 4 registers), and 55 JLPT N5–N1 grammar patterns directly from Japanese & Mixed candidates | implemented |
+| Simplified and Traditional Chinese output (OpenCC standard, Taiwan, Hong Kong with regional vocabulary) and Shared `中日` kanji script switching | implemented |
+| Ranking, touch-position correction, and Mixed-mode personal learning that can be reviewed, pinned, demoted, encrypted, exported/imported, and cleared | implemented |
+| User, downloadable (`rime-ice`, `THUOCL`, `fcitx5-pinyin-zhwiki`), and LLM-promptable dictionaries; password encryption; three-language emoji suggestions and style packs | implemented |
+| Gboard-style layouts, split/tablet/foldable/one-handed/floating/PC layouts, customizable key & candidate tap haptics, customizable short-press and long-press Enter while composing, themes, and encrypted clipboard history (text & images + verification codes) | implemented |
+| Optional on-device translation (ML Kit) and writing help (Gemini Nano: proofreading, rewriting) | translation tested on emulator; Gemini Nano requires a supported physical device (`NOT_RUN`) |
+| Local `.kbak` backup/restore and optional folder / HTTPS WebDAV sync | implemented (WebDAV sync not verified against a live server) |
+| Hardware keyboard, handwriting (panel & Android 14+ stylus), and offline voice typing | handwriting & hardware keys tested on emulator; on-device voice typing untested (`NOT_RUN`) |
 
 ## Architecture
 
@@ -41,7 +54,7 @@ feature that says it will.
 
 ## Building from Source
 
-Builds are not available yet. Requirements and commands:
+Requirements, submodule setup, prebuilt data pipelines, and Gradle commands:
 [doc/en-us/development.md](doc/en-us/development.md).
 
 ## Documentation
@@ -50,9 +63,8 @@ Builds are not available yet. Requirements and commands:
 
 ## Privacy
 
-Typing works offline and stays on the device; the network is used only for downloads you start
-(online dictionaries, once they arrive). See
-[PRIVACY_POLICY.md](PRIVACY_POLICY.md).
+Typing works offline and stays on the device; the network is used only for downloads, ML Kit models,
+or WebDAV sync you explicitly start after a notice. See [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
 ## Acknowledgements
 
@@ -78,8 +90,8 @@ endorsed or authorized by any of them, and it uses none of their code, dictionar
   romaji, kana–kanji and long-sentence conversion, bunsetsu conversion, Japanese dictionaries and
   prediction.
 
-The open source projects Kotomo builds on — Rime/librime, Mozc, Fcitx5 for Android, OpenCC, Noto
-Emoji, Twemoji and the dictionaries it uses — are credited with their licenses as they are added:
+The open source projects Kotomo builds on — Rime/librime, Mozc, HeliBoard/AOSP LatinIME, OpenCC,
+Noto Emoji, Twemoji and the dictionaries it uses — are credited with their licenses in
 [doc/en-us/third-party.md](doc/en-us/third-party.md).
 
 ## Open Source Licenses

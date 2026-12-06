@@ -27,17 +27,18 @@ librime（中文）、Mozc（日文）、AOSP LatinIME 的建议引擎（英文�
 ## 上游版本
 
 Kotomo 跟随每个上游的最新发行版，并以提交号锁定；`build-lock.json` 记录每次构建实际使用的版本。下表为
-最近一次检查（2026-11-04）时的最新版本。
+最近一次检查（2026-12-06）时的最新版本。
 
 | 组件 | 策略 | 最近检查时的最新版本 |
 |---|---|---|
-| librime | 最新 GitHub 发行版 | 1.17.0 |
+| librime | 最新 GitHub 发行版 | 1.17.0（当前锁定；上游 1.18.0 待 Linux 验证） |
 | Mozc | 最新标签（Mozc 不发布 GitHub Releases） | 3.35.6354 |
 | OpenCC | 最新 GitHub 发行版 | 1.4.2 |
 | 英文引擎：HeliBoard 维护的 AOSP LatinIME 原生代码 | HeliBoard 的最新发行版 | HeliBoard 4.2 |
 | Android 平台 | 最新稳定 API 作为 `compileSdk` 与 `targetSdk` | API 37（Android 17） |
 | Android Gradle Plugin、Gradle、Kotlin、NDK | 最新稳定版 | 9.5.2、9.9.1、2.4.21、r30（30.0.16248370） |
-| Compose BOM、Room、DataStore | 最新稳定版 | 2026.09.00、2.8.5、1.3.0 |
-| ML Kit GenAI 校对、重写与 Prompt；ML Kit 翻译 | 最新版 | 1.0.0-beta1、1.0.0-beta1、1.0.0-beta5；17.0.3 |
+| Compose BOM、Activity Compose、DataStore | 最新稳定版 | 2026.09.00、1.13.0、1.3.0 |
+| ML Kit GenAI 校对与重写；ML Kit 翻译、手写识别 | 最新版 | 1.0.0-beta1；17.0.3、19.0.0 |
 | JMdict（经 jmdict-simplified）、Unihan、CLDR | 最新发布版 | 3.6.2+20261109214828；Unicode 18.0.0；CLDR 49 |
+| CC-CEDICT | MDBG 最新导出 | 2026-12-06T07:40:29Z |
 | Noto Emoji、Twemoji | 最新发行版 | v2026-09-24-unicode18_0；17.0.3 |

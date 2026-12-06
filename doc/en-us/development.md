@@ -27,6 +27,7 @@ java -Xmx4g lexicon/CrossLexicon.java   # S5 lexicon into build/lexicon/; --offl
 java lexicon/CheckSamples.java          # S5 sample check; non-zero exit on a failed line
 java tool/BuildEnglishDict.java         # S4 dictionary; assembleDebug and assembleRelease run it too
 java lexicon/EmojiData.java             # emoji asset into build/emoji/emoji.tsv; --offline; the app's emojiData task runs it
+java lexicon/BuildJpDict.java           # built-in Japanese dictionary asset jp_dict.kdic; assembleDebug and assembleRelease run it too
 sh core/english/tests/run-host.sh       # S4 host test; needs the dictionary from BuildEnglishDict
 scripts/fetch-boost.sh                  # Boost headers for librime; needed before any native build
 scripts/prebuild-rime.sh                # compiled Chinese data for the APK
