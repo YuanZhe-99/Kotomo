@@ -237,7 +237,7 @@ fun FormsPanel(
     patterns: State<List<GrammarPatterns.Pattern>>,
     savedVocab: State<List<VocabItem>>,
     speakerState: State<JapaneseSpeaker.State>,
-    dictLookup: (surface: String, reading: String) -> List<JapaneseDict.Entry> = { _, _ -> emptyList() },
+    dictLookup: (surface: String, reading: String) -> List<JapaneseDict.LayeredEntry> = { _, _ -> emptyList() },
     onPick: (text: String, reading: String) -> Unit,
     onSwitchChinese: () -> Unit,
     onToggleBookmark: (VocabItem) -> Unit,
@@ -1159,7 +1159,7 @@ private fun DictionaryDetailView(
     resolved: JapaneseResolver.ResolvedPanel,
     activeConjugationText: String? = null,
     activeConjugationReading: String? = null,
-    dictLookup: (surface: String, reading: String) -> List<JapaneseDict.Entry> = { _, _ -> emptyList() },
+    dictLookup: (surface: String, reading: String) -> List<JapaneseDict.LayeredEntry> = { _, _ -> emptyList() },
     savedVocab: List<VocabItem>,
     speakerState: JapaneseSpeaker.State,
     keyColor: Color,
@@ -1207,6 +1207,26 @@ private fun DictionaryDetailView(
         }
     }
 
+    val builtinTitle = stringResource(R.string.jp_dict_source_builtin)
+    val baseHits: List<JapaneseDict.LayeredEntry> = remember(resolved, builtinTitle) {
+        val layered = when (resolved) {
+            is JapaneseResolver.ResolvedPanel.Conjugation -> resolved.dictEntries
+            is JapaneseResolver.ResolvedPanel.Dictionary -> resolved.dictEntries
+        }
+        when {
+            layered.isNotEmpty() -> layered
+            baseEntry != null -> listOf(
+                JapaneseDict.LayeredEntry(
+                    sourceId = JapaneseDict.JapaneseDictStack.BUILTIN_ID,
+                    sourceTitle = builtinTitle,
+                    builtIn = true,
+                    entry = baseEntry,
+                ),
+            )
+            else -> emptyList()
+        }
+    }
+
     val alternateQuery = remember(resolved, baseLemma, activeConjugationText, activeConjugationReading) {
         if (resolved is JapaneseResolver.ResolvedPanel.Conjugation &&
             !activeConjugationText.isNullOrEmpty() &&
@@ -1220,33 +1240,64 @@ private fun DictionaryDetailView(
     var queryVariant by remember(resolved, alternateQuery) { mutableIntStateOf(0) }
     val lemma = if (queryVariant == 1 && alternateQuery != null) alternateQuery.first else baseLemma
     val defaultReading = if (queryVariant == 1 && alternateQuery != null) alternateQuery.second else baseReading
-    var altEntry by remember(resolved, alternateQuery) { mutableStateOf<Pair<String, JapaneseDict.Entry?>?>(null) }
+    var altHits by remember(resolved, alternateQuery) {
+        mutableStateOf<Pair<String, List<JapaneseDict.LayeredEntry>>?>(null)
+    }
     LaunchedEffect(resolved, queryVariant, alternateQuery) {
-        if (queryVariant == 1 && altEntry?.first != lemma) {
+        if (queryVariant == 1 && altHits?.first != lemma) {
             val found = withContext(Dispatchers.Default) {
-                dictLookup(lemma, defaultReading).firstOrNull()
+                dictLookup(lemma, defaultReading)
             }
-            altEntry = lemma to found
+            altHits = lemma to found
         }
     }
-    val entry = if (queryVariant == 0) baseEntry else altEntry?.takeIf { it.first == lemma }?.second
-    val defaultPitches = if (queryVariant == 0) basePitches else emptyList()
-    val summaryZh = if (queryVariant == 0) baseSummaryZh else entry?.summaryZh(defaultReading).orEmpty()
+    val activeHits = if (queryVariant == 0) baseHits else altHits?.takeIf { it.first == lemma }?.second.orEmpty()
+    val entry = activeHits.firstOrNull()?.entry
+    val defaultPitches = if (queryVariant == 0) {
+        basePitches
+    } else {
+        JapaneseDict.JapaneseDictStack.preferredReading(activeHits, defaultReading)?.pitches.orEmpty()
+    }
+    val summaryZh = if (queryVariant == 0) {
+        baseSummaryZh
+    } else {
+        JapaneseDict.JapaneseDictStack.bestSummary(activeHits, defaultReading)
+    }
 
-    val readings = entry?.readings.orEmpty()
+    val readings = remember(activeHits) {
+        val byHira = LinkedHashMap<String, JapaneseDict.Reading>()
+        for (hit in activeHits) {
+            for (r in hit.entry.readings) {
+                val hira = JapaneseDict.toHiragana(r.kana)
+                val prev = byHira[hira]
+                if (prev == null || (prev.pitches.isEmpty() && r.pitches.isNotEmpty())) {
+                    byHira[hira] = r
+                }
+            }
+        }
+        byHira.values.toList()
+    }
     var selectedKana by remember(resolved, queryVariant, entry) {
         mutableStateOf(
-            entry?.preferredReading(defaultReading)?.kana ?: defaultReading,
+            JapaneseDict.JapaneseDictStack.preferredReading(activeHits, defaultReading)?.kana
+                ?: entry?.preferredReading(defaultReading)?.kana
+                ?: defaultReading,
         )
     }
-    val activeReadingObj = remember(entry, selectedKana) {
+    val activeReadingObj = remember(readings, selectedKana) {
         readings.firstOrNull { JapaneseDict.toHiragana(it.kana) == JapaneseDict.toHiragana(selectedKana) }
             ?: readings.firstOrNull()
     }
     val activeKana = activeReadingObj?.kana ?: selectedKana
-    val activePitches = activeReadingObj?.pitches ?: defaultPitches
-    val senses = remember(entry, activeKana) {
-        entry?.sensesFor(activeKana).orEmpty()
+    val activePitches = activeReadingObj?.pitches?.takeIf { it.isNotEmpty() } ?: defaultPitches
+    val showSourceHeaders = remember(activeHits) {
+        activeHits.size > 1 || activeHits.any { !it.builtIn }
+    }
+    val senseSections = remember(activeHits, activeKana) {
+        activeHits.mapNotNull { hit ->
+            val filtered = hit.entry.sensesFor(activeKana).filter { it.zh.isNotEmpty() || it.en.isNotEmpty() }
+            if (filtered.isEmpty()) null else hit to filtered
+        }
     }
 
     val posText = stringResource(posBadge.labelRes)
@@ -1444,7 +1495,7 @@ private fun DictionaryDetailView(
 
         HorizontalHairline(secondaryColor)
 
-        if (senses.isEmpty()) {
+        if (senseSections.isEmpty()) {
             Box(
                 Modifier
                     .weight(1f)
@@ -1452,12 +1503,23 @@ private fun DictionaryDetailView(
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = stringResource(R.string.jp_dict_senses_empty),
-                    fontSize = 13.sp,
-                    color = secondaryColor,
-                    textAlign = TextAlign.Center,
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.jp_dict_senses_empty),
+                        fontSize = 13.sp,
+                        color = secondaryColor,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = stringResource(R.string.jp_dict_install_hint),
+                        fontSize = 11.sp,
+                        color = secondaryColor.copy(alpha = 0.85f),
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         } else {
             LazyColumn(
@@ -1465,36 +1527,52 @@ private fun DictionaryDetailView(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                itemsIndexed(senses) { idx, sense ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "${idx + 1}.",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = secondaryColor,
-                        )
-                        Column(
-                            Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                senseSections.forEachIndexed { hitIdx, (hit, sectionSenses) ->
+                    if (showSourceHeaders && hit.sourceTitle.isNotEmpty()) {
+                        item(key = "hdr-$hitIdx-${hit.sourceId}") {
+                            BadgePill(
+                                text = hit.sourceTitle,
+                                bgColor = fnColor,
+                                fgColor = secondaryColor,
+                            )
+                        }
+                    }
+                    itemsIndexed(
+                        sectionSenses,
+                        key = { idx, _ -> "s-$hitIdx-$idx-${hit.sourceId}" },
+                    ) { idx, sense ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            if (sense.zh.isNotEmpty()) {
-                                Text(
-                                    text = sense.zh,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = inkColor,
-                                )
-                            }
-                            if (sense.en.isNotEmpty()) {
-                                Text(
-                                    text = sense.en,
-                                    fontSize = 12.sp,
-                                    color = secondaryColor,
-                                    modifier = Modifier.padding(start = 6.dp),
-                                )
+                            Text(
+                                text = "${idx + 1}.",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = secondaryColor,
+                            )
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                if (sense.zh.isNotEmpty()) {
+                                    Text(
+                                        text = sense.zh,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = inkColor,
+                                    )
+                                }
+                                if (sense.en.isNotEmpty()) {
+                                    val primaryEn = sense.zh.isEmpty()
+                                    Text(
+                                        text = sense.en,
+                                        fontSize = if (primaryEn) 14.sp else 12.sp,
+                                        fontWeight = if (primaryEn) FontWeight.Medium else FontWeight.Normal,
+                                        color = if (primaryEn) inkColor else secondaryColor,
+                                        modifier = if (primaryEn) Modifier else Modifier.padding(start = 6.dp),
+                                    )
+                                }
                             }
                         }
                     }

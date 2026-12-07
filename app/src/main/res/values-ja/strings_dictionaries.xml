@@ -135,4 +135,25 @@
     <string name="dict_password_title_open">暗号化されたファイルを開く</string>
     <string name="dict_password_ok">OK</string>
     <string name="dict_working">処理中…</string>
+
+    <!-- 日本語リファレンス辞書（長押し辞書・Yomitan 取り込み） -->
+    <string name="dict_jp_ref_title">日本語リファレンス辞書</string>
+    <string name="dict_jp_ref_note">候補を長押しして開く辞書表示で使われます。内蔵辞書は常に予備として残り、追加した辞書は下の優先順で表示されます。</string>
+    <string name="dict_jp_ref_installed_none">現在は内蔵辞書のみが有効です。</string>
+    <string name="dict_jp_ref_import_btn">Yomitan .zip / JMdict / .kdic を取り込む</string>
+    <string name="dict_jp_ref_import_note">Yomitan / Yomichan の用語・アクセント .zip、jmdict-simplified .json.zip、または Kotomo .kdic（最大 128 MB）に対応します。</string>
+    <string name="dict_jp_ref_importing">辞書を解析してインデックスを作成中…</string>
+    <string name="dict_jp_ref_import_done">「%1$s」をインストールしました（%2$d 語）。</string>
+    <string name="dict_jp_ref_import_failed">辞書を取り込めませんでした：%1$s。</string>
+    <string name="dict_jp_ref_prob_too_big">ファイルまたは展開サイズが上限を超えています</string>
+    <string name="dict_jp_ref_prob_unsafe">安全でないアーカイブパスが含まれています</string>
+    <string name="dict_jp_ref_prob_unsupported">非対応の形式です（Yomitan .zip・JMdict .json/.zip・.kdic のみ対応）</string>
+    <string name="dict_jp_ref_prob_invalid_kdic">.kdic のヘッダーまたはレイアウトが不正です</string>
+    <string name="dict_jp_ref_prob_empty">使用可能な見出し語が見つかりませんでした</string>
+    <string name="dict_jp_ref_prob_storage">空き容量が不足しているためインストールできません</string>
+    <string name="dict_jp_ref_pack_meta">%1$d 語 · バージョン %2$s</string>
+    <string name="dict_jp_ref_move_up">上へ</string>
+    <string name="dict_jp_ref_move_down">下へ</string>
+    <string name="dict_jp_ref_source_meta">提供元 %1$s・%2$s・%3$s・%4$s</string>
+    <string name="dict_jp_ref_done">インストール済み（%1$d 語）。</string>
 </resources>

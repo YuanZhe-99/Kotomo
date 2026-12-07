@@ -128,6 +128,8 @@
     <string name="jp_dict_bookmark_remove">Remove bookmark</string>
     <string name="jp_dict_speak">Pronounce reading</string>
     <string name="jp_dict_senses_empty">No built-in dictionary entry for this word yet.</string>
+    <string name="jp_dict_source_builtin">Kotomo Built-in Dictionary</string>
+    <string name="jp_dict_install_hint">You can download JMdict or import Yomitan (.zip) dictionaries in Settings → Dictionaries.</string>
     <string name="jp_dict_tts_unavailable">Japanese TTS voice is unavailable on this device.</string>
     <string name="jp_dict_tts_muted">Media volume is muted; turn up volume to hear pronunciation.</string>
     <string name="jp_patterns_all_jlpt">All</string>

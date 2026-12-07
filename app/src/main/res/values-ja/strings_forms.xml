@@ -126,6 +126,8 @@
     <string name="jp_dict_bookmark_remove">ブックマーク解除</string>
     <string name="jp_dict_speak">発音を再生</string>
     <string name="jp_dict_senses_empty">内蔵辞書にこの見出し語の収録はありません</string>
+    <string name="jp_dict_source_builtin">Kotomo 内蔵辞書</string>
+    <string name="jp_dict_install_hint">「設定 → 辞書」から JMdict をダウンロード、または Yomitan (.zip) 辞書を取り込めます。</string>
     <string name="jp_dict_tts_unavailable">この端末では日本語音声読み上げを利用できません</string>
     <string name="jp_dict_tts_muted">メディア音量がミュートです。音量を上げてお試しください</string>
     <string name="jp_patterns_all_jlpt">すべて</string>

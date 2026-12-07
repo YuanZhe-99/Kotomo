@@ -72,6 +72,153 @@ class JapaneseDict private constructor(private val buf: ByteBuffer) {
                 .distinct()
                 .joinToString("；")
         }
+
+        /** Returns a concise single-line English gloss summary for [kana] (or primary reading). */
+        fun summaryEn(kana: String = ""): String {
+            val targetKana = preferredReading(kana)?.kana ?: kana
+            return sensesFor(targetKana)
+                .map { it.en.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .joinToString("; ")
+        }
+
+        /** Returns a concise single-line summary for [kana], preferring Chinese and falling back to English. */
+        fun summary(kana: String = ""): String = summaryZh(kana).ifEmpty { summaryEn(kana) }
+    }
+
+    /** One named read-only Japanese reference dictionary layer in a lookup stack. */
+    data class DictLayer(
+        val id: String,
+        val title: String,
+        val dict: JapaneseDict,
+        val builtIn: Boolean = false,
+    )
+
+    /** One matched [Entry] annotated with the dictionary layer it came from. */
+    data class LayeredEntry(
+        val sourceId: String,
+        val sourceTitle: String,
+        val builtIn: Boolean,
+        val entry: Entry,
+    )
+
+    /**
+     * Ordered stack of read-only [JapaneseDict] layers (user-installed reference dictionaries +
+     * optional built-in dictionary).
+     *
+     * Notes: lookups query each layer in priority order, merge pitch accent nuclei across layers
+     * (including pure pitch-accent layers such as Yomitan `term_meta_bank`), and omit pitch-only
+     * records when at least one gloss-bearing entry exists.
+     */
+    class JapaneseDictStack(val layers: List<DictLayer>) {
+        /** Whether this stack holds zero open dictionaries. */
+        val isEmpty: Boolean get() = layers.isEmpty()
+
+        /** Looks up [surface]/[reading] across all layers in priority order and merges pitch nuclei. */
+        fun lookup(surface: String, reading: String = ""): List<LayeredEntry> {
+            if (layers.isEmpty()) return emptyList()
+            val cleanSurface = surface.trim()
+            val hiraReading = toHiragana(reading.trim())
+            val raw = ArrayList<LayeredEntry>()
+            for (layer in layers) {
+                for (entry in layer.dict.lookup(cleanSurface, hiraReading)) {
+                    raw += LayeredEntry(layer.id, layer.title, layer.builtIn, entry)
+                }
+            }
+            if (raw.isEmpty()) return emptyList()
+
+            val byLemmaAndKana = HashMap<Pair<String, String>, List<Int>>()
+            val bySurfaceAndKana = HashMap<String, List<Int>>()
+            val pitchOnlyByKana = HashMap<String, List<Int>>()
+
+            for (hit in raw) {
+                val e = hit.entry
+                val surfaceMatch = cleanSurface.isNotEmpty() && e.lemma == cleanSurface
+                for (r in e.readings) {
+                    if (r.pitches.isEmpty()) continue
+                    val hira = toHiragana(r.kana)
+                    byLemmaAndKana.putIfAbsent(e.lemma to hira, r.pitches)
+                    if (surfaceMatch) {
+                        bySurfaceAndKana.putIfAbsent(hira, r.pitches)
+                    }
+                    if (e.senses.isEmpty()) {
+                        pitchOnlyByKana.putIfAbsent(hira, r.pitches)
+                    }
+                }
+            }
+
+            val enriched = raw.map { hit ->
+                val e = hit.entry
+                var changed = false
+                val mergedReadings = e.readings.map { r ->
+                    if (r.pitches.isNotEmpty()) {
+                        r
+                    } else {
+                        val hira = toHiragana(r.kana)
+                        val found = byLemmaAndKana[e.lemma to hira]
+                            ?: bySurfaceAndKana[hira]
+                            ?: pitchOnlyByKana[hira]
+                        if (found != null && found.isNotEmpty()) {
+                            changed = true
+                            r.copy(pitches = found)
+                        } else {
+                            r
+                        }
+                    }
+                }
+                if (changed) hit.copy(entry = e.copy(readings = mergedReadings)) else hit
+            }
+
+            val glossBearing = enriched.filter { it.entry.senses.isNotEmpty() }
+            return glossBearing.ifEmpty { enriched }
+        }
+
+        companion object {
+            const val BUILTIN_ID = "builtin"
+
+            /** Wraps a single nullable [dict] (typically built-in `jp_dict.kdic`) into a stack. */
+            fun single(dict: JapaneseDict?, title: String = ""): JapaneseDictStack =
+                if (dict == null) {
+                    JapaneseDictStack(emptyList())
+                } else {
+                    JapaneseDictStack(listOf(DictLayer(BUILTIN_ID, title, dict, builtIn = true)))
+                }
+
+            /** Returns the first non-empty Chinese summary across [hits], falling back to English. */
+            fun bestSummary(hits: List<LayeredEntry>, kana: String = ""): String {
+                for (hit in hits) {
+                    val zh = hit.entry.summaryZh(kana)
+                    if (zh.isNotEmpty()) return zh
+                }
+                for (hit in hits) {
+                    val en = hit.entry.summaryEn(kana)
+                    if (en.isNotEmpty()) return en
+                }
+                return ""
+            }
+
+            /**
+             * Selects the best reading across [hits] for [hintKana], preferring an entry carrying
+             * non-empty pitch accent nuclei.
+             */
+            fun preferredReading(hits: List<LayeredEntry>, hintKana: String = ""): Reading? {
+                val hira = toHiragana(hintKana.trim())
+                if (hira.isNotEmpty()) {
+                    for (hit in hits) {
+                        val match = hit.entry.readings.firstOrNull {
+                            toHiragana(it.kana) == hira && it.pitches.isNotEmpty()
+                        }
+                        if (match != null) return match
+                    }
+                }
+                for (hit in hits) {
+                    val pref = hit.entry.preferredReading(hintKana)
+                    if (pref != null && pref.pitches.isNotEmpty()) return pref
+                }
+                return hits.firstOrNull()?.entry?.preferredReading(hintKana)
+            }
+        }
     }
 
     private val entryCount: Int = buf.getInt(8)

@@ -142,4 +142,25 @@
     <string name="dict_password_title_open">Open an encrypted file</string>
     <string name="dict_password_ok">OK</string>
     <string name="dict_working">Working…</string>
+
+    <!-- Japanese reference dictionaries (Dictionary panel lookup stack & Yomitan import). -->
+    <string name="dict_jp_ref_title">Japanese reference dictionaries</string>
+    <string name="dict_jp_ref_note">Used when inspecting Japanese words (Dict button). Kotomo\'s built-in dictionary always stays as a fallback; installed dictionaries rank above it in the order below.</string>
+    <string name="dict_jp_ref_installed_none">Only Kotomo\'s built-in dictionary is active.</string>
+    <string name="dict_jp_ref_import_btn">Import Yomitan .zip / JMdict / .kdic</string>
+    <string name="dict_jp_ref_import_note">Supports Yomitan / Yomichan term &amp; pitch .zip packs, jmdict-simplified .json.zip, or Kotomo .kdic files (up to 128 MB).</string>
+    <string name="dict_jp_ref_importing">Importing and indexing dictionary…</string>
+    <string name="dict_jp_ref_import_done">Installed %1$s (%2$d entries).</string>
+    <string name="dict_jp_ref_import_failed">Could not import dictionary: %1$s.</string>
+    <string name="dict_jp_ref_prob_too_big">the file or unpacked JSON exceeds the size limit</string>
+    <string name="dict_jp_ref_prob_unsafe">unsafe archive paths were rejected</string>
+    <string name="dict_jp_ref_prob_unsupported">unsupported format (expected Yomitan .zip, JMdict .json/.zip, or .kdic)</string>
+    <string name="dict_jp_ref_prob_invalid_kdic">the .kdic binary header or layout is invalid</string>
+    <string name="dict_jp_ref_prob_empty">the archive contained no usable dictionary entries</string>
+    <string name="dict_jp_ref_prob_storage">not enough storage space to install it</string>
+    <string name="dict_jp_ref_pack_meta">Entries: %1$d · Version %2$s</string>
+    <string name="dict_jp_ref_move_up">Up</string>
+    <string name="dict_jp_ref_move_down">Down</string>
+    <string name="dict_jp_ref_source_meta">From %1$s · %2$s · %3$s · %4$s</string>
+    <string name="dict_jp_ref_done">Installed (%1$d entries).</string>
 </resources>

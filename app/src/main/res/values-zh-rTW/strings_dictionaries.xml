@@ -135,4 +135,25 @@
     <string name="dict_password_title_open">開啟加密的檔案</string>
     <string name="dict_password_ok">確定</string>
     <string name="dict_working">正在處理…</string>
+
+    <!-- 日語釋義詞典（長按查詞與 Yomitan 匯入） -->
+    <string name="dict_jp_ref_title">日語釋義詞典</string>
+    <string name="dict_jp_ref_note">用於長按日文候選詞開啟「詞典」查看釋義與聲調。內建詞典始終保底；已安裝的詞典依下方順序優先顯示。</string>
+    <string name="dict_jp_ref_installed_none">目前僅啟用內建日語詞典。</string>
+    <string name="dict_jp_ref_import_btn">匯入 Yomitan .zip / JMdict / .kdic</string>
+    <string name="dict_jp_ref_import_note">支援 Yomitan / Yomichan 釋義或聲調 .zip 詞典包、jmdict-simplified .json.zip 與 Kotomo .kdic 檔案（最大 128 MB）。</string>
+    <string name="dict_jp_ref_importing">正在解析並建立詞典索引…</string>
+    <string name="dict_jp_ref_import_done">已安裝「%1$s」（%2$d 筆詞條）。</string>
+    <string name="dict_jp_ref_import_failed">無法匯入詞典：%1$s。</string>
+    <string name="dict_jp_ref_prob_too_big">檔案或解壓縮後的內容超過大小上限</string>
+    <string name="dict_jp_ref_prob_unsafe">偵測到不安全的壓縮檔路徑</string>
+    <string name="dict_jp_ref_prob_unsupported">不支援的格式（需為 Yomitan .zip、JMdict .json/.zip 或 .kdic）</string>
+    <string name="dict_jp_ref_prob_invalid_kdic">.kdic 檔案標頭或索引結構無效</string>
+    <string name="dict_jp_ref_prob_empty">檔案中沒有可用的日語詞條</string>
+    <string name="dict_jp_ref_prob_storage">儲存空間不足，無法安裝</string>
+    <string name="dict_jp_ref_pack_meta">%1$d 詞條 · 版本 %2$s</string>
+    <string name="dict_jp_ref_move_up">上移</string>
+    <string name="dict_jp_ref_move_down">下移</string>
+    <string name="dict_jp_ref_source_meta">來自 %1$s · %2$s · %3$s · %4$s</string>
+    <string name="dict_jp_ref_done">已安裝（%1$d 詞條）。</string>
 </resources>

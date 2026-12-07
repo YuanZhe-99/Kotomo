@@ -94,6 +94,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.yuanzhe.kotomo.R
 import com.yuanzhe.kotomo.dictionary.DictionaryStore
+import com.yuanzhe.kotomo.dictionary.JpRefStore
 import com.yuanzhe.kotomo.engine.Core
 import com.yuanzhe.kotomo.engine.English
 import com.yuanzhe.kotomo.engine.Lang
@@ -173,6 +174,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Engine thread only: built-in Japanese dictionary opened lazily from `jp_dict.kdic`. */
     private var japaneseDict: JapaneseDict? = null
     private var japaneseDictTried = false
+    /** Layered Japanese reference dictionary stack (user-installed layers + built-in seed). */
+    @Volatile private var japaneseDictStack: JapaneseDict.JapaneseDictStack? = null
+    private var japaneseDictGen: Long = -2L
     private val grammarPatternsState = androidx.compose.runtime.mutableStateOf<List<GrammarPatterns.Pattern>>(emptyList())
     private var grammarPatternsLoaded = false
     private var vocabStore: VocabStore? = null
@@ -660,6 +664,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 dictionaries.state.map { s -> s.downloadsEnabled to s.packs.firstOrNull { it.meta.id == Idioms.PACK }?.let { it.enabled to it.count } }
                     .distinctUntilChanged()
                     .collect { idioms = withContext(Dispatchers.IO) { Idioms.from(dictionaries.packTable(Idioms.PACK)) } }
+            }
+            launch {
+                JpRefStore.get(this@KotomoService).state.map { it.generation }.distinctUntilChanged()
+                    .collect { gen ->
+                        engine.post {
+                            if (gen != japaneseDictGen) japaneseDictStack = null
+                        }
+                    }
             }
         }
         if (!locked) launch {
@@ -1510,13 +1522,32 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         updateHeaderVisibility()
     }
 
-    /** Lazily maps `jp_dict.kdic` on the engine thread. */
-    private fun ensureJapaneseDictOnEngine(): JapaneseDict? {
+    /** Lazily builds the layered Japanese dictionary stack (user packs + built-in `jp_dict.kdic`) on the engine thread. */
+    private fun ensureJapaneseDictStackOnEngine(): JapaneseDict.JapaneseDictStack {
         if (!japaneseDictTried) {
             japaneseDictTried = true
             japaneseDict = JapaneseDict.openAsset(this)
         }
-        return japaneseDict
+        val gen = if (locked) -1L else JpRefStore.get(this).state.value.generation
+        val existing = japaneseDictStack
+        if (existing != null && gen == japaneseDictGen) return existing
+        val userLayers = if (locked) emptyList() else JpRefStore.get(this).openLayers()
+        val allLayers = ArrayList<JapaneseDict.DictLayer>(userLayers.size + 1)
+        allLayers.addAll(userLayers)
+        japaneseDict?.let {
+            allLayers.add(
+                JapaneseDict.DictLayer(
+                    id = JapaneseDict.JapaneseDictStack.BUILTIN_ID,
+                    title = getString(R.string.jp_dict_source_builtin),
+                    dict = it,
+                    builtIn = true,
+                ),
+            )
+        }
+        return JapaneseDict.JapaneseDictStack(allLayers).also {
+            japaneseDictStack = it
+            japaneseDictGen = gen
+        }
     }
 
     /** Lazily opens the credential-encrypted local vocabulary bookmark store when unlocked. */
@@ -1564,7 +1595,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     ) {
         val incog = incognito || sensitive
         engine.post {
-            val dict = ensureJapaneseDictOnEngine()
+            val dictStack = ensureJapaneseDictStackOnEngine()
             val loadedPatterns = if (!grammarPatternsLoaded) {
                 runCatching {
                     assets.open("jp_grammar_patterns.json").bufferedReader(Charsets.UTF_8).use {
@@ -1581,7 +1612,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             }
             val normalizedReading = info.reading.ifEmpty { resolvedPairs.joinToString("") { it.second } }
             val normalizedInfo = info.copy(reading = normalizedReading, segments = resolvedPairs)
-            val resolved = JapaneseResolver.resolve(normalizedInfo, ::describeWord, dict)
+            val resolved = JapaneseResolver.resolve(normalizedInfo, ::describeWord, dictStack)
             main.post {
                 if (loadedPatterns != null && !grammarPatternsLoaded) {
                     grammarPatternsLoaded = true
@@ -1756,7 +1787,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     savedVocab = savedVocabState,
                     speakerState = speakerState,
                     dictLookup = { querySurface, queryReading ->
-                        japaneseDict?.lookup(querySurface, queryReading).orEmpty()
+                        japaneseDictStack?.lookup(querySurface, queryReading).orEmpty()
                     },
                     onPick = { chosenText, chosenReading ->
                         buzzCandidate(panelHost)
@@ -1803,7 +1834,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     ) {
         val token = ++detailsToken
         engine.post {
-            val dict = ensureJapaneseDictOnEngine()
+            val dictStack = ensureJapaneseDictStackOnEngine()
             val loadedPatterns = if (!grammarPatternsLoaded) {
                 runCatching {
                     assets.open("jp_grammar_patterns.json").bufferedReader(Charsets.UTF_8).use {
@@ -1815,17 +1846,19 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             }
             val baseLemma = target.word.baseLemma
             val baseReading = target.word.baseReading
-            val dictEntry = dict?.lookup(baseLemma, baseReading)?.firstOrNull()
-                ?: if (baseLemma != target.word.text) {
-                    dict?.lookup(target.word.text, target.word.reading)?.firstOrNull()
+            val dictHits = dictStack.lookup(baseLemma, baseReading).ifEmpty {
+                if (baseLemma != target.word.text) {
+                    dictStack.lookup(target.word.text, target.word.reading)
                 } else {
-                    null
+                    emptyList()
                 }
+            }
+            val dictEntry = dictHits.firstOrNull()?.entry
             val forms = Inflection.availableForms(target.word)
             val detected = Inflection.detectForm(target.word, target.currentSurface)
             val initialForm = if (detected in forms) detected else (forms.firstOrNull() ?: Inflection.ConjugationForm.DICTIONARY)
             val initialRegister = JapaneseResolver.detectRegister(target.word, initialForm, target.currentSurface, target.forms)
-            val pref = dictEntry?.preferredReading(baseReading)
+            val pref = JapaneseDict.JapaneseDictStack.preferredReading(dictHits, baseReading)
             val headerReading = pref?.kana ?: baseReading
             val zhSwitch = kanjiScript?.toChinese(baseLemma, activeChineseScript())
                 ?.takeIf { it != baseLemma && onSwitchChinese != null }
@@ -1834,11 +1867,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 baseLemma = baseLemma,
                 baseReading = baseReading,
                 dictEntry = dictEntry,
+                dictEntries = dictHits,
                 headerReading = headerReading,
                 pitches = pref?.pitches.orEmpty(),
-                summaryZh = dictEntry?.summaryZh(headerReading).orEmpty(),
+                summaryZh = JapaneseDict.JapaneseDictStack.bestSummary(dictHits, headerReading),
                 posBadge = JapaneseResolver.posBadge(target.word),
-                transitivity = dictEntry?.transitivity?.let(Transitivity::parse),
+                transitivity = dictHits.firstNotNullOfOrNull { Transitivity.parse(it.entry.transitivity) },
                 initialForm = initialForm,
                 initialRegister = initialRegister,
                 chineseSwitch = zhSwitch,

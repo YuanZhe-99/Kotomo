@@ -55,6 +55,12 @@ import com.yuanzhe.kotomo.dictionary.DictionaryDownloads
 import com.yuanzhe.kotomo.dictionary.DictionarySource
 import com.yuanzhe.kotomo.dictionary.DownloadProblem
 import com.yuanzhe.kotomo.dictionary.InstalledPack
+import com.yuanzhe.kotomo.dictionary.JpRefDownloads
+import com.yuanzhe.kotomo.dictionary.JpRefMeta
+import com.yuanzhe.kotomo.dictionary.JpRefProblem
+import com.yuanzhe.kotomo.dictionary.JpRefSource
+import com.yuanzhe.kotomo.dictionary.JpRefSources
+import com.yuanzhe.kotomo.dictionary.JpRefStore
 import com.yuanzhe.kotomo.dictionary.Progress
 import com.yuanzhe.kotomo.dictionary.Sources
 import com.yuanzhe.kotomo.dictionary.Problem
@@ -142,9 +148,14 @@ internal fun DictionariesPage() {
         ExportSection(d, ui)
     }
     DownloadsSection(d, store, ui)
+    JpRefDictionariesSection(d, ui)
     PromptSection()
     ui.editing?.let { EntryDialog(it, ui.editingExisting, store, ui) }
-    ui.notice?.let { id -> Sources.of(id)?.let { NoticeDialog(it, store, ui) } }
+    ui.notice?.let { id ->
+        if (Sources.of(id) != null || JpRefSources.of(id) != null) {
+            NoticeDialog(id, store, ui)
+        }
+    }
 }
 
 /** Draws the three sources: built-in (always on), the person's own words, the downloaded packs. */
@@ -493,10 +504,11 @@ private fun progress(context: Context, p: Progress): String = when (p.step) {
  * now connects to nothing.
  */
 @Composable
-private fun NoticeDialog(source: DictionarySource, store: DictionaryStore, ui: DictionaryUi) {
+private fun NoticeDialog(sourceId: String, store: DictionaryStore, ui: DictionaryUi) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val hosts = Sources.ALL.flatMap { it.hosts }.distinct().joinToString(", ")
+    val language = stringResource(R.string.dict_title_language)
+    val hosts = (Sources.ALL.flatMap { it.hosts } + JpRefSources.ALL.flatMap { it.hosts }).distinct().joinToString(", ")
     AlertDialog(
         onDismissRequest = { ui.notice = null },
         title = { Text(stringResource(R.string.dict_notice_title)) },
@@ -504,7 +516,10 @@ private fun NoticeDialog(source: DictionarySource, store: DictionaryStore, ui: D
         confirmButton = {
             TextButton(onClick = {
                 scope.launch {
-                    if (store.acceptOnline(NOTICE_VERSION)) DictionaryDownloads.start(context, source)
+                    if (store.acceptOnline(NOTICE_VERSION)) {
+                        Sources.of(sourceId)?.let { DictionaryDownloads.start(context, it) }
+                        JpRefSources.of(sourceId)?.let { JpRefDownloads.startDownload(context, it, language) }
+                    }
                     ui.notice = null
                 }
             }) { Text(stringResource(R.string.dict_notice_accept)) }
@@ -512,6 +527,178 @@ private fun NoticeDialog(source: DictionarySource, store: DictionaryStore, ui: D
         dismissButton = { TextButton(onClick = { ui.notice = null }) { Text(stringResource(R.string.dict_notice_decline)) } },
     )
 }
+
+/**
+ * Draws Japanese reference dictionaries used when inspecting candidates via `Dict` (`JpRefStore`):
+ * priority-ordered installed layers (enable/disable, reorder, remove), local Yomitan `.zip` /
+ * JMdict / `.kdic` import, and verified open-source JMdict downloads sharing the download notice.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun JpRefDictionariesSection(d: Dictionaries, ui: DictionaryUi) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val language = stringResource(R.string.dict_title_language)
+    val jpStore = remember { JpRefStore.get(context) }
+    val jpState by jpStore.state.collectAsState()
+    val tasks by JpRefDownloads.tasks.collectAsState()
+    val importState by JpRefDownloads.importState.collectAsState()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            JpRefDownloads.clearImportState()
+            JpRefDownloads.importLocal(context, uri, fallbackName = "dictionary")
+        }
+    }
+
+    Section(stringResource(R.string.dict_jp_ref_title)) {
+        Inset { Note(stringResource(R.string.dict_jp_ref_note)) }
+        if (jpState.packs.isEmpty()) {
+            Inset { Note(stringResource(R.string.dict_jp_ref_installed_none)) }
+        } else {
+            jpState.packs.forEachIndexed { idx, pack ->
+                JpRefInstalledRow(
+                    pack = pack,
+                    canMoveUp = idx > 0,
+                    canMoveDown = idx < jpState.packs.lastIndex,
+                    onToggle = { on -> scope.launch { jpStore.setEnabled(pack.id, on) } },
+                    onMove = { delta -> scope.launch { jpStore.move(pack.id, delta) } },
+                    onRemove = { scope.launch { jpStore.remove(pack.id) } },
+                )
+            }
+        }
+        Inset {
+            Note(stringResource(R.string.dict_jp_ref_import_note))
+            OutlinedButton(
+                enabled = importState !is JpRefDownloads.ImportTask.Running && !jpState.readOnly,
+                onClick = { pick.launch(arrayOf("*/*")) },
+            ) { Text(stringResource(R.string.dict_jp_ref_import_btn)) }
+            when (val imp = importState) {
+                JpRefDownloads.ImportTask.Running -> Note(stringResource(R.string.dict_jp_ref_importing))
+                is JpRefDownloads.ImportTask.Done -> Note(
+                    stringResource(R.string.dict_jp_ref_import_done, imp.meta.title, imp.meta.entryCount),
+                )
+                is JpRefDownloads.ImportTask.Failed -> Text(
+                    stringResource(R.string.dict_jp_ref_import_failed, stringResource(imp.problem.message)),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                null -> {}
+            }
+        }
+        JpRefSources.ALL.forEach { source ->
+            val installed = jpState.packs.firstOrNull { it.id == source.id }
+            JpRefSourceRow(
+                source = source,
+                installed = installed,
+                task = tasks[source.id],
+                language = language,
+                download = {
+                    if (d.onlineAccepted >= NOTICE_VERSION) {
+                        JpRefDownloads.startDownload(context, source, language)
+                    } else {
+                        ui.notice = source.id
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** Draws one installed Japanese reference dictionary pack with enable, priority reorder and remove actions. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun JpRefInstalledRow(
+    pack: JpRefMeta,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onMove: (Int) -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = dimensionResource(R.dimen.settings_card_pad), vertical = dimensionResource(R.dimen.settings_row_pad)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(pack.title, style = MaterialTheme.typography.bodyLarge)
+            Note(stringResource(R.string.dict_jp_ref_pack_meta, pack.entryCount, pack.version.ifEmpty { "—" }))
+            val credit = listOf(pack.license, pack.attribution).filter { it.isNotEmpty() }.joinToString(" · ")
+            if (credit.isNotEmpty()) Note(credit)
+            FlowRow {
+                if (canMoveUp) {
+                    TextButton(onClick = { onMove(-1) }) { Text(stringResource(R.string.dict_jp_ref_move_up)) }
+                }
+                if (canMoveDown) {
+                    TextButton(onClick = { onMove(+1) }) { Text(stringResource(R.string.dict_jp_ref_move_down)) }
+                }
+                TextButton(onClick = onRemove) { Text(stringResource(R.string.dict_pack_remove)) }
+            }
+        }
+        Switch(pack.enabled, onToggle)
+    }
+}
+
+/** Draws one downloadable open-source Japanese reference dictionary source with progress and Cancel. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun JpRefSourceRow(
+    source: JpRefSource,
+    installed: JpRefMeta?,
+    task: JpRefDownloads.DownloadTask?,
+    language: String,
+    download: () -> Unit,
+) {
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = dimensionResource(R.dimen.settings_card_pad), vertical = dimensionResource(R.dimen.settings_row_pad)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(source.title(language), style = MaterialTheme.typography.bodyLarge)
+            Note(
+                stringResource(
+                    R.string.dict_jp_ref_source_meta,
+                    source.hosts.joinToString(", "),
+                    source.approxSize,
+                    source.license,
+                    source.attribution,
+                ),
+            )
+            Note(stringResource(R.string.dict_source_checked))
+            when (task) {
+                is JpRefDownloads.DownloadTask.Running -> Note(progress(context, task.progress))
+                is JpRefDownloads.DownloadTask.Done -> Note(stringResource(R.string.dict_jp_ref_done, task.meta.entryCount))
+                is JpRefDownloads.DownloadTask.Failed -> Text(
+                    stringResource(R.string.dict_download_failed, stringResource(task.problem.message)),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                JpRefDownloads.DownloadTask.Cancelled -> Note(stringResource(R.string.dict_download_cancelled))
+                null -> {}
+            }
+            FlowRow {
+                if (task is JpRefDownloads.DownloadTask.Running) {
+                    TextButton(onClick = { JpRefDownloads.cancel(source.id) }) { Text(stringResource(R.string.dict_download_cancel)) }
+                } else {
+                    TextButton(onClick = { JpRefDownloads.clear(source.id); download() }) {
+                        Text(stringResource(if (installed == null) R.string.dict_download else R.string.dict_update))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@get:StringRes
+private val JpRefProblem.message: Int
+    get() = when (this) {
+        JpRefProblem.TOO_BIG -> R.string.dict_jp_ref_prob_too_big
+        JpRefProblem.UNSAFE_ARCHIVE -> R.string.dict_jp_ref_prob_unsafe
+        JpRefProblem.UNSUPPORTED -> R.string.dict_jp_ref_prob_unsupported
+        JpRefProblem.INVALID_KDIC -> R.string.dict_jp_ref_prob_invalid_kdic
+        JpRefProblem.EMPTY -> R.string.dict_jp_ref_prob_empty
+        JpRefProblem.STORAGE -> R.string.dict_jp_ref_prob_storage
+    }
 
 /**
  * Draws password protection (ADR-012): off (with Protect), on and unlocked (Lock now, Turn

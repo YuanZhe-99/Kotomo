@@ -71,6 +71,7 @@ object JapaneseResolver {
             val baseLemma: String = target.word.baseLemma,
             val baseReading: String = target.word.baseReading,
             val dictEntry: JapaneseDict.Entry?,
+            val dictEntries: List<JapaneseDict.LayeredEntry> = emptyList(),
             val headerReading: String,
             val pitches: List<Int>,
             val summaryZh: String,
@@ -90,6 +91,7 @@ object JapaneseResolver {
             val posBadge: PosBadge,
             val transitivity: Transitivity?,
             val dictEntry: JapaneseDict.Entry?,
+            val dictEntries: List<JapaneseDict.LayeredEntry> = emptyList(),
             val summaryZh: String,
             val chineseSwitch: String?,
         ) : ResolvedPanel
@@ -100,12 +102,22 @@ object JapaneseResolver {
 
     /**
      * Resolves [info] on a background/engine thread using [describe] (Mozc dictionary lookup) and
-     * [dict] (Kotomo built-in dictionary). Pure and safe to run on the JVM without Android views.
+     * single dictionary [dict]. Pure and safe to run on the JVM without Android views.
      */
     fun resolve(
         info: CandidateInfo,
         describe: (surface: String, reading: String) -> DescribedWord?,
         dict: JapaneseDict?,
+    ): ResolvedPanel? = resolve(info, describe, JapaneseDict.JapaneseDictStack.single(dict))
+
+    /**
+     * Resolves [info] on a background/engine thread using [describe] (Mozc dictionary lookup) and
+     * layered dictionary stack [dictStack]. Pure and safe to run on the JVM without Android views.
+     */
+    fun resolve(
+        info: CandidateInfo,
+        describe: (surface: String, reading: String) -> DescribedWord?,
+        dictStack: JapaneseDict.JapaneseDictStack?,
     ): ResolvedPanel? {
         if (!isJapaneseCandidate(info)) return null
 
@@ -126,24 +138,27 @@ object JapaneseResolver {
             val initialRegister = detectRegister(target.word, initialForm, target.currentSurface, target.forms)
             val baseLemma = target.word.baseLemma
             val baseReading = target.word.baseReading
-            val dictEntry = dict?.lookup(baseLemma, baseReading)?.firstOrNull()
-                ?: if (baseLemma != target.word.text) {
-                    dict?.lookup(target.word.text, target.word.reading)?.firstOrNull()
+            val dictHits = dictStack?.lookup(baseLemma, baseReading).orEmpty().ifEmpty {
+                if (baseLemma != target.word.text) {
+                    dictStack?.lookup(target.word.text, target.word.reading).orEmpty()
                 } else {
-                    null
+                    emptyList()
                 }
-            val matchedReading = dictEntry?.preferredReading(baseReading)
+            }
+            val dictEntry = dictHits.firstOrNull()?.entry
+            val matchedReading = JapaneseDict.JapaneseDictStack.preferredReading(dictHits, baseReading)
             val headerReading = matchedReading?.kana ?: baseReading
             val pitches = matchedReading?.pitches.orEmpty()
-            val summaryZh = dictEntry?.summaryZh(headerReading).orEmpty()
+            val summaryZh = JapaneseDict.JapaneseDictStack.bestSummary(dictHits, headerReading)
             val badge = posBadge(target.word)
-            val transitivity = dictEntry?.transitivity?.let(Transitivity::parse)
+            val transitivity = dictHits.firstNotNullOfOrNull { Transitivity.parse(it.entry.transitivity) }
             val hasPatterns = GrammarPatterns.availableBaseForms(target.word).isNotEmpty()
             return ResolvedPanel.Conjugation(
                 target = target,
                 baseLemma = baseLemma,
                 baseReading = baseReading,
                 dictEntry = dictEntry,
+                dictEntries = dictHits,
                 headerReading = headerReading,
                 pitches = pitches,
                 summaryZh = summaryZh,
@@ -162,7 +177,7 @@ object JapaneseResolver {
             return null
         }
 
-        val dictHits = dict?.lookup(info.text, info.reading).orEmpty()
+        val dictHits = dictStack?.lookup(info.text, info.reading).orEmpty()
         val desc = if (dictHits.isEmpty() && (info.reading.isNotEmpty() || containsKana(info.text))) {
             describe(info.text, info.reading.ifEmpty { info.text })
         } else {
@@ -173,16 +188,18 @@ object JapaneseResolver {
             return null
         }
 
-        val entry = dictHits.firstOrNull()
+        val entry = dictHits.firstOrNull()?.entry
         val lemma = entry?.lemma ?: desc?.entry?.takeIf { it.isNotEmpty() } ?: info.text
-        val pref = entry?.preferredReading(info.reading)
+        val pref = JapaneseDict.JapaneseDictStack.preferredReading(dictHits, info.reading)
         val resolvedReading = pref?.kana
             ?: desc?.reading?.takeIf { it.isNotEmpty() }
             ?: info.reading.ifEmpty { info.text }
         val pitches = pref?.pitches.orEmpty()
-        val badge = posBadgeFromText(entry?.pos, desc?.pos)
-        val transitivity = entry?.transitivity?.let(Transitivity::parse)
-        val summaryZh = entry?.summaryZh(resolvedReading).orEmpty()
+        val badge = dictHits.firstNotNullOfOrNull { hit ->
+            hit.entry.pos.takeIf { it.isNotEmpty() }?.let { posBadgeFromText(it, desc?.pos) }
+        } ?: posBadgeFromText(entry?.pos, desc?.pos)
+        val transitivity = dictHits.firstNotNullOfOrNull { Transitivity.parse(it.entry.transitivity) }
+        val summaryZh = JapaneseDict.JapaneseDictStack.bestSummary(dictHits, resolvedReading)
 
         return ResolvedPanel.Dictionary(
             lemma = lemma,
@@ -191,6 +208,7 @@ object JapaneseResolver {
             posBadge = badge,
             transitivity = transitivity,
             dictEntry = entry,
+            dictEntries = dictHits,
             summaryZh = summaryZh,
             chineseSwitch = chineseAction,
         )
