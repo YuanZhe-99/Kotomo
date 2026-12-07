@@ -647,7 +647,7 @@ private fun ConjugationBody(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "${stringResource(R.string.jp_swipe_hint)} · ${stringResource(R.string.jp_conj_beta_hint)}",
+                text = stringResource(R.string.jp_conj_beta_hint),
                 fontSize = 10.sp,
                 color = secondaryColor,
                 maxLines = 1,
@@ -733,7 +733,7 @@ private fun ConjugationBody(
                         .verticalScroll(rightScroll)
                         .padding(bottom = if (hasFloatingToggle) 44.dp else 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (cell == null) {
                         Box(
@@ -778,14 +778,14 @@ private fun ConjugationBody(
                             border = BorderStroke(1.dp, secondaryColor.copy(alpha = 0.16f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 74.dp)
+                                .heightIn(min = 62.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onPick(fullPrimaryText, fullPrimaryReading) },
                         ) {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -811,8 +811,10 @@ private fun ConjugationBody(
 
                         if (cell.alternatives.isNotEmpty()) {
                             FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = if (hasFloatingToggle) 168.dp else 0.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 cell.alternatives.forEach { alt ->
@@ -1330,83 +1332,19 @@ private fun DictionaryDetailView(
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text(
-                    text = lemma,
-                    fontSize = lemmaSp,
-                    fontWeight = FontWeight.Bold,
-                    color = inkColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (activeKana.isNotEmpty()) {
-                        PitchAccentText(
-                            kana = activeKana,
-                            pitches = activePitches,
-                            color = secondaryColor,
-                            textStyle = TextStyle(fontSize = 13.sp),
-                        )
-                    }
                     Text(
-                        text = "· $posFullText",
-                        fontSize = 13.sp,
-                        color = secondaryColor,
+                        text = lemma,
+                        fontSize = lemmaSp,
+                        fontWeight = FontWeight.Bold,
+                        color = inkColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (alternateQuery != null) {
-                        listOf(
-                            0 to stringResource(R.string.jp_dict_query_base, baseLemma),
-                            1 to stringResource(R.string.jp_dict_query_current, alternateQuery.first),
-                        ).forEach { (idx, pillLabel) ->
-                            val isSelected = queryVariant == idx
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (isSelected) accentBg else fnColor)
-                                    .clickable {
-                                        onClearNotice()
-                                        queryVariant = idx
-                                    }
-                                    .semantics { selected = isSelected }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            ) {
-                                Text(
-                                    text = pillLabel,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSelected) accentFg else inkColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                    if (chineseSwitch != null && queryVariant == 0) {
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(fnColor)
-                                .clickable(onClick = onSwitchChinese)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.candidate_to_chinese, chineseSwitch),
-                                fontSize = 11.sp,
-                                color = inkColor,
-                                maxLines = 1,
-                            )
-                        }
-                    }
                     if (canExplainWithAi) {
                         val explainContext = remember(resolved, lemma) {
                             when (resolved) {
@@ -1431,6 +1369,78 @@ private fun DictionaryDetailView(
                                 color = accentFg,
                                 maxLines = 1,
                             )
+                        }
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (activeKana.isNotEmpty()) {
+                        PitchAccentText(
+                            kana = activeKana,
+                            pitches = activePitches,
+                            color = secondaryColor,
+                            textStyle = TextStyle(fontSize = 13.sp),
+                        )
+                    }
+                    Text(
+                        text = "· $posFullText",
+                        fontSize = 13.sp,
+                        color = secondaryColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (alternateQuery != null || (chineseSwitch != null && queryVariant == 0)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (alternateQuery != null) {
+                            listOf(
+                                0 to stringResource(R.string.jp_dict_query_base, baseLemma),
+                                1 to stringResource(R.string.jp_dict_query_current, alternateQuery.first),
+                            ).forEach { (idx, pillLabel) ->
+                                val isSelected = queryVariant == idx
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (isSelected) accentBg else fnColor)
+                                        .clickable {
+                                            onClearNotice()
+                                            queryVariant = idx
+                                        }
+                                        .semantics { selected = isSelected }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = pillLabel,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) accentFg else inkColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        if (chineseSwitch != null && queryVariant == 0) {
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(fnColor)
+                                    .clickable(onClick = onSwitchChinese)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.candidate_to_chinese, chineseSwitch),
+                                    fontSize = 11.sp,
+                                    color = inkColor,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
