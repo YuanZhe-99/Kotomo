@@ -353,6 +353,7 @@ dependencies {
     implementation(libs.androidx.autofill)
     implementation(libs.mlkit.genai.proofreading)
     implementation(libs.mlkit.genai.rewriting)
+    implementation(libs.mlkit.genai.prompt)
     implementation(libs.mlkit.translate)
     implementation(libs.mlkit.digital.ink)
     implementation(libs.androidx.lifecycle.runtime.ktx)

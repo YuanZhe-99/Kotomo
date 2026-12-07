@@ -128,6 +128,7 @@
     <string name="jp_dict_senses_empty">內建詞典暫未收錄該詞條釋義</string>
     <string name="jp_dict_source_builtin">Kotomo 內建詞典</string>
     <string name="jp_dict_install_hint">可在「設定 → 詞庫」下載 JMdict 或匯入 Yomitan (.zip) 詞典擴充釋義。</string>
+    <string name="jp_dict_ai_explain">AI 解釋</string>
     <string name="jp_dict_tts_unavailable">目前裝置暫不支援日語語音朗讀</string>
     <string name="jp_dict_tts_muted">媒體音量為靜音，請調高音量後收聽發音</string>
     <string name="jp_patterns_all_jlpt">全部</string>

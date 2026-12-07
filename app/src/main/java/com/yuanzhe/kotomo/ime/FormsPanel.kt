@@ -238,6 +238,8 @@ fun FormsPanel(
     savedVocab: State<List<VocabItem>>,
     speakerState: State<JapaneseSpeaker.State>,
     dictLookup: (surface: String, reading: String) -> List<JapaneseDict.LayeredEntry> = { _, _ -> emptyList() },
+    canExplainWithAi: State<Boolean> = androidx.compose.runtime.mutableStateOf(false),
+    onExplainWithAi: (word: String, reading: String, pos: String, context: String) -> Unit = { _, _, _, _ -> },
     onPick: (text: String, reading: String) -> Unit,
     onSwitchChinese: () -> Unit,
     onToggleBookmark: (VocabItem) -> Unit,
@@ -373,6 +375,7 @@ fun FormsPanel(
                     activeConjugationText = activeDisplayCell?.primary?.text,
                     activeConjugationReading = activeDisplayCell?.primary?.reading,
                     dictLookup = dictLookup,
+                    canExplainWithAi = canExplainWithAi.value,
                     savedVocab = savedVocab.value,
                     speakerState = speakerState.value,
                     keyColor = keyColor,
@@ -382,6 +385,7 @@ fun FormsPanel(
                     accentBg = accentBg,
                     accentFg = accentFg,
                     accentSolid = accentSolid,
+                    onExplainWithAi = onExplainWithAi,
                     onSwitchChinese = onSwitchChinese,
                     onToggleBookmark = onToggleBookmark,
                     onSpeak = onSpeak,
@@ -1160,6 +1164,7 @@ private fun DictionaryDetailView(
     activeConjugationText: String? = null,
     activeConjugationReading: String? = null,
     dictLookup: (surface: String, reading: String) -> List<JapaneseDict.LayeredEntry> = { _, _ -> emptyList() },
+    canExplainWithAi: Boolean = false,
     savedVocab: List<VocabItem>,
     speakerState: JapaneseSpeaker.State,
     keyColor: Color,
@@ -1169,6 +1174,7 @@ private fun DictionaryDetailView(
     accentBg: Color,
     accentFg: Color,
     accentSolid: Color,
+    onExplainWithAi: (word: String, reading: String, pos: String, context: String) -> Unit = { _, _, _, _ -> },
     onSwitchChinese: () -> Unit,
     onToggleBookmark: (VocabItem) -> Unit,
     onSpeak: (String) -> Unit,
@@ -1397,6 +1403,32 @@ private fun DictionaryDetailView(
                                 text = stringResource(R.string.candidate_to_chinese, chineseSwitch),
                                 fontSize = 11.sp,
                                 color = inkColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (canExplainWithAi) {
+                        val explainContext = remember(resolved, lemma) {
+                            when (resolved) {
+                                is JapaneseResolver.ResolvedPanel.Conjugation -> {
+                                    val whole = resolved.target.prefix + resolved.target.currentSurface + resolved.target.suffix
+                                    if (whole != lemma && whole.isNotBlank()) whole else ""
+                                }
+                                is JapaneseResolver.ResolvedPanel.Dictionary -> ""
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(accentBg)
+                                .clickable { onExplainWithAi(lemma, activeKana, posFullText, explainContext) }
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.jp_dict_ai_explain),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = accentFg,
                                 maxLines = 1,
                             )
                         }

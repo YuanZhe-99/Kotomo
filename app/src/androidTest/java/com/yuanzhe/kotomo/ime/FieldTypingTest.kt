@@ -762,6 +762,73 @@ class FieldTypingTest {
     }
 
     /**
+     * v0.2.2 Issue 2: Japanese Dictionary's `AI Explain` pill follows the master `ai.enabled` switch
+     * (no separate setting) and stays hidden inside sensitive (`IME_FLAG_NO_PERSONALIZED_LEARNING`
+     * or password) fields even when `ai.enabled` is true.
+     */
+    @Test
+    fun japaneseDictionaryAiExplainFollowsMasterSwitch() {
+        inMode(Mode.JAPANESE) {
+            val normal = Intent(instrumentation.targetContext, FieldTestActivity::class.java)
+                .putExtra(FieldTestActivity.EXTRA_INPUT_TYPE, InputType.TYPE_CLASS_TEXT)
+                .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+
+            withSettings({ it.copy(ai = it.ai.copy(enabled = false)) }) {
+                ActivityScenario.launch<FieldTestActivity>(normal).use {
+                    val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)).visibleBounds
+                    "benkyou".forEach { device.findObject(By.desc(it.toString())).click() }
+                    Thread.sleep(READ_MS * 3)
+                    val dp = instrumentation.targetContext.resources.displayMetrics.density
+                    val y = (q.top - 32 * dp).toInt()
+                    device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                    checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
+                    checkNotNull(device.wait(Until.findObject(By.text("勉強")), WAIT_MS))
+                    assertTrue(
+                        "AI Explain must stay hidden while ai.enabled is false",
+                        device.findObjects(By.text("AI Explain")).isEmpty(),
+                    )
+                }
+            }
+
+            withSettings({ it.copy(ai = it.ai.copy(enabled = true)) }) {
+                ActivityScenario.launch<FieldTestActivity>(normal).use {
+                    val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)).visibleBounds
+                    "benkyou".forEach { device.findObject(By.desc(it.toString())).click() }
+                    Thread.sleep(READ_MS * 3)
+                    val dp = instrumentation.targetContext.resources.displayMetrics.density
+                    val y = (q.top - 32 * dp).toInt()
+                    device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                    checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
+                    checkNotNull(device.wait(Until.findObject(By.text("AI Explain")), WAIT_MS)) {
+                        "AI Explain should appear when ai.enabled is true"
+                    }
+                }
+
+                val noLearn = Intent(instrumentation.targetContext, FieldTestActivity::class.java)
+                    .putExtra(FieldTestActivity.EXTRA_INPUT_TYPE, InputType.TYPE_CLASS_TEXT)
+                    .putExtra(
+                        FieldTestActivity.EXTRA_IME_OPTIONS,
+                        EditorInfo.IME_FLAG_NO_ENTER_ACTION or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING,
+                    )
+                ActivityScenario.launch<FieldTestActivity>(noLearn).use {
+                    val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)).visibleBounds
+                    "benkyou".forEach { device.findObject(By.desc(it.toString())).click() }
+                    Thread.sleep(READ_MS * 3)
+                    val dp = instrumentation.targetContext.resources.displayMetrics.density
+                    val y = (q.top - 32 * dp).toInt()
+                    device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                    checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
+                    checkNotNull(device.wait(Until.findObject(By.text("勉強")), WAIT_MS))
+                    assertTrue(
+                        "AI Explain must stay hidden in IME_FLAG_NO_PERSONALIZED_LEARNING fields",
+                        device.findObjects(By.text("AI Explain")).isEmpty(),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
      * Grammar Patterns two-level view: switching to `Patterns` on `習う`, filtering/selecting `～でしょう`,
      * and committing `習うでしょう` directly in place of the composition.
      */

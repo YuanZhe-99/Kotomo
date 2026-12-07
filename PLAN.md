@@ -22,7 +22,7 @@
 
 ### 0.1 一页现状
 
-**v0.2.1 为当前发布基线**（`versionCode` 11，契约第 10 版 `kLockText`/`kSharedZhJa`）：在 `v0.2.0`（内置日语词典、声调折线与发音、二维活用、JLPT 句式及混合模式长按直出面板）基础上，响应 GitHub Issue #5 与 #6 新增候选词点击震动开关（`keys.candidate_haptics`）及输入中短按/长按回车自定义与一键互换（`<mode>.enter_long_press`），修复 `.deps/` 命中旧缓存时 `EmojiData.java` 与 `CrossLexicon.java` 未自动重下新锁定的 CI 问题，并更新 `README.md`、`PRIVACY_POLICY.md` 与双语文档。下表为 `v0.1.0` 发布前的分层基线；之后三轮真机反馈（A1–A11、B1–B9、C1–C7、D1，全部已修）记在 `tests/device/feedback-2026-11-13.zh-cn.md`。发布之后留给用户的事项是 §2.5 的 18–22。
+**v0.2.1 为当前已发布版本基线**（`versionCode` 11，契约第 10 版 `kLockText`/`kSharedZhJa`；待发布的 `v0.2.2` 开发中变更：长按日语词保持原词原型并将活用与句式标示为 `Beta`、新增开源 JMdict 下载与 Yomitan `.zip`/`.kdic` 导入的分层日语释义词典，以及跟随 `ai.enabled` 总开关的 Gemini Nano Prompt API 词典释义见 ADR-017）：在 `v0.2.0`（内置日语词典、声调折线与发音、二维活用、JLPT 句式及混合模式长按直出面板）基础上，响应 GitHub Issue #5 与 #6 新增候选词点击震动开关（`keys.candidate_haptics`）及输入中短按/长按回车自定义与一键互换（`<mode>.enter_long_press`），修复 `.deps/` 命中旧缓存时 `EmojiData.java` 与 `CrossLexicon.java` 未自动重下新锁定的 CI 问题，并更新 `README.md`、`PRIVACY_POLICY.md` 与双语文档。下表为 `v0.1.0` 发布前的分层基线；之后三轮真机反馈（A1–A11、B1–B9、C1–C7、D1，全部已修）记在 `tests/device/feedback-2026-11-13.zh-cn.md`。发布之后留给用户的事项是 §2.5 的 18–22。
 
 | 层 | 状态 | 一句话 |
 | --- | --- | --- |
@@ -1026,7 +1026,7 @@ G3 因此还不能判定通过：真机条目 NOT_RUN（用户 2026-11-13：等�
 ### 11.1 Gemini Nano（草案 §13.1、§13.3）
 
 - 通过官方支持的 ML Kit GenAI（经 AICore）：校对、拼写修正、语法修正、翻译、文本重写、润色、扩写、缩写、日语敬语转换、语气调整。AI 功能独立于核心输入引擎。
-- 语言与接口（用户 2026-11-04 决定）：英文和日文直接使用校对与重写的专用 API（输入须少于 256 token，超出时分段处理）；**中文不提供校对与重写**，选中中文文本时不显示这些按钮；不使用 Prompt API，也不使用本地模型，因此草案的"自定义提示词"不提供。翻译只用 ML Kit 设备端翻译（中日互译经英语中转，质量在 P4 评估）。草案功能与重写风格的对应：润色 → REPHRASE 或 PROFESSIONAL，扩写 → ELABORATE，缩写 → SHORTEN，语气调整 → FRIENDLY 或 PROFESSIONAL，日语敬语转换 → PROFESSIONAL。
+- 语言与接口（用户 2026-11-04 决定；2026-12-06 针对词典词义解释修订为 ADR-017）：英文和日文写作助手直接使用校对与重写的专用 API（输入须少于 256 token，超出时分段处理）；**中文不提供校对与重写**，选中中文文本时不显示这些按钮；写作助手仍不使用自定义提示词。日语词典中的「AI 解释」通过 `genai-prompt`（`1.0.0-beta5`）在 `AiActivity` 中调用 Gemini Nano Prompt API，并严格受 `ai.enabled` 总开关控制。翻译只用 ML Kit 设备端翻译（中日互译经英语中转，质量在 P4 评估）。草案功能与重写风格的对应：润色 → REPHRASE 或 PROFESSIONAL，扩写 → ELABORATE，缩写 → SHORTEN，语气调整 → FRIENDLY 或 PROFESSIONAL，日语敬语转换 → PROFESSIONAL。
 - 运行位置：GenAI 只允许位于最前台的应用推理（§3.2），所以用户在键盘上点 AI 后，打开 Kotomo 的前台界面完成推理；回到原输入框后，只有原文与选区都没有变化时才替换，否则把结果复制到剪贴板并说明原因。ML Kit 设备端翻译直接在键盘中运行。S7 的结果可以改变这一设计。
 - 沿用 MyApps-AI 的规则（由其 `GenAiChannel.kt` 移植）：模型变体探测、错误映射、R8 保留规则；默认关闭；开关就是闸门（关闭时不调用任何 AI 接口，连状态也不查）；每次请求前重新检查状态；不代替用户下载模型；结果标注生成位置。
 - 兼容：设备支持、Android 版本、AICore 状态、模型下载状态、语言限制、输入长度限制、模型版本差异。不支持的设备上隐藏 AI 入口或说明原因，所有输入功能照常可用。

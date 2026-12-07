@@ -1,16 +1,17 @@
 # Writing help (on-device AI)
 
-Kotomo's writing help proofreads and rewrites text with Gemini Nano through ML Kit GenAI (AICore),
-and its Translate tool translates between Chinese, English and Japanese with ML Kit's on-device
-translation. Both follow `PLAN.md` §11 and the behavior contract's AI rule.
+Kotomo's writing help proofreads and rewrites text and explains Japanese dictionary words with
+Gemini Nano through ML Kit GenAI (AICore), and its Translate tool translates between Chinese, English
+and Japanese with ML Kit's on-device translation. All three follow the master `ai.enabled` switch
+(no separate switch, ADR-017) and the behavior contract's AI rule.
 
 ## Rules
 
 | Rule | How it is built |
 |---|---|
-| Off by default | `ai.enabled` is `false` ([settings-format.md](settings-format.md)); while off, the AI button and Translate only show a notice and no ML Kit client is created |
-| Only when asked | Nothing runs until the person taps the AI button and then picks an action; a model download starts only from its Download button |
-| Never on the key path | For writing help the keyboard only hands text over; inference runs in `AiActivity`, a foreground screen, because GenAI serves only the foreground app. Translation runs in the keyboard's translate panel on ML Kit's own threads, never on the engine thread |
+| Off by default | `ai.enabled` is `false` ([settings-format.md](settings-format.md)); while off, the AI button and Translate only show a notice, the dictionary's `AI Explain` pill stays hidden, and no ML Kit client is created |
+| Only when asked | Nothing runs until the person taps the AI button and picks an action, or taps `AI Explain` inside Japanese Dictionary; a model download starts only from its Download button |
+| Never on the key path | Writing help and word explanation only hand text or a word to `AiActivity`, a foreground screen, because GenAI serves only the foreground app. Translation runs in the keyboard's translate panel on ML Kit's own threads, never on the engine thread |
 | Never in sensitive fields | Refused in sensitive fields (`Fields.sensitive`: passwords, `IME_FLAG_NO_PERSONALIZED_LEARNING`), in direct-typing fields (e-mail, URL) and in incognito mode |
 | Preview, confirm, undo | Suggestions are shown first; the field changes only on Replace, and the candidate bar then offers Undo until the next key |
 | Nothing leaves the device | Kotomo sends no text (ML Kit's own diagnostics are in `upstream.md` and the privacy policy). AICore downloads the model through the system; the network permission (merged from ML Kit, and used by Kotomo only for the downloads the person starts) carries no typed text |
@@ -42,6 +43,20 @@ translation. Both follow `PLAN.md` §11 and the behavior contract's AI rule.
 The APIs take under 256 tokens. Text over 400 characters is split at sentence ends and line breaks,
 each part converted alone and joined back. A single sentence longer than that fails with "too
 long".
+
+## Word explanation
+
+Japanese Dictionary (`FormsPanel`'s `Dict` view) displays an `AI Explain` pill when
+`ai.enabled` is on outside sensitive, direct-typing, locked and incognito contexts (ADR-017).
+
+- Tapping `AI Explain` passes the inspected headword (`baseLemma` or selected conjugated form),
+  active kana reading, part of speech and optional whole-composition context in memory via
+  `AiHandoff.beginExplain` and launches `AiActivity` (`AiExplainScreen`).
+- Users can switch explanation output among Simplified Chinese, Traditional Chinese, English and
+  Japanese (`ExplainLanguage`). Inference uses `com.google.mlkit:genai-prompt` `1.0.0-beta5`
+  (`GenAiPrompt`); if AICore reports the model is downloadable, inference waits for an explicit tap
+  on Download.
+- Nothing is logged or written to disk, and unconfirmed state clears when `AiActivity` closes.
 
 ## Translation
 

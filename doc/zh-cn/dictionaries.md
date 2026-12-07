@@ -199,7 +199,7 @@ zh	你好	ni hao	90
 `DictionaryDownloadTest`（真实下载后在键盘上打出）；以及内置日语词典与查询管线的单元测试
 （`JapaneseDictTest`、`JapaneseResolverTest`、`PitchAccentTest`、`VocabStoreTest`、`GrammarPatternsTest`）。
 
-## 内置日语词典
+## 内置日语词典与分层释义词库
 
 Kotomo 随包打包 `assets/jp_dict.kdic`（不压缩存放，经 `ime/JapaneseDict.kt` 只读内存映射），在构建时由
 `lexicon/BuildJpDict.java`（`jpDict` Gradle 任务）从原创整理的 GPL-3.0 `lexicon/jp-dict-seed.json`（及可选的
@@ -215,6 +215,18 @@ index[] 12*N  sorted unsigned UTF-8 key slots (keyRelOffset, keyByteLen, count, 
 ```
 
 每条解码记录保存词条原型、词性、自他动词标记、带声调核的假名读音，以及按读音过滤的中英双语释义。
+
+在内置种子之外，设置 → 词库（`dictionary/JpRefDict.kt`）还在 `files/dictionaries/jp_ref/`（`state.json` 第 1 版与
+`packs/<id>/dict.kdic`）中维护按优先级排序的只读 `"KJPD"` `.kdic` 释义词典层：
+
+- **开源下载（`JpRefSources`）：** 直接从 `scriptin/jmdict-simplified` GitHub Releases 下载
+  `JMdict Common` 与 `JMdict Full`（`CC BY-SA 4.0`，按 GitHub SHA-256 摘要校验，在设备上通过
+  `StreamJsonReader` 与磁盘流式 `KdicWriter` 编译）。
+- **本地导入（`JpRefCompiler`）：** 支持 Yomitan / Yomichan `.zip` 词典包（`index.json` 第 1–3 版、
+  `term_bank_*.json` 纯文本与 v3 `structured-content`、以及 `term_meta_bank_*.json` 声调核数据）、
+  `jmdict-simplified` `.json`/`.json.zip` 及 `.kdic` 二进制（限制压缩包最大 128 MB、解压上限 512 MB、最多
+  2,048 个条目并拦截 zip-slip 路径穿越）。
+- **分层查询（`JapaneseDictStack`）：** 用户启用的词典按设定顺序叠放在内置 `assets/jp_dict.kdic` 之上，仅在引擎线程懒加载（从不进入按键路径），跨层合并声调核，并在长按打开「词典」时优先查询输入原词原型（附原词/所选变形切换按钮），同时为活用与句式面板标注 `Beta`。对应单元测试为 `JpRefDictTest`。
 
 ## 已知差距
 

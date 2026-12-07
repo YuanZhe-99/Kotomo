@@ -361,3 +361,28 @@ on every layout and size. Turning it off takes one deploy on the phone, like a f
 
 **Reopens when.** The corrected candidates prove noisy on a device, Chinese mode moves behind the
 coordinator, or the correction should follow the touch position.
+
+## ADR-017 On-device Japanese word explanation through Gemini Nano Prompt API
+
+**Decision.** Japanese Dictionary (`Dict` panel) optionally offers an `AI Explain` button that
+opens Kotomo's foreground [ai.md](ai.md) screen (`AiActivity` → `AiExplainScreen`) and asks Gemini
+Nano (`com.google.mlkit:genai-prompt` `1.0.0-beta5`) for meanings, usage nuance and example sentences
+of the inspected headword in Simplified Chinese, Traditional Chinese, English or Japanese. This
+capability is governed strictly by the existing master `ai.enabled` switch (off by default; no
+separate preference), is hidden in sensitive, direct-typing, locked and incognito fields, and never
+logs or stores prompts or replies.
+
+**Why.** Bundled `jp_dict.kdic` and downloaded JMdict packs provide concise or English-only glosses;
+ML Kit's rewriting API (`beta1`) cannot generate multi-language lexical explanations or Chinese
+summaries, whereas `genai-prompt` supports general instruction prompts within Gemini Nano while
+enforcing the same on-device AICore privacy and foreground boundaries (revisiting PLAN §11.1's
+2026-11-04 Prompt API exclusion only for dictionary word explanation, not free-form keyboard
+generation).
+
+**Cost.** Adds the `genai-prompt:1.0.0-beta5` beta dependency (bumping transitive `genai-common`
+to `1.0.0-beta5`); inference requires foreground focus in `AiActivity`, an AICore-supported device,
+and has not yet been executed on physical hardware (`NOT_RUN`).
+
+**Reopens when.** On-device hardware testing shows poor explanation quality in any language,
+`genai-common:1.0.0-beta5` regresses proofreading/rewriting compatibility, or bilingual offline
+Japanese dictionaries cover Chinese explanations with verified licenses.

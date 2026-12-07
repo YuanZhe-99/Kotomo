@@ -47,7 +47,7 @@
     <string name="page_ai_desc_on">已开启 · 在本机校对和改写</string>
     <string name="page_ai_desc_off">已关闭 · 用 Gemini Nano 校对和改写</string>
     <string name="ai_enable">写作助手</string>
-    <string name="ai_enable_desc">允许键盘的 AI 按钮校对和改写你输入的文字</string>
+    <string name="ai_enable_desc">允许键盘的 AI 按钮校对和改写文字，并在日语词典中使用 Gemini Nano 解释词义</string>
     <string name="ai_note_how">点按 AI 按钮处理选中的文字，未选中时处理整个输入框。先显示建议；只有点按“替换”才会改动文字，撤销可恢复原文。</string>
     <string name="ai_note_device">通过 Android 的 AICore 用 Gemini Nano 在本机运行。Kotomo 不会把你的文字发往任何地方。没有 Gemini Nano 的设备保留所有输入功能。</string>
     <string name="ai_note_fields">写作助手不会在密码框、要求不学习的输入框或无痕模式中运行。</string>
@@ -68,4 +68,16 @@
     <string name="translate_models_none">尚未下载语言模型</string>
     <string name="translate_models_delete">删除</string>
     <string name="translate_models_desc">%1$s · 在本机</string>
+
+    <!-- 日语词典词义解释（Gemini Nano Prompt API） -->
+    <string name="ai_explain_title">词义解释</string>
+    <string name="ai_explain_context">上下文</string>
+    <string name="ai_explain_lang_zh_cn">简体中文</string>
+    <string name="ai_explain_lang_zh_tw">繁體中文</string>
+    <string name="ai_explain_lang_en">English</string>
+    <string name="ai_explain_lang_ja">日本語</string>
+    <string name="ai_explain_working">正在生成解释…</string>
+    <string name="ai_explain_close">关闭</string>
+    <string name="ai_explain_empty">未能生成解释，请重试。</string>
+    <string name="ai_explain_footer">通过 Gemini Nano Prompt API 在本机运行。AI 解释仅供参考，内容不会记录或保存。</string>
 </resources>

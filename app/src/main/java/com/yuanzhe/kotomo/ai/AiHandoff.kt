@@ -16,25 +16,56 @@ data class AiRequest(
     val language: AiLanguage,
 )
 
+/** Preferred explanation output language shown in [AiActivity]'s word explanation screen. */
+enum class ExplainLanguage { ZH_CN, ZH_TW, ENGLISH, JAPANESE }
+
 /**
- * Carries an AI request from the keyboard to [AiActivity] and the confirmed result back.
+ * One Japanese word explanation request handed from Kotomo's dictionary view to [AiActivity].
+ *
+ * Inputs: [word] is the headword (base lemma), [reading] its kana reading, [pos] its localized
+ * part of speech, [context] an optional surrounding sentence/surface from the composition, and
+ * [outputLanguage] the initial explanation language.
+ */
+data class AiExplainRequest(
+    val word: String,
+    val reading: String,
+    val pos: String,
+    val context: String,
+    val outputLanguage: ExplainLanguage,
+)
+
+/**
+ * Carries an AI request from the keyboard to [AiActivity] and the confirmed result back, or
+ * carries an in-memory [AiExplainRequest] for Japanese dictionary word explanation.
  *
  * Notes: main thread; both sides run in the app's main process. Held only in memory: nothing is
  * written to disk, a process restart drops it, and the AI screen drops an unconfirmed request when
  * it closes for good.
  */
 object AiHandoff {
-    /** The request the AI screen works on, or null. */
+    /** The writing-help request the AI screen works on, or null. */
     var request: AiRequest? = null
+        private set
+
+    /** The word-explanation request the AI screen works on, or null. */
+    var explainRequest: AiExplainRequest? = null
         private set
 
     /** The text the person confirmed with Replace, or null. */
     var result: String? = null
         private set
 
-    /** Starts a new hand-off with [r], dropping any older one. */
+    /** Starts a new writing-help hand-off with [r], dropping any older one. */
     fun begin(r: AiRequest) {
         request = r
+        explainRequest = null
+        result = null
+    }
+
+    /** Starts a new dictionary word-explanation hand-off with [r], dropping any older one. */
+    fun beginExplain(r: AiExplainRequest) {
+        explainRequest = r
+        request = null
         result = null
     }
 
@@ -55,18 +86,20 @@ object AiHandoff {
         return r to text
     }
 
-    /** Drops the hand-off (the person cancelled). */
+    /** Drops every in-flight hand-off (the person cancelled or closed). */
     fun clear() {
         request = null
+        explainRequest = null
         result = null
     }
 
     /**
-     * Drops the request unless the person confirmed a result, which then waits for [take].
+     * Drops any unconfirmed hand-off unless a Replace result is waiting for [take].
      * Notes: called when the AI screen is destroyed for good (not for a configuration change), so
-     * the selected text does not stay in memory after the screen is gone.
+     * the text or word does not stay in memory after the screen is gone.
      */
     fun dropUnconfirmed() {
+        explainRequest = null
         if (result == null) request = null
     }
 }

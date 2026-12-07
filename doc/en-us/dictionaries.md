@@ -244,7 +244,7 @@ converted from the pinned files), through `tests/conversion/run.sh`; on the emul
 unit suites for Kotomo's built-in Japanese reference pipeline (`JapaneseDictTest`, `JapaneseResolverTest`,
 `PitchAccentTest`, `VocabStoreTest`, `GrammarPatternsTest`).
 
-## Built-in Japanese dictionary
+## Built-in Japanese dictionary & layered reference packs
 
 Kotomo bundles `assets/jp_dict.kdic` (uncompressed asset mapped read-only via `ime/JapaneseDict.kt`)
 compiled during the build by `lexicon/BuildJpDict.java` (`jpDict` Gradle task) from the curated
@@ -261,6 +261,23 @@ index[] 12*N  sorted unsigned UTF-8 key slots (keyRelOffset, keyByteLen, count, 
 
 Each decoded record stores lemma, POS, transitivity, readings with NHK-aligned pitch-accent nuclei,
 and reading-scoped bilingual Chinese + English senses.
+
+Beyond the bundled seed, Settings → Dictionaries (`dictionary/JpRefDict.kt`) manages ordered
+read-only `"KJPD"` `.kdic` reference layers under `files/dictionaries/jp_ref/` (`state.json` v1 and
+`packs/<id>/dict.kdic`):
+
+- **Open-source downloads (`JpRefSources`):** offers `JMdict Common` and `JMdict Full` directly from
+  `scriptin/jmdict-simplified` GitHub releases (`CC BY-SA 4.0`, verified by GitHub SHA-256
+  digest, streamed on device via `StreamJsonReader` + disk-backed `KdicWriter`).
+- **Local import (`JpRefCompiler`):** accepts Yomitan / Yomichan `.zip` archives (`index.json`
+  formats 1–3, `term_bank_*.json` plain and v3 `structured-content`, and `term_meta_bank_*.json`
+  pitch-accent layers), `jmdict-simplified` `.json`/`.json.zip`, or prebuilt `.kdic` files (capped
+  at 128 MB archive / 512 MB unpacked / 2,048 entries with zip-slip path rejection).
+- **Stacking (`JapaneseDictStack`):** installed layers stack above `assets/jp_dict.kdic` in user
+  order on the engine thread (never on the key path), merge pitch accents across layers onto
+  gloss-bearing entries, and preserve the typed base lemma on long-press `Dict` lookups (`Base` vs
+  selected `Form` toggle) while conjugations and grammar patterns carry explicit `Beta` indicators.
+  Tested by `JpRefDictTest`.
 
 ## Known gaps
 

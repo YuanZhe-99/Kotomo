@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,25 +66,36 @@ import kotlinx.coroutines.launch
 class AiActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val explain = AiHandoff.explainRequest
         val request = AiHandoff.request
-        if (request == null || !SettingsStore.get(this).current.ai.enabled) {
+        if (!SettingsStore.get(this).current.ai.enabled || (explain == null && request == null)) {
             finish()
             return
         }
         enableEdgeToEdge()
         setContent {
             KotomoTheme {
-                AiScreen(
-                    request,
-                    onReplace = { text ->
-                        AiHandoff.confirm(text)
-                        finish()
-                    },
-                    onCancel = {
-                        AiHandoff.clear()
-                        finish()
-                    },
-                )
+                if (explain != null) {
+                    AiExplainScreen(
+                        request = explain,
+                        onClose = {
+                            AiHandoff.clear()
+                            finish()
+                        },
+                    )
+                } else if (request != null) {
+                    AiScreen(
+                        request,
+                        onReplace = { text ->
+                            AiHandoff.confirm(text)
+                            finish()
+                        },
+                        onCancel = {
+                            AiHandoff.clear()
+                            finish()
+                        },
+                    )
+                }
             }
         }
     }
@@ -287,3 +299,146 @@ private fun Card(text: String, selected: Boolean, onClick: (() -> Unit)?) {
         Text(text, Modifier.padding(pad), style = MaterialTheme.typography.bodyLarge)
     }
 }
+
+/**
+ * Lays out the foreground word-explanation screen invoked from Japanese Dictionary (`Dict` →
+ * `AI Explain`) using Gemini Nano's on-device Prompt API.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AiExplainScreen(request: AiExplainRequest, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var language by remember(request) { mutableStateOf(request.outputLanguage) }
+    var state by remember(request) { mutableStateOf<AiState>(AiState.Checking) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    val promptClient = remember { GenAiPrompt() }
+    DisposableEffect(promptClient) { onDispose { promptClient.close() } }
+    BackHandler(onBack = onClose)
+
+    fun start(lang: ExplainLanguage, download: Boolean = false) {
+        job?.cancel()
+        job = scope.launch {
+            state = try {
+                state = AiState.Checking
+                var status = promptClient.status()
+                if (status == AiStatus.DOWNLOADABLE && !download) {
+                    AiState.NeedsDownload
+                } else {
+                    if (status == AiStatus.DOWNLOADABLE || status == AiStatus.DOWNLOADING) {
+                        state = AiState.Downloading(null)
+                        promptClient.download { done, total ->
+                            state = AiState.Downloading(
+                                if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null,
+                            )
+                        }
+                        status = promptClient.status()
+                    }
+                    if (status != AiStatus.AVAILABLE) {
+                        AiState.Failed(AiFailure.UNAVAILABLE)
+                    } else {
+                        state = AiState.Working
+                        val text = promptClient.explain(request.copy(outputLanguage = lang))
+                        AiState.Done(if (text.isBlank()) emptyList() else listOf(text))
+                    }
+                }
+            } catch (e: AiException) {
+                AiState.Failed(e.failure)
+            }
+        }
+    }
+
+    LaunchedEffect(request, language) {
+        start(language, download = false)
+    }
+
+    val gutter = dimensionResource(R.dimen.settings_gutter)
+    val gap = dimensionResource(R.dimen.settings_section_gap)
+    val headerSummary = buildString {
+        append(request.word)
+        if (request.reading.isNotBlank() && request.reading != request.word) {
+            append("  (").append(request.reading).append(')')
+        }
+        if (request.pos.isNotBlank()) {
+            append(" · ").append(request.pos)
+        }
+    }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = gutter, vertical = gap),
+        verticalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        Text(stringResource(R.string.ai_explain_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Card(headerSummary, selected = false, onClick = null)
+        if (request.context.isNotBlank()) {
+            Label(R.string.ai_explain_context)
+            Card(request.context, selected = false, onClick = null)
+        }
+
+        Label(R.string.ai_language)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            EXPLAIN_LANGUAGES.forEach { (value, label) ->
+                FilterChip(
+                    selected = language == value,
+                    onClick = { if (language != value) language = value },
+                    label = { Text(stringResource(label)) },
+                )
+            }
+        }
+
+        when (val s = state) {
+            AiState.Idle -> {}
+            AiState.Checking, AiState.Working -> {
+                Text(stringResource(R.string.ai_explain_working), style = MaterialTheme.typography.bodyMedium)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            AiState.NeedsDownload -> {
+                Text(stringResource(R.string.ai_download_desc), style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = { start(language, download = true) }) { Text(stringResource(R.string.ai_download)) }
+            }
+            is AiState.Downloading -> {
+                Text(stringResource(R.string.ai_downloading), style = MaterialTheme.typography.bodyMedium)
+                if (s.fraction == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(progress = { s.fraction }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            is AiState.Failed -> {
+                Text(stringResource(s.failure.message), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                if (s.failure != AiFailure.UNAVAILABLE) {
+                    OutlinedButton(onClick = { start(language) }) { Text(stringResource(R.string.ai_retry)) }
+                }
+            }
+            is AiState.Done -> {
+                val explanation = s.suggestions.firstOrNull()
+                if (explanation == null) {
+                    Text(stringResource(R.string.ai_explain_empty), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = { start(language) }) { Text(stringResource(R.string.ai_retry)) }
+                } else {
+                    Card(explanation, selected = false, onClick = null)
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        OutlinedButton(onClick = {
+                            context.getSystemService(ClipboardManager::class.java)
+                                .setPrimaryClip(ClipData.newPlainText(null, explanation))
+                            Toast.makeText(context, R.string.ai_copied, Toast.LENGTH_SHORT).show()
+                        }) { Text(stringResource(R.string.ai_copy)) }
+                        OutlinedButton(onClick = { start(language) }) { Text(stringResource(R.string.ai_retry)) }
+                    }
+                }
+            }
+        }
+        TextButton(onClick = onClose) { Text(stringResource(R.string.ai_explain_close)) }
+        Text(stringResource(R.string.ai_explain_footer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private val EXPLAIN_LANGUAGES = listOf(
+    ExplainLanguage.ZH_CN to R.string.ai_explain_lang_zh_cn,
+    ExplainLanguage.ZH_TW to R.string.ai_explain_lang_zh_tw,
+    ExplainLanguage.ENGLISH to R.string.ai_explain_lang_en,
+    ExplainLanguage.JAPANESE to R.string.ai_explain_lang_ja,
+)

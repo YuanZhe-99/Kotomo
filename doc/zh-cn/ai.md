@@ -1,15 +1,16 @@
 # 写作助手（设备端 AI）
 
-Kotomo 的写作助手通过 ML Kit GenAI（AICore）用 Gemini Nano 校对和改写文字，
-工具栏的“翻译”用 ML Kit 的设备端翻译在中文、英语和日语之间互译。两者都遵循 `PLAN.md` §11 与行为约定中的 AI 规则。
+Kotomo 的写作助手通过 ML Kit GenAI（AICore）用 Gemini Nano 校对、改写文字以及在日语词典中解释词义，
+工具栏的“翻译”用 ML Kit 的设备端翻译在中文、英语和日语之间互译。三者共用总开关 `ai.enabled`
+（不单设开关，ADR-017），并遵循行为约定中的 AI 规则。
 
 ## 规则
 
 | 规则 | 实现方式 |
 |---|---|
-| 默认关闭 | `ai.enabled` 为 `false`（[settings-format.md](settings-format.md)）；关闭时 AI 按钮与“翻译”只显示提示，不创建任何 ML Kit 客户端 |
-| 只在请求时运行 | 在用户点按 AI 按钮并选择操作之前不运行任何东西；模型下载只能由“下载”按钮发起 |
-| 不在按键路径上 | 写作助手：键盘只负责交接文字；推理在前台页面 `AiActivity` 中运行，因为 GenAI 只服务前台应用。翻译在键盘的翻译面板中、ML Kit 自己的线程上运行，从不在引擎线程上 |
+| 默认关闭 | `ai.enabled` 为 `false`（[settings-format.md](settings-format.md)）；关闭时 AI 按钮与“翻译”只显示提示，词典的“AI 解释”按钮隐藏，不创建任何 ML Kit 客户端 |
+| 只在请求时运行 | 在用户点按 AI 按钮并选择操作，或在日语词典中点按“AI 解释”之前不运行任何东西；模型下载只能由“下载”按钮发起 |
+| 不在按键路径上 | 写作助手与词义解释：键盘只负责交接文字或词条；推理在前台页面 `AiActivity` 中运行，因为 GenAI 只服务前台应用。翻译在键盘的翻译面板中、ML Kit 自己的线程上运行，从不在引擎线程上 |
 | 不在敏感输入框中运行 | 在敏感输入框（`Fields.sensitive`：密码、`IME_FLAG_NO_PERSONALIZED_LEARNING`）、直接输入的输入框（电子邮件、URL）和无痕模式中拒绝 |
 | 预览、确认、撤销 | 先显示建议；只有点按“替换”才改动输入框，之后候选栏提供撤销，直到下一次按键 |
 | 不离开设备 | Kotomo 不发送任何文字（ML Kit 自己的诊断数据见 `upstream.md` 与隐私政策）。模型由 AICore 通过系统下载；联网权限（由 ML Kit 合并进来，Kotomo 自身只用于用户发起的下载）从不携带输入的文字 |
@@ -31,6 +32,14 @@ Kotomo 的写作助手通过 ML Kit GenAI（AICore）用 Gemini Nano 校对和�
 | 换个说法、更正式、更亲切、更详细、更简短 | Rewriting：`REPHRASE`、`PROFESSIONAL`、`FRIENDLY`、`ELABORATE`、`SHORTEN` |
 
 这些 API 接受少于 256 个 token。超过 400 个字符的文字在句末和换行处拆分，各部分分别处理后再拼接。单个句子超过该长度时以“太长”失败。
+
+## 词义解释
+
+当 `ai.enabled` 开启且当前不处于敏感输入框、直接输入字段、锁定状态或无痕模式时，日语词典（`FormsPanel` 的「词典」视图）会显示「AI 解释」胶囊按钮（ADR-017）。
+
+- 点按「AI 解释」后，键盘通过 `AiHandoff.beginExplain` 在内存中交接当前查询原词（或所选变形）、假名读音、词性与可选组合上下文，并启动 `AiActivity`（`AiExplainScreen`）。
+- 用户可在简体中文、繁体中文、英语与日语之间切换输出语言（`ExplainLanguage`）。推理由 `com.google.mlkit:genai-prompt` `1.0.0-beta5`（`GenAiPrompt`）完成；若模型需下载，则等待用户明确点按“下载”。
+- 内容不写入日志也不落盘，界面关闭时立即清理内存交接状态。
 
 ## 翻译
 

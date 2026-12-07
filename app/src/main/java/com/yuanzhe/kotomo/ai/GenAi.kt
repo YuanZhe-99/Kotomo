@@ -3,8 +3,11 @@ package com.yuanzhe.kotomo.ai
 import android.content.Context
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.mlkit.genai.common.DownloadCallback
+import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
+import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.proofreading.Proofreader
 import com.google.mlkit.genai.proofreading.ProofreaderOptions
 import com.google.mlkit.genai.proofreading.Proofreading
@@ -194,7 +197,7 @@ class GenAi(private val context: Context, private val language: AiLanguage) : Au
         }
 
         /** Runs [body], turning any ML Kit error into an [AiException]. */
-        private suspend fun <T> call(body: suspend () -> T): T = try {
+        internal suspend fun <T> call(body: suspend () -> T): T = try {
             body()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -217,5 +220,75 @@ class GenAi(private val context: Context, private val language: AiLanguage) : Au
             }, Executor { it.run() })
             cont.invokeOnCancellation { cancel(true) }
         }
+    }
+}
+
+/**
+ * Formats the on-device Gemini Nano Prompt request used by Japanese Dictionary word explanation.
+ * Notes: kept pure and compact so prompt construction stays unit-testable and well within the
+ * Prompt API's 4,000-token limit.
+ */
+internal fun buildExplainPrompt(request: AiExplainRequest): String = buildString {
+    val target = when (request.outputLanguage) {
+        ExplainLanguage.ZH_CN -> "Simplified Chinese (简体中文)"
+        ExplainLanguage.ZH_TW -> "Traditional Chinese (繁體中文)"
+        ExplainLanguage.ENGLISH -> "English"
+        ExplainLanguage.JAPANESE -> "simple Japanese (日本語)"
+    }
+    appendLine("Explain this Japanese word clearly and concisely in $target for a language learner.")
+    appendLine("Word: ${request.word}")
+    if (request.reading.isNotBlank()) appendLine("Reading: ${request.reading}")
+    if (request.pos.isNotBlank()) appendLine("Part of speech: ${request.pos}")
+    if (request.context.isNotBlank()) appendLine("Sentence context: ${request.context}")
+    append("Include: 1) core meaning, 2) nuance/register/usage, and 3) 1–2 short natural Japanese example sentences with translation.")
+}
+
+/**
+ * Runs Gemini Nano on-device Prompt API (`com.google.mlkit:genai-prompt`) for Japanese dictionary
+ * word explanation in the foreground [AiActivity].
+ *
+ * Notes: status is checked before inference, models download only on explicit user tap, and
+ * neither the word/context nor the output is ever written to logs or disk.
+ */
+class GenAiPrompt : AutoCloseable {
+    private var client: GenerativeModel? = null
+
+    private fun client(): GenerativeModel = client ?: Generation.getClient().also { client = it }
+
+    /** Asks AICore whether the Gemini Nano Prompt API can run on this device. */
+    suspend fun status(): AiStatus = GenAi.call {
+        when (client().checkStatus()) {
+            FeatureStatus.AVAILABLE -> AiStatus.AVAILABLE
+            FeatureStatus.DOWNLOADABLE -> AiStatus.DOWNLOADABLE
+            FeatureStatus.DOWNLOADING -> AiStatus.DOWNLOADING
+            else -> AiStatus.UNAVAILABLE
+        }
+    }
+
+    /** Downloads the Gemini Nano Prompt model after an explicit user Download tap. */
+    suspend fun download(progress: (Long, Long) -> Unit) = GenAi.call {
+        var total = -1L
+        client().download().collect { s ->
+            when (s) {
+                is DownloadStatus.DownloadStarted -> {
+                    total = s.bytesToDownload
+                    progress(0L, total)
+                }
+                is DownloadStatus.DownloadProgress -> progress(s.totalBytesDownloaded, total)
+                is DownloadStatus.DownloadFailed -> throw s.e
+                DownloadStatus.DownloadCompleted -> progress(total.coerceAtLeast(0L), total)
+            }
+        }
+    }
+
+    /** Generates an on-device explanation for [request]; returns empty string when nothing usable comes back. */
+    suspend fun explain(request: AiExplainRequest): String = GenAi.call {
+        val response = client().generateContent(buildExplainPrompt(request))
+        response.candidates.firstOrNull { !it.text.isNullOrBlank() }?.text?.trim().orEmpty()
+    }
+
+    override fun close() {
+        client?.close()
+        client = null
     }
 }

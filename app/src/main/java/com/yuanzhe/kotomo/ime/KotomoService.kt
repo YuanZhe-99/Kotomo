@@ -36,9 +36,12 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.TextAttribute
 import android.content.ClipData
 import com.yuanzhe.kotomo.ai.AiActivity
+import com.yuanzhe.kotomo.ai.AiExplainRequest
 import com.yuanzhe.kotomo.ai.AiHandoff
 import com.yuanzhe.kotomo.ai.AiLanguage
 import com.yuanzhe.kotomo.ai.AiRequest
+import com.yuanzhe.kotomo.ai.ExplainLanguage
+import java.util.Locale
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.yuanzhe.kotomo.settings.MainActivity
@@ -185,6 +188,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var japaneseSpeaker: JapaneseSpeaker? = null
     private val speakerState = androidx.compose.runtime.mutableStateOf(JapaneseSpeaker.State())
     private var speakerWatchJob: Job? = null
+    /** Main thread: whether Japanese dictionary AI explanation pill may be shown (follows `ai.enabled` + sensitivity gates). */
+    private val canExplainWithAiState = androidx.compose.runtime.mutableStateOf(false)
     private var kanjiScript: KanjiScript? = null
     private var detailsToken = 0
     private var popupOverlayActive = false
@@ -1774,6 +1779,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         onSwitchChinese: (() -> Unit)? = null,
     ) {
         clearDetails()
+        updateAiExplainVisibility()
         ensureVocabStore()
         ensureSpeaker().clearNotice()
         val barH = barContainer.height.takeIf { it > 0 } ?: resources.getDimensionPixelSize(R.dimen.bar_height)
@@ -1788,6 +1794,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     speakerState = speakerState,
                     dictLookup = { querySurface, queryReading ->
                         japaneseDictStack?.lookup(querySurface, queryReading).orEmpty()
+                    },
+                    canExplainWithAi = canExplainWithAiState,
+                    onExplainWithAi = { word, reading, pos, ctx ->
+                        startAiExplain(word, reading, pos, ctx)
                     },
                     onPick = { chosenText, chosenReading ->
                         buzzCandidate(panelHost)
@@ -2131,6 +2141,33 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         startActivity(Intent(this, AiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    /** Updates whether Japanese dictionary AI explanation may be shown for the current field and settings. */
+    private fun updateAiExplainVisibility() {
+        canExplainWithAiState.value = !locked && settings.ai.enabled && !direct && !sensitive && !incognito
+    }
+
+    /**
+     * Hands a Japanese word from [FormsPanel]'s dictionary view to [AiActivity] for on-device
+     * Gemini Nano explanation.
+     * Side effects: stops TTS playback and opens [AiActivity] in its own foreground task.
+     * Notes: strictly gated by master `settings.ai.enabled` and disabled in direct, sensitive,
+     * locked, and incognito fields.
+     */
+    private fun startAiExplain(word: String, reading: String, pos: String, context: String) {
+        if (locked || !settings.ai.enabled || direct || sensitive || incognito) return
+        if (word.isBlank()) return
+        japaneseSpeaker?.stop()
+        val loc = resources.configuration.locales.get(0) ?: Locale.getDefault()
+        val outputLang = when {
+            loc.language == "ja" -> ExplainLanguage.JAPANESE
+            loc.language == "zh" && (loc.script == "Hant" || loc.country in setOf("TW", "HK", "MO")) -> ExplainLanguage.ZH_TW
+            loc.language == "zh" -> ExplainLanguage.ZH_CN
+            else -> ExplainLanguage.ENGLISH
+        }
+        AiHandoff.beginExplain(AiExplainRequest(word, reading, pos, context, outputLang))
+        startActivity(Intent(this, AiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     /**
      * Shows the translate panel (PLAN §11.1) in the keyboard's place for the selected text or the
      * whole field.
@@ -2226,6 +2263,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         super.onStartInputView(info, restarting)
         direct = Fields.direct(info.inputType, settings.urlEnglish)
         sensitive = Fields.sensitive(info.inputType, info.imeOptions)
+        updateAiExplainVisibility()
         field = Fields.of(info.inputType, info.hintText ?: info.label)
         punctuation.reset()
         pc.reset()
