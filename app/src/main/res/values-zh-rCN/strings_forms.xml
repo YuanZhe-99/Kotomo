@@ -83,6 +83,11 @@
     <!-- 日语活用 / 句式 / 词典融合面板 -->
     <string name="jp_tab_conjugation">活用</string>
     <string name="jp_tab_patterns">句式</string>
+    <string name="jp_beta_badge">Beta</string>
+    <string name="jp_conj_beta_hint">Beta：活用与敬语由规则生成，仅供参考</string>
+    <string name="jp_patterns_beta_hint">Beta：句式接续由规则生成，仅供参考</string>
+    <string name="jp_dict_query_base">原词：%1$s</string>
+    <string name="jp_dict_query_current">变形：%1$s</string>
     <string name="jp_btn_dict">词典</string>
     <string name="jp_swipe_hint">左右滑动切换敬语</string>
     <string name="jp_reg_plain">普通</string>

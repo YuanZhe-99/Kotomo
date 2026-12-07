@@ -730,6 +730,38 @@ class FieldTypingTest {
     }
 
     /**
+     * v0.2.2 Issue 1 & 3: long-pressing a suru-noun (`勉強`) preserves the base lemma
+     * without mutating the header/primary card into `〜する`, displays `Beta` indicators on
+     * conjugation/patterns, and looks up the base lemma in Dictionary.
+     */
+    @Test
+    fun japaneseSuruNounPreservesBaseLemmaAndShowsBeta() {
+        inMode(Mode.JAPANESE) {
+            val intent = Intent(instrumentation.targetContext, FieldTestActivity::class.java)
+                .putExtra(FieldTestActivity.EXTRA_INPUT_TYPE, InputType.TYPE_CLASS_TEXT)
+                .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+            ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
+                val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }.visibleBounds
+                "benkyou".forEach { device.findObject(By.desc(it.toString())).click() }
+                Thread.sleep(READ_MS * 3)
+                val dp = instrumentation.targetContext.resources.displayMetrics.density
+                val y = (q.top - 32 * dp).toInt()
+                device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                checkNotNull(device.wait(Until.findObject(By.text("Beta")), WAIT_MS)) { "Beta indicator missing" }
+                checkNotNull(device.wait(Until.findObject(By.text("勉強する")), WAIT_MS)) { "勉強する alt chip missing" }
+                assertTrue("勉強 card should be shown cleanly without auto-mutating", device.findObjects(By.text("勉強")).isNotEmpty())
+                checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
+                checkNotNull(device.wait(Until.findObject(By.text("勉強")), WAIT_MS)) { "Dictionary header did not preserve 勉強" }
+                checkNotNull(device.wait(Until.findObject(By.textContains("study")), WAIT_MS)) { "Built-in definition for 勉強 missing" }
+                checkNotNull(device.findObject(By.desc("Back"))).click()
+                checkNotNull(device.wait(Until.findObject(By.text("Beta")), WAIT_MS))
+                device.findObjects(By.text("勉強")).last().click()
+                assertEquals("勉強", read(scenario))
+            }
+        }
+    }
+
+    /**
      * Grammar Patterns two-level view: switching to `Patterns` on `習う`, filtering/selecting `～でしょう`,
      * and committing `習うでしょう` directly in place of the composition.
      */

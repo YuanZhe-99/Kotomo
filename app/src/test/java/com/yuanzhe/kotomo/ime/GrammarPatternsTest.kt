@@ -112,5 +112,11 @@ class GrammarPatternsTest {
         assertEquals("静かなんです", joined(shizuka, "noda")["丁寧"])
         assertEquals("静かすぎる", joined(shizuka, "sugiru")["普通"])
         assertNotNull(joined(narau, "pass_teiru")["丁寧"])
+
+        // Suru-noun `勉強` preserves `する` when joining grammar patterns.
+        val benkyou = checkNotNull(Inflection.word("勉強", "べんきょう", "名詞,サ変接続,*,*,*,*"))
+        assertEquals("勉強するでしょう", joined(benkyou, "deshou")["丁寧"])
+        assertEquals("勉強するから", joined(benkyou, "node")["普通"])
+        assertEquals("勉強するので", joined(benkyou, "node")["標準"])
     }
 }

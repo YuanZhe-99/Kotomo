@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,6 +73,8 @@ import com.yuanzhe.kotomo.ime.Inflection.Form
 import com.yuanzhe.kotomo.ime.Inflection.Kind
 import com.yuanzhe.kotomo.ime.Inflection.LexicalCategory
 import com.yuanzhe.kotomo.ime.Inflection.Register
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Top-level tab shown inside Kotomo's fused Japanese inspection and inflection panel. */
 enum class PanelTab { CONJUGATION, PATTERNS, DICTIONARY }
@@ -199,6 +202,25 @@ private fun toKatakana(kana: String): String = buildString(kana.length) {
     }
 }
 
+private fun conjugationDisplayCell(
+    target: Inflection.Target,
+    form: ConjugationForm,
+    register: Register,
+): Inflection.ConjugationCell? {
+    val word = target.word
+    val raw = Inflection.conjugate(word, form, register) ?: return null
+    if (form == ConjugationForm.DICTIONARY &&
+        register == Register.PLAIN &&
+        target.currentSurface == word.text &&
+        word.text != word.baseLemma
+    ) {
+        val swapped = raw.alternatives.firstOrNull { it.text == word.text } ?: return raw
+        val remaining = listOf(raw.primary) + raw.alternatives.filterNot { it == swapped }
+        return Inflection.ConjugationCell(swapped, remaining)
+    }
+    return raw
+}
+
 /**
  * Fused three-view Japanese panel covering the candidate bar and key area without window height
  * jump:
@@ -215,6 +237,7 @@ fun FormsPanel(
     patterns: State<List<GrammarPatterns.Pattern>>,
     savedVocab: State<List<VocabItem>>,
     speakerState: State<JapaneseSpeaker.State>,
+    dictLookup: (surface: String, reading: String) -> List<JapaneseDict.Entry> = { _, _ -> emptyList() },
     onPick: (text: String, reading: String) -> Unit,
     onSwitchChinese: () -> Unit,
     onToggleBookmark: (VocabItem) -> Unit,
@@ -229,6 +252,34 @@ fun FormsPanel(
     var dictReturnTab by remember(current) { mutableStateOf<PanelTab?>(null) }
     var selectedPattern by remember(current) { mutableStateOf<GrammarPatterns.Pattern?>(null) }
 
+    val conjugable = resolved as? JapaneseResolver.ResolvedPanel.Conjugation
+    val forms = remember(conjugable) {
+        conjugable?.let { Inflection.availableForms(it.target.word) }.orEmpty()
+    }
+    var selectedForm by remember(current) {
+        mutableStateOf(conjugable?.initialForm ?: ConjugationForm.DICTIONARY)
+    }
+    var selectedRegister by remember(current) {
+        mutableStateOf(conjugable?.initialRegister ?: Register.PLAIN)
+    }
+    val patternBaseForms = remember(conjugable) {
+        conjugable?.let { GrammarPatterns.availableBaseForms(it.target.word) }.orEmpty()
+    }
+    var selectedPatternBase by remember(current) {
+        mutableStateOf(
+            if (conjugable != null && conjugable.initialForm in patternBaseForms) {
+                conjugable.initialForm
+            } else {
+                patternBaseForms.firstOrNull() ?: ConjugationForm.DICTIONARY
+            },
+        )
+    }
+    var selectedJlpt by remember(current) { mutableStateOf(JlptLevel.ALL) }
+
+    val activeDisplayCell = remember(conjugable, selectedForm, selectedRegister) {
+        conjugable?.let { conjugationDisplayCell(it.target, selectedForm, selectedRegister) }
+    }
+
     val bgColor = kbColor(R.color.kb_background)
     val keyColor = kbColor(R.color.kb_key)
     val fnColor = kbColor(R.color.kb_key_function)
@@ -238,7 +289,6 @@ fun FormsPanel(
     val accentFg = kbColor(R.color.kb_on_accent_container)
     val accentSolid = kbColor(R.color.kb_accent)
 
-    val conjugable = resolved as? JapaneseResolver.ResolvedPanel.Conjugation
     val showFloatingToggle = conjugable != null &&
         conjugable.hasPatterns &&
         activeTab != PanelTab.DICTIONARY &&
@@ -252,23 +302,6 @@ fun FormsPanel(
         when (activeTab) {
             PanelTab.CONJUGATION, PanelTab.PATTERNS -> {
                 if (conjugable != null) {
-                    val word = conjugable.target.word
-                    val forms = remember(conjugable) { Inflection.availableForms(word) }
-                    var selectedForm by remember(conjugable) { mutableStateOf(conjugable.initialForm) }
-                    var selectedRegister by remember(conjugable) { mutableStateOf(conjugable.initialRegister) }
-
-                    val patternBaseForms = remember(conjugable) { GrammarPatterns.availableBaseForms(word) }
-                    var selectedPatternBase by remember(conjugable) {
-                        mutableStateOf(
-                            if (conjugable.initialForm in patternBaseForms) {
-                                conjugable.initialForm
-                            } else {
-                                patternBaseForms.firstOrNull() ?: ConjugationForm.DICTIONARY
-                            },
-                        )
-                    }
-                    var selectedJlpt by remember(conjugable) { mutableStateOf(JlptLevel.ALL) }
-
                     Column(Modifier.fillMaxSize()) {
                         if (!(activeTab == PanelTab.PATTERNS && selectedPattern != null)) {
                             SharedWordHeader(
@@ -337,6 +370,9 @@ fun FormsPanel(
             PanelTab.DICTIONARY -> {
                 DictionaryDetailView(
                     resolved = resolved,
+                    activeConjugationText = activeDisplayCell?.primary?.text,
+                    activeConjugationReading = activeDisplayCell?.primary?.reading,
+                    dictLookup = dictLookup,
                     savedVocab = savedVocab.value,
                     speakerState = speakerState.value,
                     keyColor = keyColor,
@@ -417,7 +453,7 @@ private fun SharedWordHeader(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = word.text,
+                    text = conjugable.baseLemma,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = inkColor,
@@ -531,8 +567,8 @@ private fun ConjugationBody(
     val resultSp = with(density) { dimensionResource(R.dimen.jp_card_result_text).toSp() }
     val cardTextSp = with(density) { dimensionResource(R.dimen.forms_text).toSp() }
 
-    val cell = remember(word, selectedForm, selectedRegister) {
-        Inflection.conjugate(word, selectedForm, selectedRegister)
+    val cell = remember(target, selectedForm, selectedRegister) {
+        conjugationDisplayCell(target, selectedForm, selectedRegister)
     }
 
     val rightScroll = rememberScrollState()
@@ -544,7 +580,11 @@ private fun ConjugationBody(
         if (target.prefix.isNotEmpty() || target.suffix.isNotEmpty() || selectedForm != ConjugationForm.DICTIONARY) {
             emptyList()
         } else {
-            val reading = word.reading
+            val reading = if (selectedRegister == Register.PLAIN && target.currentSurface != word.text) {
+                conjugable.baseReading
+            } else {
+                word.reading
+            }
             if (reading.none { it in '\u3041'..'\u3096' || it in '\u30A1'..'\u30F6' }) {
                 emptyList()
             } else {
@@ -603,10 +643,11 @@ private fun ConjugationBody(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = stringResource(R.string.jp_swipe_hint),
+                text = "${stringResource(R.string.jp_swipe_hint)} · ${stringResource(R.string.jp_conj_beta_hint)}",
                 fontSize = 10.sp,
                 color = secondaryColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -796,7 +837,7 @@ private fun ConjugationBody(
                             FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(end = if (hasFloatingToggle) 140.dp else 0.dp),
+                                    .padding(end = if (hasFloatingToggle) 168.dp else 0.dp),
                                 horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.Start),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
@@ -982,6 +1023,18 @@ private fun GrammarPatternsBody(
             }
         }
         HorizontalHairline(secondaryColor)
+        Text(
+            text = stringResource(R.string.jp_patterns_beta_hint),
+            fontSize = 10.sp,
+            color = secondaryColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(fnColor.copy(alpha = 0.2f))
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+        )
+        HorizontalHairline(secondaryColor)
 
         Row(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
@@ -1104,6 +1157,9 @@ private fun GrammarPatternsBody(
 @Composable
 private fun DictionaryDetailView(
     resolved: JapaneseResolver.ResolvedPanel,
+    activeConjugationText: String? = null,
+    activeConjugationReading: String? = null,
+    dictLookup: (surface: String, reading: String) -> List<JapaneseDict.Entry> = { _, _ -> emptyList() },
     savedVocab: List<VocabItem>,
     speakerState: JapaneseSpeaker.State,
     keyColor: Color,
@@ -1119,40 +1175,66 @@ private fun DictionaryDetailView(
     onClearNotice: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val lemma: String
-    val defaultReading: String
-    val defaultPitches: List<Int>
+    val baseLemma: String
+    val baseReading: String
+    val basePitches: List<Int>
     val posBadge: PosBadge
     val transitivity: Transitivity?
-    val entry: JapaneseDict.Entry?
-    val summaryZh: String
+    val baseEntry: JapaneseDict.Entry?
+    val baseSummaryZh: String
     val chineseSwitch: String?
 
     when (resolved) {
         is JapaneseResolver.ResolvedPanel.Conjugation -> {
-            lemma = resolved.target.word.text
-            defaultReading = resolved.headerReading
-            defaultPitches = resolved.pitches
+            baseLemma = resolved.baseLemma
+            baseReading = resolved.headerReading
+            basePitches = resolved.pitches
             posBadge = resolved.posBadge
             transitivity = resolved.transitivity
-            entry = resolved.dictEntry
-            summaryZh = resolved.summaryZh
+            baseEntry = resolved.dictEntry
+            baseSummaryZh = resolved.summaryZh
             chineseSwitch = resolved.chineseSwitch
         }
         is JapaneseResolver.ResolvedPanel.Dictionary -> {
-            lemma = resolved.lemma
-            defaultReading = resolved.reading
-            defaultPitches = resolved.pitches
+            baseLemma = resolved.lemma
+            baseReading = resolved.reading
+            basePitches = resolved.pitches
             posBadge = resolved.posBadge
             transitivity = resolved.transitivity
-            entry = resolved.dictEntry
-            summaryZh = resolved.summaryZh
+            baseEntry = resolved.dictEntry
+            baseSummaryZh = resolved.summaryZh
             chineseSwitch = resolved.chineseSwitch
         }
     }
 
+    val alternateQuery = remember(resolved, baseLemma, activeConjugationText, activeConjugationReading) {
+        if (resolved is JapaneseResolver.ResolvedPanel.Conjugation &&
+            !activeConjugationText.isNullOrEmpty() &&
+            activeConjugationText != baseLemma
+        ) {
+            activeConjugationText to activeConjugationReading.orEmpty()
+        } else {
+            null
+        }
+    }
+    var queryVariant by remember(resolved, alternateQuery) { mutableIntStateOf(0) }
+    val lemma = if (queryVariant == 1 && alternateQuery != null) alternateQuery.first else baseLemma
+    val defaultReading = if (queryVariant == 1 && alternateQuery != null) alternateQuery.second else baseReading
+    var altEntry by remember(resolved, alternateQuery) { mutableStateOf<Pair<String, JapaneseDict.Entry?>?>(null) }
+    LaunchedEffect(resolved, queryVariant, alternateQuery) {
+        if (queryVariant == 1 && altEntry?.first != lemma) {
+            val found = withContext(Dispatchers.Default) {
+                dictLookup(lemma, defaultReading).firstOrNull()
+            }
+            altEntry = lemma to found
+        }
+    }
+    val entry = if (queryVariant == 0) baseEntry else altEntry?.takeIf { it.first == lemma }?.second
+    val defaultPitches = if (queryVariant == 0) basePitches else emptyList()
+    val summaryZh = if (queryVariant == 0) baseSummaryZh else entry?.summaryZh(defaultReading).orEmpty()
+
     val readings = entry?.readings.orEmpty()
-    var selectedKana by remember(resolved) {
+    var selectedKana by remember(resolved, queryVariant, entry) {
         mutableStateOf(
             entry?.preferredReading(defaultReading)?.kana ?: defaultReading,
         )
@@ -1220,20 +1302,53 @@ private fun DictionaryDetailView(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (chineseSwitch != null) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(fnColor)
-                            .clickable(onClick = onSwitchChinese)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.candidate_to_chinese, chineseSwitch),
-                            fontSize = 11.sp,
-                            color = inkColor,
-                            maxLines = 1,
-                        )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (alternateQuery != null) {
+                        listOf(
+                            0 to stringResource(R.string.jp_dict_query_base, baseLemma),
+                            1 to stringResource(R.string.jp_dict_query_current, alternateQuery.first),
+                        ).forEach { (idx, pillLabel) ->
+                            val isSelected = queryVariant == idx
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (isSelected) accentBg else fnColor)
+                                    .clickable {
+                                        onClearNotice()
+                                        queryVariant = idx
+                                    }
+                                    .semantics { selected = isSelected }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = pillLabel,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) accentFg else inkColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    if (chineseSwitch != null && queryVariant == 0) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(fnColor)
+                                .clickable(onClick = onSwitchChinese)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.candidate_to_chinese, chineseSwitch),
+                                fontSize = 11.sp,
+                                color = inkColor,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -1401,6 +1516,7 @@ private fun FloatingModeToggle(
     modifier: Modifier = Modifier,
 ) {
     val toggleHeight = dimensionResource(R.dimen.jp_floating_toggle_height)
+    val betaLabel = stringResource(R.string.jp_beta_badge)
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = fnColor,
@@ -1418,21 +1534,29 @@ private fun FloatingModeToggle(
                 PanelTab.PATTERNS to stringResource(R.string.jp_tab_patterns),
             ).forEach { (tab, label) ->
                 val isSelected = activeTab == tab
-                Box(
+                Row(
                     Modifier
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (isSelected) accentBg else Color.Transparent)
                         .clickable(role = Role.Tab) { onSelect(tab) }
                         .semantics { selected = isSelected }
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = label,
                         fontSize = 12.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (isSelected) accentFg else inkColor,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = betaLabel,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isSelected) accentFg.copy(alpha = 0.85f) else secondaryColor,
                         maxLines = 1,
                     )
                 }

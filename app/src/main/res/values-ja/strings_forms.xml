@@ -83,6 +83,11 @@
     <!-- 日語活用 / 文型 / 内蔵辞書パネル -->
     <string name="jp_tab_conjugation">活用</string>
     <string name="jp_tab_patterns">文型</string>
+    <string name="jp_beta_badge">Beta</string>
+    <string name="jp_conj_beta_hint">Beta：活用・敬語は規則生成のため参考用です</string>
+    <string name="jp_patterns_beta_hint">Beta：文型接続は規則生成のため参考用です</string>
+    <string name="jp_dict_query_base">見出し：%1$s</string>
+    <string name="jp_dict_query_current">活用形：%1$s</string>
     <string name="jp_btn_dict">辞書</string>
     <string name="jp_swipe_hint">左右にスワイプして敬語を切替</string>
     <string name="jp_reg_plain">普通</string>

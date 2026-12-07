@@ -85,6 +85,11 @@
     <!-- Fused Japanese Conjugation / Grammar Patterns / Dictionary Panel -->
     <string name="jp_tab_conjugation">Forms</string>
     <string name="jp_tab_patterns">Patterns</string>
+    <string name="jp_beta_badge">Beta</string>
+    <string name="jp_conj_beta_hint">Beta: conjugation &amp; keigo are rule-generated</string>
+    <string name="jp_patterns_beta_hint">Beta: grammar pattern joins are rule-generated</string>
+    <string name="jp_dict_query_base">Base: %1$s</string>
+    <string name="jp_dict_query_current">Form: %1$s</string>
     <string name="jp_btn_dict">Dict</string>
     <string name="jp_swipe_hint">Swipe card horizontally to switch register</string>
     <string name="jp_reg_plain">Plain</string>

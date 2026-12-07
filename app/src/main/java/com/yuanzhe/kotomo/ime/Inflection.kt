@@ -68,7 +68,13 @@ object Inflection {
     )
 
     /** A dictionary form (or lexical base entry) and how it conjugates or substitutes. */
-    data class Word(val text: String, val reading: String, val kind: Kind)
+    data class Word(val text: String, val reading: String, val kind: Kind) {
+        /** Dictionary headword without synthesized `する` on `サ変接続` nouns (e.g. `紹介`). */
+        val baseLemma: String get() = if (kind is Kind.Suru && kind.noun) text.removeSuffix("する") else text
+
+        /** Base kana reading without synthesized `する` on `サ変接続` nouns (e.g. `しょうかい`). */
+        val baseReading: String get() = if (kind is Kind.Suru && kind.noun) reading.removeSuffix("する") else reading
+    }
 
     /**
      * Named conjugation rows for the 2D conjugation matrix ([conjugate] × [Register]).
@@ -247,7 +253,7 @@ object Inflection {
      * [ConjugationForm.DICTIONARY].
      */
     fun detectForm(word: Word, surface: String): ConjugationForm {
-        if (surface.isEmpty() || surface == word.text) return ConjugationForm.DICTIONARY
+        if (surface.isEmpty() || surface == word.text || surface == word.baseLemma) return ConjugationForm.DICTIONARY
         val forms = availableForms(word)
         // Prefer PLAIN cells first so `-ます` surfaces map to MASU instead of `(DICTIONARY, POLITE)`.
         for (form in forms) {
@@ -527,12 +533,15 @@ object Inflection {
             return Word(baseText, baseReading, kind)
         }
         if (surface.length < 2) return null
-        // Suru compounds (`勉強しましょう`, `勉強しました`, `勉強しています`; >= 2 kanji avoids Godan す stems like `話して`).
+        // Suru compounds (`勉強しましょう`, `勉強しました`, `勉強しています`; >= 2 kanji avoids Godan す stems like `話して` or `見出す`).
         for (tail in SURU_COMPOUND_TAILS) {
             if (surface.length > tail.length && surface.endsWith(tail)) {
                 val stemT = surface.dropLast(tail.length)
                 val stemR = if (r.endsWith(tail) && r.length > tail.length) r.dropLast(tail.length) else stemT
-                if (stemT.length >= 2 && stemT.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) {
+                if (stemT.length >= 2 &&
+                    stemT !in GODAN_SU_COMPOUND_STEMS &&
+                    stemT.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }
+                ) {
                     return Word(stemT + "する", stemR + "する", Kind.Suru(noun = true))
                 }
             }
@@ -543,6 +552,9 @@ object Inflection {
                 val masuStemT = surface.dropLast(masuTail.length)
                 val masuStemR = r.dropLast(masuTail.length)
                 if (masuStemT.isNotEmpty() && masuStemR.isNotEmpty()) {
+                    if (masuStemT in ICHIDAN_I_STEMS) {
+                        return Word(masuStemT + "る", masuStemR + "る", Kind.Ichidan())
+                    }
                     val last = masuStemR.last()
                     // Check common Godan i-column stem (e.g. `買い`, `行き`, `飲み`, `読み`, `待ち`).
                     val godanRow = if (masuStemT != "し" && masuStemR != "き" && masuStemR.length >= 2) GODAN_I_TO_ROW[last] else null
@@ -585,7 +597,13 @@ object Inflection {
                     val stemR = r.dropLast(tail.length)
                     if (stemT.isNotEmpty() && stemT.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) {
                         if (stemT == "行" && (row == 'う' || row == 'る')) return Word("行く", "いく", Kind.Godan('く', Special.IKU))
-                        val chosenRow = if (tail.startsWith("っ") && stemT in U_ENDING_STEMS) 'う' else row
+                        val chosenRow = when {
+                            tail.startsWith("っ") && stemT in TSU_ENDING_STEMS -> 'つ'
+                            tail.startsWith("っ") && stemT in U_ENDING_STEMS -> 'う'
+                            tail.startsWith("ん") && stemT in NU_ENDING_STEMS -> 'ぬ'
+                            tail.startsWith("ん") && stemT in BU_ENDING_STEMS -> 'ぶ'
+                            else -> row
+                        }
                         return Word(stemT + chosenRow, stemR + chosenRow, Kind.Godan(chosenRow))
                     }
                 }
@@ -819,12 +837,7 @@ object Inflection {
                 val noun = w.text.removeSuffix("する")
                 val nounReading = w.reading.removeSuffix("する")
                 val hasPrefix = noun.startsWith("お") || noun.startsWith("ご")
-                val prefix = when {
-                    hasPrefix -> ""
-                    noun in O_SURU_NOUNS || noun.any { it in '\u3040'..'\u309F' } -> "お"
-                    noun.length >= 2 -> "ご"
-                    else -> ""
-                }
+                val prefix = suruKeigoPrefix(noun)
                 buildList {
                     add(Inflected(Form.HONORIFIC, noun + "なさいます", nounReading + "なさいます"))
                     add(Inflected(Form.HONORIFIC_PASSIVE, noun + "されます", nounReading + "されます"))
@@ -1091,7 +1104,14 @@ object Inflection {
         val mashite = ConjugationVariant("${s.masuText}まして", "${s.masuReading}まして")
         val mashitara = ConjugationVariant("${s.masuText}ましたら", "${s.masuReading}ましたら")
         return when (form) {
-            ConjugationForm.DICTIONARY -> ConjugationCell(if (polite) masu else ConjugationVariant(w.text, w.reading))
+            ConjugationForm.DICTIONARY -> when {
+                polite -> ConjugationCell(masu)
+                w.kind is Kind.Suru && w.kind.noun -> ConjugationCell(
+                    ConjugationVariant(w.baseLemma, w.baseReading),
+                    listOf(ConjugationVariant(w.text, w.reading)),
+                )
+                else -> ConjugationCell(ConjugationVariant(w.text, w.reading))
+            }
             ConjugationForm.MASU -> ConjugationCell(masu)
             ConjugationForm.TE -> if (polite) {
                 if (s.allowRequest) {
@@ -1181,12 +1201,7 @@ object Inflection {
                     val noun = w.text.removeSuffix("する")
                     val nr = w.reading.removeSuffix("する")
                     val hasPrefix = noun.startsWith("お") || noun.startsWith("ご")
-                    val prefix = when {
-                        hasPrefix -> ""
-                        noun in O_SURU_NOUNS || noun.any { it in '\u3040'..'\u309F' } -> "お"
-                        noun.length >= 2 -> "ご"
-                        else -> ""
-                    }
+                    val prefix = suruKeigoPrefix(noun)
                     val bases = buildList {
                         add(Word("${noun}なさる", "${nr}なさる", Kind.Godan('る', Special.RA_SPECIAL)))
                         if (prefix.isNotEmpty() || hasPrefix) {
@@ -1224,12 +1239,7 @@ object Inflection {
                     val noun = w.text.removeSuffix("する")
                     val nr = w.reading.removeSuffix("する")
                     val hasPrefix = noun.startsWith("お") || noun.startsWith("ご")
-                    val prefix = when {
-                        hasPrefix -> ""
-                        noun in O_SURU_NOUNS || noun.any { it in '\u3040'..'\u309F' } -> "お"
-                        noun.length >= 2 -> "ご"
-                        else -> ""
-                    }
+                    val prefix = suruKeigoPrefix(noun)
                     val bases = buildList {
                         add(Word("${noun}いたす", "${nr}いたす", Kind.Godan('す')))
                         if (prefix.isNotEmpty() || hasPrefix) {
@@ -1381,7 +1391,7 @@ object Inflection {
             ConjugationForm.DICTIONARY -> if (polite) {
                 ConjugationCell(v("です"), listOf(v("でございます")))
             } else {
-                ConjugationCell(v("だ"), listOf(ConjugationVariant(st, sr)))
+                ConjugationCell(ConjugationVariant(st, sr), listOf(v("だ")))
             }
             ConjugationForm.MASU -> if (polite) ConjugationCell(v("です")) else null
             ConjugationForm.ADNOMINAL -> if (polite) null else ConjugationCell(v("な"))
@@ -1446,6 +1456,14 @@ object Inflection {
     private val NO_POTENTIAL_VERBS = setOf("ある", "有る", "在る", "わかる", "分かる", "できる", "出来る", "見える", "聞こえる")
     private val NO_REQUEST_VERBS = setOf("ある", "有る", "在る", "わかる", "分かる", "できる", "出来る", "要る", "いる", "居る")
     private val NO_O_KEIGO_VERBS = setOf("ある", "有る", "在る")
+    private fun suruKeigoPrefix(noun: String): String {
+        if (noun.startsWith("お") || noun.startsWith("ご")) return ""
+        if (noun.any { it in '\u30A0'..'\u30FF' }) return ""
+        if (noun in O_SURU_NOUNS || noun.any { it in '\u3040'..'\u309F' }) return "お"
+        if (noun.length >= 2 && noun.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }) return "ご"
+        return ""
+    }
+
     private val O_SURU_NOUNS = setOf("電話", "返事", "仕事", "話", "礼", "願い", "祝い", "詫び", "世話", "手伝い", "迎え", "見舞い", "買い物", "掃除", "洗濯")
 
     private val SENTENCE_PUNCTUATION = setOf('。', '、', '！', '？', '!', '?', '.', '，')
@@ -1469,6 +1487,11 @@ object Inflection {
         "素敵" to "すてき", "特別" to "とくべつ",
     )
     private val U_ENDING_STEMS = setOf("習", "買", "会", "言", "思", "使", "笑", "歌", "洗", "違", "手伝", "払", "拾", "追", "吸", "問", "請")
+    private val TSU_ENDING_STEMS = setOf("待", "立", "持", "勝", "打", "育", "放", "保", "経")
+    private val NU_ENDING_STEMS = setOf("死")
+    private val BU_ENDING_STEMS = setOf("飛", "遊", "呼", "運", "選", "並", "学", "結", "喜", "叫", "転", "伸")
+    private val GODAN_SU_COMPOUND_STEMS = setOf("見出", "取出", "呼出", "言出", "引出", "送出", "飛出", "差出", "申出", "繰返")
+    private val ICHIDAN_I_STEMS = setOf("借り", "降り", "起き", "落ち", "過ぎ", "浴び", "足り", "信じ", "感じ", "閉じ", "生き", "着", "見", "居")
     private val GODAN_ONBIN_DEINFLECT = listOf(
         "いたら" to 'く', "いて" to 'く', "いた" to 'く',
         "いだら" to 'ぐ', "いで" to 'ぐ', "いだ" to 'ぐ',

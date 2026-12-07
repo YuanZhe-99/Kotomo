@@ -101,6 +101,49 @@ class JapaneseResolverTest {
         assertNotNull(conjMixed.dictEntry)
         assertEquals("いく", conjMixed.headerReading)
         assertEquals(listOf(0), conjMixed.pitches)
+
+        // Suru noun `勉強` keeps `勉強` as baseLemma (not `勉強する`) and matches the built-in dict entry `勉強`.
+        val benkyou = JapaneseResolver.resolve(
+            JapaneseResolver.CandidateInfo(
+                text = "勉強",
+                reading = "べんきょう",
+                segments = listOf("勉強" to "べんきょう"),
+            ),
+            describe = { s, r ->
+                if (s == "勉強" && r == "べんきょう") DescribedWord("勉強", "べんきょう", "名詞,サ変接続,*,*,*,*") else describe(s, r)
+            },
+            dict = dict,
+        )
+        assertTrue(benkyou is JapaneseResolver.ResolvedPanel.Conjugation)
+        val conjBenkyou = benkyou as JapaneseResolver.ResolvedPanel.Conjugation
+        assertEquals("勉強", conjBenkyou.baseLemma)
+        assertEquals("べんきょう", conjBenkyou.headerReading)
+        assertEquals("勉強する", conjBenkyou.target.word.text)
+        assertEquals(ConjugationForm.DICTIONARY, conjBenkyou.initialForm)
+        assertEquals(Register.PLAIN, conjBenkyou.initialRegister)
+        assertNotNull(conjBenkyou.dictEntry)
+        assertEquals("勉強する", conjBenkyou.dictEntry?.lemma)
+        assertTrue(conjBenkyou.summaryZh.contains("学习"))
+
+        // Suru noun `紹介` keeps `紹介` as baseLemma even when absent from seed dictionary.
+        val shoukai = JapaneseResolver.resolve(
+            JapaneseResolver.CandidateInfo(
+                text = "紹介",
+                reading = "しょうかい",
+                segments = listOf("紹介" to "しょうかい"),
+            ),
+            describe = { s, r ->
+                if (s == "紹介" && r == "しょうかい") DescribedWord("紹介", "しょうかい", "名詞,サ変接続,*,*,*,*") else describe(s, r)
+            },
+            dict = dict,
+        )
+        assertTrue(shoukai is JapaneseResolver.ResolvedPanel.Conjugation)
+        val conjShoukai = shoukai as JapaneseResolver.ResolvedPanel.Conjugation
+        assertEquals("紹介", conjShoukai.baseLemma)
+        assertEquals("しょうかい", conjShoukai.headerReading)
+        assertEquals("紹介する", conjShoukai.target.word.text)
+        assertEquals(ConjugationForm.DICTIONARY, conjShoukai.initialForm)
+        assertEquals(Register.PLAIN, conjShoukai.initialRegister)
     }
 
     @Test

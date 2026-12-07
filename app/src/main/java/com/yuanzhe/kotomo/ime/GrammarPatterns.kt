@@ -143,13 +143,17 @@ object GrammarPatterns {
     fun join(word: Word, @Suppress("UNUSED_PARAMETER") pattern: Pattern, variant: Variant): Pair<String, String>? {
         val suffix = variant.suffix
         return when (variant.joinRule) {
-            "append" -> {
-                val base = Inflection.conjugate(word, ConjugationForm.DICTIONARY, Register.PLAIN)?.primary
-                    ?: return null
-                (base.text + suffix) to (base.reading + suffix)
+            "append" -> when (word.kind) {
+                Kind.NaAdjective -> (word.text + "だ" + suffix) to (word.reading + "だ" + suffix)
+                is Kind.Suru -> (word.text + suffix) to (word.reading + suffix)
+                else -> {
+                    val base = Inflection.conjugate(word, ConjugationForm.DICTIONARY, Register.PLAIN)?.primary
+                        ?: return null
+                    (base.text + suffix) to (base.reading + suffix)
+                }
             }
             "drop_da" -> when (word.kind) {
-                Kind.NaAdjective -> (word.text + suffix) to (word.reading + suffix)
+                Kind.NaAdjective, is Kind.Suru -> (word.text + suffix) to (word.reading + suffix)
                 else -> {
                     val base = Inflection.conjugate(word, ConjugationForm.DICTIONARY, Register.PLAIN)?.primary
                         ?: return null
@@ -158,6 +162,7 @@ object GrammarPatterns {
             }
             "na_insert_na" -> when (word.kind) {
                 Kind.NaAdjective -> (word.text + "な" + suffix) to (word.reading + "な" + suffix)
+                is Kind.Suru -> (word.text + suffix) to (word.reading + suffix)
                 else -> {
                     val base = Inflection.conjugate(word, ConjugationForm.DICTIONARY, Register.PLAIN)?.primary
                         ?: return null

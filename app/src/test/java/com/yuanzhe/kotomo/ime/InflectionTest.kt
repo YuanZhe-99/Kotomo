@@ -135,6 +135,26 @@ class InflectionTest {
         assertEquals("ご説明ください", forms("説明", "せつめい", "名詞,サ変接続,*,*,*,*")[Form.HONORIFIC_REQUEST])
         assertEquals("お電話ください", forms("電話", "でんわ", "名詞,サ変接続,*,*,*,*")[Form.HONORIFIC_REQUEST])
         assertEquals("します", forms("する", "する", "動詞,自立,*,*,サ変・スル,基本形")[Form.MASU])
+
+        // サ変 nouns preserve baseLemma ("紹介") as primary in DICTIONARY + PLAIN, with "紹介する" as alt.
+        val shoukai = checkNotNull(Inflection.word("紹介", "しょうかい", "名詞,サ変接続,*,*,*,*"))
+        assertEquals("紹介", shoukai.baseLemma)
+        assertEquals("しょうかい", shoukai.baseReading)
+        assertEquals("紹介する", shoukai.text)
+        val shoukaiPlain = checkNotNull(Inflection.conjugate(shoukai, Inflection.ConjugationForm.DICTIONARY, Register.PLAIN))
+        assertEquals("紹介", shoukaiPlain.primary.text)
+        assertEquals("紹介する", shoukaiPlain.alternatives.firstOrNull()?.text)
+        assertEquals("紹介します", Inflection.conjugate(shoukai, Inflection.ConjugationForm.MASU, Register.PLAIN)?.primary?.text)
+
+        // Katakana suru nouns never get mechanical ご〜 / お〜 prefixes.
+        val drive = checkNotNull(Inflection.word("ドライブ", "どらいぶ", "名詞,サ変接続,*,*,*,*"))
+        assertEquals("ドライブ", drive.baseLemma)
+        val driveHonorific = Inflection.conjugate(drive, Inflection.ConjugationForm.MASU, Register.HONORIFIC)
+        assertNotNull(driveHonorific)
+        assertFalse(driveHonorific!!.primary.text.contains("ごドライブ"))
+        assertTrue(driveHonorific.alternatives.none { it.text.contains("ごドライブ") })
+        val driveHumble = Inflection.conjugate(drive, Inflection.ConjugationForm.MASU, Register.HUMBLE)
+        assertTrue(driveHumble?.primary?.text?.contains("ごドライブ") != true)
     }
 
     @Test
@@ -384,5 +404,12 @@ class InflectionTest {
         val taberu = checkNotNull(Inflection.resolve("食べる", "たべる"))
         assertEquals("食べる", taberu.text)
         assertTrue(taberu.kind is Inflection.Kind.Ichidan)
+
+        // Deinflection accuracy fixes: 立って -> 立つ (not 立る), 死んで -> 死ぬ, 飛んで -> 飛ぶ, 借ります -> 借りる, 見出す stays Godan.
+        assertEquals("立つ", Inflection.resolve("立って", "たって")?.text)
+        assertEquals("死ぬ", Inflection.resolve("死んで", "しんで")?.text)
+        assertEquals("飛ぶ", Inflection.resolve("飛んで", "とんで")?.text)
+        assertEquals("借りる", Inflection.resolve("借ります", "かります")?.text)
+        assertFalse(Inflection.resolve("見出して", "みだして")?.text == "見出する")
     }
 }

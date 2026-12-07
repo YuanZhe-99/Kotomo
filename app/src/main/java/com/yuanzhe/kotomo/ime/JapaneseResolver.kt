@@ -68,6 +68,8 @@ object JapaneseResolver {
         /** Category A: conjugable word or sentence opening directly on the Conjugation view. */
         data class Conjugation(
             val target: Inflection.Target,
+            val baseLemma: String = target.word.baseLemma,
+            val baseReading: String = target.word.baseReading,
             val dictEntry: JapaneseDict.Entry?,
             val headerReading: String,
             val pitches: List<Int>,
@@ -122,9 +124,16 @@ object JapaneseResolver {
             val detected = Inflection.detectForm(target.word, target.currentSurface)
             val initialForm = if (detected in forms) detected else (forms.firstOrNull() ?: ConjugationForm.DICTIONARY)
             val initialRegister = detectRegister(target.word, initialForm, target.currentSurface, target.forms)
-            val dictEntry = dict?.lookup(target.word.text, target.word.reading)?.firstOrNull()
-            val matchedReading = dictEntry?.preferredReading(target.word.reading)
-            val headerReading = matchedReading?.kana ?: target.word.reading
+            val baseLemma = target.word.baseLemma
+            val baseReading = target.word.baseReading
+            val dictEntry = dict?.lookup(baseLemma, baseReading)?.firstOrNull()
+                ?: if (baseLemma != target.word.text) {
+                    dict?.lookup(target.word.text, target.word.reading)?.firstOrNull()
+                } else {
+                    null
+                }
+            val matchedReading = dictEntry?.preferredReading(baseReading)
+            val headerReading = matchedReading?.kana ?: baseReading
             val pitches = matchedReading?.pitches.orEmpty()
             val summaryZh = dictEntry?.summaryZh(headerReading).orEmpty()
             val badge = posBadge(target.word)
@@ -132,6 +141,8 @@ object JapaneseResolver {
             val hasPatterns = GrammarPatterns.availableBaseForms(target.word).isNotEmpty()
             return ResolvedPanel.Conjugation(
                 target = target,
+                baseLemma = baseLemma,
+                baseReading = baseReading,
                 dictEntry = dictEntry,
                 headerReading = headerReading,
                 pitches = pitches,

@@ -1755,6 +1755,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     patterns = grammarPatternsState,
                     savedVocab = savedVocabState,
                     speakerState = speakerState,
+                    dictLookup = { querySurface, queryReading ->
+                        japaneseDict?.lookup(querySurface, queryReading).orEmpty()
+                    },
                     onPick = { chosenText, chosenReading ->
                         buzzCandidate(panelHost)
                         formsPickAction?.invoke(chosenText, chosenReading)
@@ -1810,17 +1813,26 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             } else {
                 null
             }
-            val dictEntry = dict?.lookup(target.word.text, target.word.reading)?.firstOrNull()
+            val baseLemma = target.word.baseLemma
+            val baseReading = target.word.baseReading
+            val dictEntry = dict?.lookup(baseLemma, baseReading)?.firstOrNull()
+                ?: if (baseLemma != target.word.text) {
+                    dict?.lookup(target.word.text, target.word.reading)?.firstOrNull()
+                } else {
+                    null
+                }
             val forms = Inflection.availableForms(target.word)
             val detected = Inflection.detectForm(target.word, target.currentSurface)
             val initialForm = if (detected in forms) detected else (forms.firstOrNull() ?: Inflection.ConjugationForm.DICTIONARY)
             val initialRegister = JapaneseResolver.detectRegister(target.word, initialForm, target.currentSurface, target.forms)
-            val pref = dictEntry?.preferredReading(target.word.reading)
-            val headerReading = pref?.kana ?: target.word.reading
-            val zhSwitch = kanjiScript?.toChinese(target.word.text, activeChineseScript())
-                ?.takeIf { it != target.word.text && onSwitchChinese != null }
+            val pref = dictEntry?.preferredReading(baseReading)
+            val headerReading = pref?.kana ?: baseReading
+            val zhSwitch = kanjiScript?.toChinese(baseLemma, activeChineseScript())
+                ?.takeIf { it != baseLemma && onSwitchChinese != null }
             val resolved = JapaneseResolver.ResolvedPanel.Conjugation(
                 target = target,
+                baseLemma = baseLemma,
+                baseReading = baseReading,
                 dictEntry = dictEntry,
                 headerReading = headerReading,
                 pitches = pref?.pitches.orEmpty(),
@@ -1849,8 +1861,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             val focus = mixedFocus
             if (focus == null) {
                 val target = currentFormsTarget ?: return
-                val zhSwitch = kanjiScript?.toChinese(target.word.text, activeChineseScript())
-                    ?.takeIf { it != target.word.text }
+                val zhSwitch = kanjiScript?.toChinese(target.word.baseLemma, activeChineseScript())
+                    ?.takeIf { it != target.word.baseLemma }
                 openForms(
                     target = target,
                     returnToSegments = true,
@@ -1868,8 +1880,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val focus = segmentFocus
         if (focus == null) {
             val target = currentFormsTarget ?: return
-            val zhSwitch = kanjiScript?.toChinese(target.word.text, activeChineseScript())
-                ?.takeIf { it != target.word.text }
+            val zhSwitch = kanjiScript?.toChinese(target.word.baseLemma, activeChineseScript())
+                ?.takeIf { it != target.word.baseLemma }
             openForms(
                 target = target,
                 returnToSegments = true,
