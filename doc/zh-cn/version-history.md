@@ -1,5 +1,14 @@
 # 版本历史
 
+## 0.2.2（2026-12-06）
+
+- 日语长按保留原型与 `Beta` 标识（`Inflection`、`GrammarPatterns`、`JapaneseResolver`、`KotomoService`、`FormsPanel`）：长按日语候选（包括 `紹介`、`勉強` 等サ变动词名词）时，顶栏、主卡片和默认 `Dict` 词典查询保持原始原型而不自动改写为 `〜する`，在 `DictionaryDetailView` 中增加原型/当前变形查询切换胶囊，将“活用”与“句式”标示为 `Beta` 并补充规则生成提示，修复活用变形与词干还原边界问题，并优化 `FormsPanel` 布局间距。
+- 开源日语参考词典支持（`JapaneseDictStack`、`dictionary/JpRefDict.kt`、`DictionariesPage`、`FormsPanel`）：支持将本地只读 `.kdic` 参考词典与内置 `jp_dict.kdic` 分层联查并合并声调标注；在“设置 → 词典”下支持校验下载 `JMdict Common` 与 `JMdict Full`（`scriptin/jmdict-simplified`，流式 JSON 解析与落盘生成 `.kdic`），以及本地导入 Yomitan `.zip`、JMdict JSON 与 `.kdic` 文件。
+- 可选端侧 Gemini Nano 释义（`com.google.mlkit:genai-prompt:1.0.0-beta5`、`AiHandoff`、`GenAiPrompt`、`AiExplainScreen`、ADR-017）：在 `DictionaryDetailView` 词头同行内嵌 `AI Explain` 胶囊以打开前台 `AiActivity` 解释界面；严格跟随原有总开关 `ai.enabled`（不设独立开关），在敏感、直接提交、锁屏与无痕输入场景自动隐藏，不存储也不记录任何日志。
+- 文档更新：更新 [README.md](../../README.md)、[PRIVACY_POLICY.md](../../PRIVACY_POLICY.md)、[doc/zh-cn/decisions.md](decisions.md)（ADR-017）、[doc/zh-cn/ai.md](ai.md)、[doc/zh-cn/dictionaries.md](dictionaries.md)、[doc/zh-cn/third-party.md](third-party.md)、[doc/zh-cn/upstream.md](upstream.md) 及 [doc/zh-cn/functions/INDEX.md](functions/INDEX.md) 并保持双语结构一致。
+- 上游（2026-12-06 核对）：新增 `com.google.mlkit:genai-prompt:1.0.0-beta5`（ADR-017），并接入 `scriptin/jmdict-simplified`（`3.6.2+20261109214828`）用于可选参考词典下载；librime `1.17.0`（上游已有 `1.18.0`，待 Linux 验证）、Mozc `3.35.6354`、OpenCC `1.4.2`、HeliBoard `4.2` 与 CC-CEDICT `2026-12-06T07:40:29Z` 与 `0.2.1` 相同（AGP `9.5.3`、Gradle `9.9.3` 与 Compose BOM `2026.11.01` 的 Dependabot 分支留待专门升级）。
+- 2026-12-06 标记发布（`versionCode` 12）。已在 Windows 开发主机（JDK 21）验证：`java tool/CheckDocs.java`（`docs: ok`）、11 个 JVM 单元测试类（`AiHandoffTest` `4/4`、`DictionaryStoreTest` `12/12`、`JpRefDictTest` `3/3`、`FieldsTest` `10/10`、`GrammarPatternsTest` `3/3`、`InflectionTest` `13/13`、`JapaneseDictTest` `2/2`、`JapaneseResolverTest` `2/2`、`PitchAccentTest` `3/3`、`VocabStoreTest` `2/2`、`SettingsStoreTest` `18/18`，共 `72/72` 通过）、`lintDebug`，以及改版本号后的 `./gradlew assembleDebug assembleRelease`（含 R8 与 `lintVitalRelease`）；并在模拟器（`emulator-5554`、`Pixel_9a_API_36(AVD) - 16`、Android 16 API 36、`arm64-v8a`、debug）验证：`bf06758` 全量 `FieldTypingTest`（`41/41`）与 `MixedTypingTest`（`38/38`），界面微调 `b15c8b7` 后复测针对性 `FieldTypingTest` + `MixedTypingTest`（`11/11`，另含关闭 `ai.enabled` 复测 `FieldTypingTest#japaneseDictionaryMultiReadingPitchAndBookmark` `1/1`）及浅色/深色设置页（`Dictionaries`）与 `Forms`/`Dict`（`勉強`）截图。物理真机验证（AICore 硬件上的 Gemini Nano Prompt API 实测、真机 R8 安装、真机延迟与门禁 `G0–G5`）及 Linux 主机 C++ 转换语料（`tests/conversion/`）未在本次 Windows 发布周期内运行（校对、改写与 ML Kit 翻译此前已于 `61c0648` 在 Galaxy Z Fold8 真机通过验证）。
+
 ## 0.2.1（2026-12-06）
 
 - 候选词点击震动反馈设置（`Settings.candidateHaptics`、`keys.candidate_haptics`，GitHub Issue #5）：在“设置 → 按键与手势”下新增独立开关（默认开启），在 `CandidateBar`、`CandidatesPanel`、`SegmentPanel`（词语与假名/原文胶囊）及 `FormsPanel` 中点选候选时触发短促的 `HapticFeedbackConstants.KEYBOARD_TAP` 震动；通过回车、空格或实体键提交，以及点击展开箭头均不重复震动。
