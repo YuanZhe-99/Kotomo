@@ -15,7 +15,7 @@ uiautomator = "2.4.1"
 customview = "1.2.0"
 autofill = "1.3.0"
 mlkitGenai = "1.0.0-beta1"
-mlkitGenaiPrompt = "1.0.0-beta5"
+mlkitGenaiPrompt = "1.0.0"
 mlkitTranslate = "17.0.3"
 mlkitDigitalInk = "19.0.0"
 
