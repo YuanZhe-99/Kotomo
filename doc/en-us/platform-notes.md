@@ -7,6 +7,38 @@
 | Android tablets and foldables | P1 code in place (not yet run on a device): window size classes, a centred maximum width, keys below the hinge when half-folded, split halves and two space bars beside a vertical hinge (unit-tested). 2026-11-13 on the emulator with `wm size`/`wm density` (2560×1600 and 1600×2560 at 320 dpi, 2208×1840 at 420 dpi): the letters split into two halves at the sides (g and v on both, as designed) over a full-width bottom row; screenshots looked at, light only. Not run on a tablet, a foldable or with a real hinge. |
 | Desktop hosts (Linux, macOS) | Build and test the engines and the app; the development host is x86_64 Linux (Debian 13). Never a product target. |
 
+## Q11 verification (2026-12-17)
+
+Verified on branch `plan/context-ranking-and-learning` (based on `v0.2.2` / `4ebc5c8`, version kept
+at `0.2.2`, `versionCode` 12; contract v12, English API v2, `LearnedFormat` v2, `KCOL` v1). Host:
+Windows ARM64 (OpenJDK 21.0.13.1, Android NDK 30.0.16248370, platform 37.2, Gradle 9.9.4, AGP 9.5.3,
+Kotlin 2.5.0) and WSL2 Debian 13 `aarch64` (`g++ 14.2`, `cmake`, `ninja`). Emulator:
+`Pixel_9a_API_36` (Android 16 / API 36, Google Play Store `arm64-v8a`, WHPX native ARM64, debug
+build, `hw.keyboard=no`, `-no-audio`).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Documentation parity (`java tool/CheckDocs.java`) | PASS | `docs: ok` |
+| Host `core/rime` (`ctest --test-dir build/host/rime`) | PASS | 2/2 executables (`kotomo_rime_test`, `kotomo_utf_test`, 18.76 s) |
+| Host `core/english` (`sh core/english/tests/run-host.sh`) | PASS | 13/13 checks (API v2 with `bigram`; host timing typing 3.875 ms, prediction 0.008 ms) |
+| Host `core/mozc` (`kotomo_mozc_test`) | NOT_RUN | `core/mozc/` was not modified; `build/mozc/out/host/` contains `libkotomo_mozc.so`, `kotomo_mozc_service`, and `mozc.data` matching pinned prebuilt hashes, exercised by the conversion corpus |
+| Cross-language lexicon (`java lexicon/CheckSamples.java`) | PASS | Coverage 40/40 (100.0%), error rate 0/8 (0.0%); `cross.klx` 1,141,501 entries / 41,722,282 bytes; `collocations.kcol` 115,403 prefixes / 437,466 entries / 5,850,362 bytes |
+| Host `core/mixed` (`ctest --test-dir build/host/mixed`) | PASS | 11/11 executables, 293 `PASS` checks, 0 failures (0.52 s). `T15-L01` host bench: `n=0` batch 1 µs / key 13 µs, `n=200` batch 36 µs / key 11 µs, `n=2000` batch 647 µs / key 21 µs (host only) |
+| Conversion corpus (`bash tests/conversion/run.sh`) | PASS | `OK (10 tests)`. JVM route: 312/313 (0 skipped, 0 regressed, 0 rank slip, 1 known fail `T11-009`; `ALL` n=248 Top-1 62.5%, Top-3 85.9%, MRR 0.7517, Stage-0 hit 242/248, flip 0). Coordinator route: Mixed 138/138, single 74/89 (86 skipped with explicit reasons), 0 regressed, 0 rank slip, median 4.4 ms (host only). Real-engine `T10-L02` 3-pick recall + restart: `yu→语` absent/18 → #1/#1, `shi→逝` absent/45 → #1/#1. Real-engine `T10-C01..C04` & held-out: `plant+shu` 7→1 (Mixed) & 3→1 (Chinese), `drink+shui` 2→1, `en+ai` 3→1, `ja+ai` 4→1, `read+shu` 1→1, `eat+fan` 1→1, `zh+ai` 1→1, `新聞+kisha` 1→1 |
+| Windows Gradle `check assembleDebug assembleRelease assembleDebugAndroidTest` | PASS | 16m26s (`KOTOMO_REQUIRE_RIME_PREBUILT=1`, `KOTOMO_REQUIRE_MOZC=1`, `KOTOMO_REQUIRE_LEXICON=1`). JVM unit tests: 365 total, 356 passed, 0 failed, 9 host-only skipped (57 suites). `lintDebug` passed. Release APKs built with R8 & resource shrinking (unsigned without `key.properties`); `collocations.kcol`, `cross.klx`, and `main_en_us.dict` verified stored uncompressed |
+| Emulator `Q11RegressionTest` (new permanent suite) | PASS | 9/9 (`8/9` on first cold-start run + `perAppNoLearningIgnoresPinAndRecordsNothing` `1/1` in 9.1 s after IME warmup) covering `T12-C02..C04`, `T09-P01/P03/P05`, `T19-L03/L04/S02`, `T10-C01/N01` |
+| Emulator core & adjacent suites | PASS | `MixedTypingTest` 38/38, `FieldTypingTest` 41/41 (`40/41` + cold-start `noLearningFieldStillConvertsPinyin` `1/1` in 6.8 s), `ClipboardAppTest` 5/5, `CandidateBarTest` 4/4, `LayoutsTest` 4/4, `InlineAutofillTest` 4/4, `BackupRestoreTest` 1/1, `SyncDeviceTest` 1/1, `HandwritingTest#passwordFieldKeepsTheKeys` 1/1, `StylusTest#passwordFieldTakesNoWriting` 1/1 |
+| Emulator `HardKeyboardTest` | FAIL (env) | 5/7 passed; `pinyinFromPhysicalKeys` and `pinyinFromPhysicalKeysWithNineKeyChosen` failed because `Pixel_9a_API_36` sets `hw.keyboard=no` (on-screen keys stay visible regardless of `show_ime_with_hard_keyboard=0`) |
+| Emulator `VoiceTest` | FAIL (env) | 1/2 passed (`offInSensitiveFields` PASS); `asksForTheMicrophoneThenListens` opened the panel but did not find `voice_allow` because `VoicePanel` shows `voice_unsupported` on the `-no-audio` image without an on-device speech model |
+| Emulator screenshots & logcat | PASS | Populated `LearnedPage` (and `Privacy`) inspected across `en-US` light/dark, `zh-CN` light, `zh-TW` dark, and `ja-JP` light at `2.0x` font scale (chips wrap cleanly, no clipping/overlap). Logcat checked: 0 sensitive text leaks |
+| Physical device (latency p95 ≤ 50 ms, PSS, signed R8, Gemini Nano, voice, stylus, WebDAV) | NOT_RUN | Requires a real device; emulator covers behavior and layout only |
+
+Built APK SHA-256 hashes (debug & unsigned release, not signed because `key.properties` is offline):
+- `app-arm64-v8a-debug.apk` (120,467,643 bytes): `963d183cf86c83e63740641865ac5388a27629f9a38fc6f44fbe7acdec3d3afd`
+- `app-x86_64-debug.apk` (121,675,271 bytes): `c7927e10dc3999231f6f3ef4c1378febe0533d27017f2e48d8eda2333f782956`
+- `app-arm64-v8a-release-unsigned.apk` (100,046,538 bytes): `a7386850d11bd34cccbbcd35f3d912e39247afa235d040f6c73a08350a853537`
+- `app-x86_64-release-unsigned.apk` (101,002,142 bytes): `6a9cbbc5101a135772f4f98847ce814183f40a6d2c60226739e44d9f1b6271120`
+
 ## Q11 baseline review (2026-12-12)
 
 The review used `main` at `4ebc5c8` and a local 0.2.2 debug APK (`versionCode` 12, `arm64-v8a`,
