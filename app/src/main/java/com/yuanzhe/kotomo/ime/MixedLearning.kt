@@ -23,6 +23,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** Names what the person decided about a learned reading (PLAN §9.8). */
 enum class LearnedRank { NORMAL, DEMOTED, BLOCKED, PINNED }
@@ -41,6 +42,7 @@ data class LearnedReading(
     val usedUtcMs: Long = 0,
     val rank: LearnedRank = LearnedRank.NORMAL,
     val extra: Map<String, Any?> = emptyMap(),
+    val strengthValue: Double = count.toDouble(),
 ) {
     /**
      * Returns what this reading adds to its candidates' cost in the engine at [nowUtcMs]: a pinned
@@ -55,10 +57,10 @@ data class LearnedReading(
         LearnedRank.NORMAL -> strength(nowUtcMs).let { if (it < FADED) 0 else -(it.coerceAtMost(MAX_USES) * STEP).toInt() }
     }
 
-    /** The uses still counted at [nowUtcMs], after decay. */
+    /** The uses still counted at [nowUtcMs], after decay (fractional; never amplified on clock rollback, T10-L01). */
     fun strength(nowUtcMs: Long): Double {
         val days = (nowUtcMs - usedUtcMs).coerceAtLeast(0) / DAY_MS.toDouble()
-        return count * 0.5.pow(days / HALF_LIFE_DAYS)
+        return strengthValue * 0.5.pow(days / HALF_LIFE_DAYS)
     }
 
     companion object {
@@ -93,9 +95,14 @@ data class Learned(val readings: Map<Pair<String, String>, LearnedReading> = emp
         val next = readings.toMutableMap()
         for (key in keys) {
             val old = next[key] ?: LearnedReading(key.first, key.second)
-            // Faded uses are not counted again in full: the count restarts from what is left.
-            val kept = old.strength(nowUtcMs).coerceAtMost(old.count.toDouble())
-            next[key] = old.copy(count = (kept + 1).toInt().coerceIn(1, MAX_COUNT), usedUtcMs = nowUtcMs)
+            // Faded uses keep fractional precision so picks separated by milliseconds/days accumulate (T10-L01).
+            val kept = old.strength(nowUtcMs).coerceAtMost(old.strengthValue)
+            val nextStrength = (kept + 1.0).coerceAtMost(MAX_COUNT.toDouble())
+            next[key] = old.copy(
+                count = nextStrength.roundToInt().coerceIn(1, MAX_COUNT),
+                usedUtcMs = maxOf(old.usedUtcMs, nowUtcMs),
+                strengthValue = nextStrength,
+            )
         }
         return copy(readings = capped(next, nowUtcMs))
     }
@@ -190,6 +197,7 @@ internal object LearnedFormat {
     private const val INPUT = "input"
     private const val TEXT = "text"
     private const val COUNT = "count"
+    private const val STRENGTH = "strength"
     private const val USED = "used_utc_ms"
     private const val RANK = "rank"
     private const val MAX_TEXT = 256
@@ -204,12 +212,18 @@ internal object LearnedFormat {
             val input = r.str(INPUT)?.takeIf { it.isNotEmpty() && it.length <= MAX_TEXT && it == Learned.letters(it) } ?: return@mapNotNull null
             val written = r.str(TEXT)?.takeIf { it.isNotEmpty() && it.length <= MAX_TEXT } ?: return@mapNotNull null
             val rank = r.str(RANK)?.let { raw -> LearnedRank.entries.firstOrNull { it.name.lowercase() == raw } }
+            val count = r.long(COUNT)?.coerceIn(0, Learned.MAX_COUNT.toLong())?.toInt() ?: 0
+            val strength = (r[STRENGTH] as? Number)?.toDouble()
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+                ?.coerceAtMost(Learned.MAX_COUNT.toDouble())
+                ?: count.toDouble()
             LearnedReading(
                 input, written,
-                count = r.long(COUNT)?.coerceIn(0, Learned.MAX_COUNT.toLong())?.toInt() ?: 0,
+                count = count,
                 usedUtcMs = r.long(USED)?.coerceAtLeast(0) ?: 0,
                 rank = rank ?: LearnedRank.NORMAL,
-                extra = r - setOfNotNull(INPUT, TEXT, COUNT, USED, RANK.takeIf { rank != null }),
+                extra = r - setOfNotNull(INPUT, TEXT, COUNT, STRENGTH, USED, RANK.takeIf { rank != null }),
+                strengthValue = strength,
             )
         }.take(Learned.MAX_READINGS)
         return Learned(readings.associateBy { it.input to it.text }, o - setOf(UPDATED, READINGS))
@@ -225,6 +239,7 @@ internal object LearnedFormat {
                 put(INPUT, r.input)
                 put(TEXT, r.text)
                 put(COUNT, r.count)
+                put(STRENGTH, r.strengthValue)
                 put(USED, r.usedUtcMs)
                 // A rank this version could not read stays as it was until the person sets one.
                 if (r.rank != LearnedRank.NORMAL) put(RANK, r.rank.name.lowercase())

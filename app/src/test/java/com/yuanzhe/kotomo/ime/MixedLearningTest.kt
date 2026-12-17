@@ -190,4 +190,37 @@ class MixedLearningTest {
         assertEquals(setOf("yuan" to "元"), learned.readings.keys)
         assertFalse(learned.readings.containsKey("yuanzhe" to "元"))
     }
+
+    /** T10-L01: repeated picks accumulate across 1 ms, 1 s, 1 min, 1 day, reload, and clock rollback. */
+    @Test
+    fun repeatedPicksAccumulateWithoutTruncationAcrossIntervalsAndReload() { // T10-L01
+        for (stepMs in listOf(1L, 1_000L, 60_000L, day)) {
+            var learned = Learned()
+            var t = now
+            var prevStrength = 0.0
+            repeat(5) { i ->
+                learned = learned.committed("shu", candidate("書"), t)
+                // Round-trip through JSON after every pick to verify fractional persistence.
+                learned = LearnedFormat.read(LearnedFormat.write(learned, t))!!
+                val r = learned.readings.getValue("shu" to "書")
+                val s = r.strength(t)
+                assertTrue("step=$stepMs pick=${i + 1}: $s must exceed $prevStrength", s > prevStrength)
+                prevStrength = s
+                t += stepMs
+            }
+            val finalReading = learned.readings.getValue("shu" to "書")
+            val lastT = t - stepMs
+            assertTrue(
+                "step=$stepMs should exceed 4 uses after 5 picks, got ${finalReading.strength(lastT)}",
+                finalReading.strength(lastT) > 4.0,
+            )
+            // After one 30-day half-life, strength halves.
+            assertEquals(finalReading.strength(lastT) / 2.0, finalReading.strength(lastT + 30 * day), 1e-6)
+            // Clock rollback never amplifies stored strength or moves usedUtcMs backwards.
+            assertEquals(finalReading.strengthValue, finalReading.strength(lastT - 10 * day), 1e-9)
+            val rolled = learned.committed("shu", candidate("書"), lastT - day).readings.getValue("shu" to "書")
+            assertEquals(lastT, rolled.usedUtcMs)
+            assertEquals(finalReading.strengthValue + 1.0, rolled.strengthValue, 1e-9)
+        }
+    }
 }
