@@ -2,29 +2,19 @@
 # Runs the conversion corpus (PLAN.md §13.3) on the host: tests/conversion/corpus.tsv through the
 # app's own engine facades and candidate assembly (ConversionCorpusTest), compared line by line
 # with tests/conversion/baseline.tsv; also the host tests of fuzzy pinyin (FuzzyRimeTest, T08), the
-# dictionary tables (DictionaryRimeTest, T17) and downloaded packs (DictionaryPacksTest, T17-packs;
-# with KOTOMO_PACKS=1 it also converts the pinned dictionary sources in .deps/), which need the same
-# host librime.
+# dictionary tables (DictionaryRimeTest, T17), downloaded packs (DictionaryPacksTest, T17-packs;
+# with KOTOMO_PACKS=1 it also converts the pinned dictionary sources in .deps/), and the multi-step
+# sequence replay harness (SequenceReplayTest, T10-G01).
 #
-# Then the same corpus through the mixed-input coordinator's host prototype (core/mixed, spike S6):
-# its unit tests, the Mixed lines and the single-language lines as a baseline, compared with
-# tests/conversion/baseline-mixed.tsv. The app does not use the coordinator yet (PLAN.md §0.3, Q7),
-# so the two runs are reported side by side.
+# Then the same corpus through the mixed-input coordinator's Session (core/mixed), compared with
+# tests/conversion/baseline-mixed.tsv.
 #
 # Usage: tests/conversion/run.sh [--update]
 #   --update  accepts this run as the new baselines (copies build/conversion/results.tsv over
 #             tests/conversion/baseline.tsv and mixed-results.tsv over baseline-mixed.tsv); review
 #             the reports before committing them
-# Needs: the outputs of scripts/prebuild-rime.sh, scripts/build-mozc.sh --abi host,
-#   java tool/BuildEnglishDict.java, java lexicon/EmojiData.java and
-#   java -Xmx4g lexicon/CrossLexicon.java; CMake, Ninja, a C++ compiler and the Android SDK
-#   (ANDROID_HOME) for Gradle.
-# Side effects: builds the host librime and English libraries and the coordinator into
-#   build/host/; compiles the cross-language lexicon into build/lexicon/cross.klx; writes
-#   build/conversion/results.tsv, report.txt, mixed-results.tsv and
-#   mixed-report.txt, and with --update the baselines.
-# Exit status: 0 when no line regressed against either baseline and the host tests passed, non-zero
-#   otherwise.
+# Exit status: 0 when no line regressed, no new line failed, and all baseline checks and host tests
+#   passed; non-zero otherwise.
 set -euo pipefail
 
 update=0
@@ -49,7 +39,7 @@ need build/lexicon/en-ja.tsv "java -Xmx4g lexicon/CrossLexicon.java"
 
 cmake -S core/rime -B build/host/rime -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 || die "librime configure failed"
 cmake --build build/host/rime --target kotomo_rime >/dev/null || die "librime build failed"
-cmake -S core/english -B build/host/english -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null || die "English configure failed"
+cmake -S core/english -B build/host/english -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 || die "English configure failed"
 cmake --build build/host/english >/dev/null || die "English build failed"
 
 # The coordinator: its library for the app's route, its unit tests and the compiled lexicon.
@@ -59,17 +49,55 @@ ctest --test-dir build/host/mixed --output-on-failure >/dev/null || die "coordin
 build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexicon/en-ja.tsv build/lexicon/cross.klx >/dev/null \
   || die "the cross-language lexicon did not compile"
 
-rm -f build/conversion/report.txt
+rm -f build/conversion/report.txt build/conversion/results.tsv
 status=0
-KOTOMO_CORPUS=1 ./gradlew --no-daemon -q :app:testDebugUnitTest \
-  --tests com.yuanzhe.kotomo.ime.ConversionCorpusTest --tests com.yuanzhe.kotomo.ime.FuzzyRimeTest --tests com.yuanzhe.kotomo.dictionary.DictionaryRimeTest --tests com.yuanzhe.kotomo.dictionary.DictionaryPacksTest --rerun || status=$?
-[[ -f build/conversion/report.txt ]] || die "the corpus did not run (Gradle exit $status)"
+test_classes=(
+  com.yuanzhe.kotomo.ime.ConversionCorpusTest
+  com.yuanzhe.kotomo.ime.SequenceReplayTest
+  com.yuanzhe.kotomo.ime.FuzzyRimeTest
+  com.yuanzhe.kotomo.dictionary.DictionaryRimeTest
+  com.yuanzhe.kotomo.dictionary.DictionaryPacksTest
+)
+
+# On aarch64 WSL2 with WSLInterop, AGP's bundled Linux x86_64 aapt2 cannot run; compile unit tests
+# and dump the mockable-android classpath through Windows gradlew.bat, then execute JUnitCore under
+# WSL's aarch64 JDK so it can load the Linux aarch64 host engine libraries.
+if [[ "$(uname -m)" == "aarch64" ]] && [[ -e /proc/sys/fs/binfmt_misc/WSLInterop ]] && command -v cmd.exe >/dev/null 2>&1; then
+  rm -f build/conversion/unit-test-classpath.txt
+  cmd.exe /c "set KOTOMO_CORPUS=1&& gradlew.bat --no-daemon -q :app:compileDebugUnitTestKotlin :app:writeDebugUnitTestClasspath" \
+    || die "Windows Gradle unit-test classpath export failed"
+  [[ -f build/conversion/unit-test-classpath.txt ]] || die "missing build/conversion/unit-test-classpath.txt"
+  cp_joined=$(tr -d '\r' < build/conversion/unit-test-classpath.txt | while IFS= read -r entry; do
+    [[ -n "$entry" ]] && wslpath -u "$entry"
+  done | paste -sd: -)
+  heap=2g
+  [[ "${KOTOMO_PACKS:-}" == "1" ]] && heap=4g
+  java_opts=(
+    "-Xmx$heap"
+    "-Djava.library.path=build/host/rime:build/host/english:build/mozc/out/host:build/host/mixed"
+    "-Dkotomo.corpus.root=$PWD"
+  )
+  [[ "${KOTOMO_PACKS:-}" == "1" ]] && java_opts+=("-Dkotomo.packs=1")
+  (( update )) && java_opts+=("-Dkotomo.corpus.update=1")
+  java "${java_opts[@]}" -cp "$cp_joined" org.junit.runner.JUnitCore "${test_classes[@]}" || status=$?
+else
+  gradle_args=(--no-daemon -q :app:testDebugUnitTest --rerun)
+  for cls in "${test_classes[@]}"; do
+    gradle_args+=(--tests "$cls")
+  done
+  (( update )) && gradle_args+=("-Dkotomo.corpus.update=1")
+  KOTOMO_CORPUS=1 ./gradlew "${gradle_args[@]}" || status=$?
+fi
+
+[[ -f build/conversion/report.txt ]] || die "the corpus did not run (JVM exit $status)"
 cat build/conversion/report.txt
 
-# The same corpus through the coordinator alone, with the three host engines linked in.
+# The same corpus through the coordinator Session, with the three host engines linked in.
 echo
 mixed_status=0
-build/host/mixed/kotomo_mixed_corpus "$PWD" --baseline tests/conversion/baseline-mixed.tsv || mixed_status=$?
+mixed_args=("$PWD" --baseline tests/conversion/baseline-mixed.tsv)
+(( update )) && mixed_args+=(--update)
+build/host/mixed/kotomo_mixed_corpus "${mixed_args[@]}" || mixed_status=$?
 (( mixed_status < 2 )) || die "the coordinator's corpus run did not start (exit $mixed_status)"
 
 if (( update )); then

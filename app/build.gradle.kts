@@ -333,6 +333,31 @@ if (providers.environmentVariable("KOTOMO_CORPUS").orNull == "1") {
     }
 }
 
+/**
+ * Writes the debug unit-test runtime classpath (one absolute path per line, including AGP's
+ * mockable `android.jar`) so `tests/conversion/run.sh` can invoke `JUnitCore` under WSL `aarch64`
+ * Java where AGP's Linux `x86_64` `aapt2` cannot execute.
+ */
+abstract class WriteUnitTestClasspathTask : DefaultTask() {
+    @get:Internal abstract val classpath: ConfigurableFileCollection
+    @get:OutputFile abstract val outputFile: RegularFileProperty
+
+    @TaskAction
+    fun write() {
+        val out = outputFile.get().asFile
+        out.parentFile.mkdirs()
+        out.writeText(classpath.files.filter { it.exists() }.joinToString("\n", postfix = "\n") { it.absolutePath })
+    }
+}
+
+tasks.register<WriteUnitTestClasspathTask>("writeDebugUnitTestClasspath") {
+    val testTask = tasks.named<Test>("testDebugUnitTest")
+    dependsOn("compileDebugUnitTestKotlin")
+    classpath.from(testTask.map { it.classpath })
+    outputFile = rootProject.layout.projectDirectory.file("build/conversion/unit-test-classpath.txt")
+    outputs.upToDateWhen { false }
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(englishDict, EnglishDictTask::outputDir)

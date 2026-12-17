@@ -1,29 +1,25 @@
 // Runs the conversion corpus (tests/conversion/corpus.tsv, PLAN.md §13.2, §13.3) through the
-// mixed-input coordinator on the host, for spike S6: the Mixed lines as they are, and the
-// single-language lines as a baseline of what the coordinator makes of the same input.
+// mixed-input coordinator's Session on the host, feeding context (preserving trailing spaces) and
+// recording both Stage 0 and Stage 1 positions, compared against tests/conversion/baseline-mixed.tsv.
 //
-// Usage: kotomo_mixed_corpus <repository root> [--baseline <file>]
+// Usage: kotomo_mixed_corpus <repository root> [--baseline <file>] [--update]
 //        kotomo_mixed_corpus <repository root> --convert <composition>
-//          prints the candidates of one composition with target, cost and pieces, and writes
-//          nothing
 //        kotomo_mixed_corpus <repository root> --refine <composition>
-//          the same for the full list a session's kRefine answers with, and the time it took
-// Reads: tests/conversion/corpus.tsv and the build outputs under build/ (prebuilt librime data,
-//   the English dictionary, the host Mozc service and data, the cross-language lexicon).
-// Writes: build/conversion/mixed-results.tsv and build/conversion/mixed-report.txt.
-// Exit status: 0 when no Mixed line that passed in the baseline fails now; 1 on a regression;
-//   2 when the corpus, an engine or the lexicon cannot be opened.
+// Writes: build/conversion/mixed-results.tsv, mixed-metrics.tsv and mixed-report.txt.
+// Exit status: 0 when all checks pass (or --update); 1 on a regression, failing new Mixed line,
+//   missing baseline, missing baseline row, or zero executed lines; 2 on usage/engine error.
 
-#include <cstdlib>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <optional>
-#include <sstream>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "coordinator.h"
@@ -36,19 +32,65 @@ using namespace kotomo::mixed;
 
 namespace {
 
-/// Candidates listed per line in the results and the report.
 constexpr size_t kShown = 5;
 
-/// Holds one corpus line.
 struct Line {
-  std::string id, mode, input;
-  std::vector<std::string> wanted;  // acceptable outputs, or the forbidden ones of a negative line
-  bool negative = false;            // expectations start with `!`: none may be within `rank`
-  int rank = 1;                     // 0: anywhere in the list
+  std::string id, mode, context, input;
+  std::vector<std::string> wanted;
+  bool negative = false;
+  int rank = 1;
 };
 
-/// Returns: whether `text` holds an emoji (U+2600–U+27BF or U+1F000 and above), which only the
-///   keyboard's own list has.
+struct Outcome {
+  bool pass = false;
+  int position = 0;        // 1-based place in final snapshot; 0 when absent
+  int stage0_position = 0; // 1-based place in Stage 0 snapshot; 0 when absent
+  bool staged = false;
+  bool top1_changed = false;
+  std::string shown;
+  std::string gap;
+};
+
+struct BaselineRow {
+  std::string status;
+  int position = 0;
+};
+
+struct Metrics {
+  int count = 0, top1 = 0, top3 = 0, s0_hit = 0, s0_top3 = 0;
+  int miss = 0, low = 0, staged = 0, flip = 0;
+  double mrr_sum = 0.0;
+
+  void Add(const Outcome& o) {
+    ++count;
+    if (o.position == 0) {
+      ++miss;
+    } else {
+      if (o.position == 1) ++top1;
+      if (o.position <= 3) ++top3;
+      mrr_sum += 1.0 / o.position;
+      if (!o.pass) ++low;
+    }
+    if (o.stage0_position != 0) {
+      ++s0_hit;
+      if (o.stage0_position <= 3) ++s0_top3;
+    }
+    if (o.staged) ++staged;
+    if (o.top1_changed) ++flip;
+  }
+
+  std::string Format(const char* label) const {
+    auto pct = [](int a, int b) { return b == 0 ? 0.0 : 100.0 * a / b; };
+    char buf[256];
+    std::snprintf(buf, sizeof buf,
+                  "  %-14s n=%3d top1=%3d (%.1f%%) top3=%3d (%.1f%%) s0_hit=%3d s0_top3=%3d "
+                  "MRR=%.4f miss=%d low=%d staged=%d flip=%d\n",
+                  label, count, top1, pct(top1, count), top3, pct(top3, count), s0_hit, s0_top3,
+                  count == 0 ? 0.0 : mrr_sum / count, miss, low, staged, flip);
+    return buf;
+  }
+};
+
 bool HoldsEmoji(const std::string& text) {
   for (size_t i = 0; i + 2 < text.size(); ++i) {
     const auto a = static_cast<unsigned char>(text[i]), b = static_cast<unsigned char>(text[i + 1]);
@@ -57,31 +99,31 @@ bool HoldsEmoji(const std::string& text) {
   return false;
 }
 
-/// Holds one line's result.
-struct Outcome {
-  bool pass = false;
-  int position = 0;  // 1-based place of the first wanted (or forbidden) text; 0 when absent
-  std::string shown;
-  std::string gap;   // for a failed line: what kind of gap it is
-};
-
+/// Splits `text` on `separator`, preserving trailing empty fields and whitespace inside fields.
 std::vector<std::string> Split(const std::string& text, char separator) {
   std::vector<std::string> out;
-  std::stringstream stream(text);
-  for (std::string part; std::getline(stream, part, separator);) out.push_back(part);
-  return out;
+  size_t start = 0;
+  while (true) {
+    const size_t pos = text.find(separator, start);
+    if (pos == std::string::npos) {
+      out.push_back(text.substr(start));
+      return out;
+    }
+    out.push_back(text.substr(start, pos - start));
+    start = pos + 1;
+  }
 }
 
-/// Reads the corpus. Returns: false when the file is missing or a line is malformed.
 bool ReadCorpus(const fs::path& file, std::vector<Line>* lines) {
-  std::ifstream in(file);
+  std::ifstream in(file, std::ios::binary);
   if (!in) return false;
   for (std::string row; std::getline(in, row);) {
+    if (!row.empty() && row.back() == '\r') row.pop_back();
     if (row.empty() || row[0] == '#') continue;
     const std::vector<std::string> f = Split(row, '\t');
     if (f.size() < 6) return false;
     if (f[0] == "id") continue;
-    Line line{.id = f[0], .mode = f[1], .input = f[3], .wanted = {}};
+    Line line{.id = f[0], .mode = f[1], .context = f[2], .input = f[3], .wanted = {}};
     for (std::string want : Split(f[4], '|')) {
       if (!want.empty() && want[0] == '!') {
         line.negative = true;
@@ -96,19 +138,39 @@ bool ReadCorpus(const fs::path& file, std::vector<Line>* lines) {
   return true;
 }
 
-/// Judges one line against the candidates of `target` only, or of every target for Mixed.
-Outcome Judge(const Line& line, const Snapshot& snapshot, const Lang* target) {
+std::vector<const Candidate*> Filter(const Snapshot& snapshot, const Lang* target) {
   std::vector<const Candidate*> list;
   for (const Candidate& candidate : snapshot.candidates) {
     if (target == nullptr || candidate.target == *target) list.push_back(&candidate);
   }
-  Outcome outcome;
+  return list;
+}
+
+int FindPosition(const std::vector<const Candidate*>& list, const std::vector<std::string>& wanted) {
   for (size_t i = 0; i < list.size(); ++i) {
-    if (i < kShown) outcome.shown += (i ? " / " : "") + list[i]->text;
-    if (outcome.position == 0 &&
-        std::find(line.wanted.begin(), line.wanted.end(), list[i]->text) != line.wanted.end()) {
-      outcome.position = static_cast<int>(i) + 1;
+    if (std::find(wanted.begin(), wanted.end(), list[i]->text) != wanted.end()) {
+      return static_cast<int>(i) + 1;
     }
+  }
+  return 0;
+}
+
+Outcome Judge(const Line& line, const Snapshot& snapshot, const Snapshot* stage0, const Lang* target) {
+  const auto list = Filter(snapshot, target);
+  Outcome outcome;
+  for (size_t i = 0; i < std::min(list.size(), kShown); ++i) {
+    outcome.shown += (i ? " / " : "") + list[i]->text;
+  }
+  outcome.position = FindPosition(list, line.wanted);
+  if (stage0 != nullptr) {
+    const auto s0_list = Filter(*stage0, target);
+    outcome.staged = true;
+    outcome.stage0_position = FindPosition(s0_list, line.wanted);
+    const std::string s0_top = s0_list.empty() ? "" : s0_list.front()->text;
+    const std::string s1_top = list.empty() ? "" : list.front()->text;
+    outcome.top1_changed = s0_top != s1_top;
+  } else {
+    outcome.stage0_position = outcome.position;
   }
   const bool within =
       outcome.position != 0 && (line.rank == 0 || outcome.position <= line.rank);
@@ -121,18 +183,24 @@ Outcome Judge(const Line& line, const Snapshot& snapshot, const Lang* target) {
   return outcome;
 }
 
-/// Reads a results file into id → status. Returns: empty when there is no such file.
-std::map<std::string, std::string> ReadBaseline(const fs::path& file) {
-  std::map<std::string, std::string> out;
-  std::ifstream in(file);
+/// Reads a baseline TSV into id → BaselineRow. Returns nullopt when the file cannot be opened.
+std::optional<std::map<std::string, BaselineRow>> ReadBaseline(const fs::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  if (!in) return std::nullopt;
+  std::map<std::string, BaselineRow> out;
   for (std::string row; std::getline(in, row);) {
+    if (!row.empty() && row.back() == '\r') row.pop_back();
+    if (row.empty() || row[0] == '#') continue;
     const std::vector<std::string> f = Split(row, '\t');
-    if (f.size() >= 2 && f[0] != "id") out[f[0]] = f[1];
+    if (f.size() >= 2 && f[0] != "id") {
+      int pos = 0;
+      if (f.size() >= 3 && !f[2].empty() && f[2] != "-") pos = std::atoi(f[2].c_str());
+      out[f[0]] = BaselineRow{.status = f[1], .position = pos};
+    }
   }
   return out;
 }
 
-/// Prints a snapshot's candidates, one per line: place, target, cost, text and pieces.
 void Print(const Snapshot& snapshot) {
   const char* const targets[] = {"zh", "ja", "en"};
   for (size_t i = 0; i < snapshot.candidates.size(); ++i) {
@@ -148,11 +216,6 @@ void Print(const Snapshot& snapshot) {
 
 }  // namespace
 
-/// Returns: the default options, with the prior costs named in the environment variable
-///   KOTOMO_COSTS replaced (`english_step=20,language_switch=400`), for tests/conversion/calibrate.sh:
-///   the sweep runs the whole corpus for each setting (PLAN.md §5.3), never one line.
-/// Notes: an unknown name or a value that is not a number ends the run, so a sweep cannot
-///   silently measure the defaults.
 Options CalibratedOptions() {
   Options options;
   const char* spec = std::getenv("KOTOMO_COSTS");
@@ -187,9 +250,6 @@ Options CalibratedOptions() {
   return options;
 }
 
-/// Reads the Japanese fuzzy rules of a line's mode (`japanese+jfuzzy:voiced,cu`, feedback B4).
-/// Inputs: `mode` is cut back to the mode itself.
-/// Returns: the rules' bits, 0 without any; nullopt for an option or a rule it does not know.
 std::optional<uint16_t> FuzzyRules(std::string* mode) {
   const size_t plus = mode->find('+');
   if (plus == std::string::npos) return 0;
@@ -214,14 +274,36 @@ std::optional<uint16_t> FuzzyRules(std::string* mode) {
 }
 
 int main(int argc, char** argv) {
-  const std::string option = argc == 4 ? argv[2] : "";
-  if (argc != 2 && option != "--baseline" && option != "--convert" && option != "--refine") {
+  if (argc < 2) {
     std::fprintf(stderr,
-                 "usage: %s <repository root> [--baseline <file> | --convert <composition> | --refine <composition>]\n",
-                 argv[0]);
+                 "usage: %s <repository root> [--baseline <file>] [--update] [--corpus <file>]\n"
+                 "       %s <repository root> --convert <composition>\n"
+                 "       %s <repository root> --refine <composition>\n",
+                 argv[0], argv[0], argv[0]);
     return 2;
   }
   const fs::path root = argv[1];
+  std::string baseline_path, corpus_path, convert_arg, refine_arg;
+  bool compare = false, update = false;
+  for (int i = 2; i < argc; ++i) {
+    const std::string arg = argv[i];
+    if (arg == "--baseline" && i + 1 < argc) {
+      compare = true;
+      baseline_path = argv[++i];
+    } else if (arg == "--corpus" && i + 1 < argc) {
+      corpus_path = argv[++i];
+    } else if (arg == "--update") {
+      update = true;
+    } else if (arg == "--convert" && i + 1 < argc) {
+      convert_arg = argv[++i];
+    } else if (arg == "--refine" && i + 1 < argc) {
+      refine_arg = argv[++i];
+    } else {
+      std::fprintf(stderr, "mixed corpus: unknown argument '%s'\n", arg.c_str());
+      return 2;
+    }
+  }
+
   const fs::path build = root / "build";
   const fs::path scratch = build / "conversion" / "mixed-work";
   std::error_code ignored;
@@ -229,11 +311,6 @@ int main(int argc, char** argv) {
   fs::create_directories(scratch / "rime-user");
   fs::create_directories(scratch / "mozc-profile");
 
-  std::vector<Line> lines;
-  if (!ReadCorpus(root / "tests" / "conversion" / "corpus.tsv", &lines)) {
-    std::fprintf(stderr, "mixed corpus: cannot read tests/conversion/corpus.tsv\n");
-    return 2;
-  }
   std::string error;
   const auto engines = host::Open({.rime_shared = (build / "rime-prebuilt").string(),
                                    .rime_user = (scratch / "rime-user").string(),
@@ -252,10 +329,8 @@ int main(int argc, char** argv) {
                          "(run java -Xmx4g lexicon/CrossLexicon.java, then kotomo_lexicon_compile)\n");
     return 2;
   }
-  Coordinator coordinator(*engines, *lexicon, CalibratedOptions());
-  if (option == "--convert") {
-    // `--convert "jfuzzy:voiced,cu wadashi"` converts with Japanese fuzzy rules on.
-    std::string composition = argv[3], rules = "x+" + composition.substr(0, composition.find(' '));
+  if (!convert_arg.empty()) {
+    std::string composition = convert_arg, rules = "x+" + composition.substr(0, composition.find(' '));
     Options options = CalibratedOptions();
     if (const auto fuzzy = FuzzyRules(&rules); fuzzy && *fuzzy != 0) {
       options.japanese_fuzzy = *fuzzy;
@@ -266,10 +341,9 @@ int main(int argc, char** argv) {
     std::printf("%.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     return 0;
   }
-  if (option == "--refine") {
-    // What kRefine lists for the composition, with the time the full conversion took.
+  if (!refine_arg.empty()) {
     Session session(*engines, *lexicon);
-    session.Handle({.generation = 1, .command = Command::kSet, .text = argv[3]});
+    session.Handle({.generation = 1, .command = Command::kSet, .text = refine_arg});
     const auto start = std::chrono::steady_clock::now();
     const Snapshot full = session.Handle({.generation = 1, .command = Command::kRefine});
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
@@ -277,63 +351,125 @@ int main(int argc, char** argv) {
     std::printf("%zu candidates, %lld ms\n", full.candidates.size(), static_cast<long long>(ms));
     return 0;
   }
-  const bool compare = option == "--baseline";
-  const std::map<std::string, std::string> baseline =
-      compare ? ReadBaseline(argv[3]) : std::map<std::string, std::string>();
 
+  std::vector<Line> lines;
+  const fs::path corpus_file = corpus_path.empty() ? (root / "tests" / "conversion" / "corpus.tsv") : fs::path(corpus_path);
+  if (!ReadCorpus(corpus_file, &lines)) {
+    std::fprintf(stderr, "mixed corpus: cannot read %s\n", corpus_file.string().c_str());
+    return 2;
+  }
+  const auto baseline = compare ? ReadBaseline(baseline_path) : std::nullopt;
+  const bool use_calibrated = std::getenv("KOTOMO_COSTS") != nullptr;
+
+  Session session(*engines, *lexicon);
   std::string results = "id\tstatus\tposition\tshown\n";
+  std::string metrics_tsv = "id\tmode\thas_context\tnegative\trank\tstatus\tposition\tstage0_position\tstaged\ttop1_changed\n";
   std::string mixed_report, single_report;
-  std::vector<std::string> regressed, fixed;
+  std::vector<std::pair<std::string, std::string>> skipped;
+  std::vector<std::string> regressed, fixed, failing_new, passing_new, known_fail, rank_slip, missing;
+  std::set<std::string> executed_ids;
   std::vector<double> millis;
-  int mixed_pass = 0, mixed_total = 0, single_pass = 0, single_total = 0, skipped = 0;
+  Metrics mixed_metrics, single_metrics, all_metrics;
+  int mixed_pass = 0, mixed_total = 0, single_pass = 0, single_total = 0;
   uint64_t generation = 0;
+  const std::map<std::string, Lang> single = {{"chinese", Lang::kChinese},
+                                              {"japanese", Lang::kJapanese},
+                                              {"english", Lang::kEnglish}};
   for (Line& line : lines) {
-    // A line with Japanese fuzzy rules runs with them; any other option (fuzzy pinyin, key
-    // correction off) needs a deployed librime build and is skipped below.
     const std::string full_mode = line.mode;
-    const uint16_t fuzzy = FuzzyRules(&line.mode).value_or(0);
-    if (fuzzy == 0) line.mode = full_mode;
+    const auto fuzzy_opt = FuzzyRules(&line.mode);
+    const uint16_t fuzzy = fuzzy_opt.value_or(0);
+    if (!fuzzy_opt.has_value()) line.mode = full_mode;
     const bool mixed = line.mode == "mixed";
-    // Fuzzy-pinyin lines need a deployed rule file and lines without input are predictions:
-    // neither is part of the prototype.
-    const std::map<std::string, Lang> single = {{"chinese", Lang::kChinese},
-                                                {"japanese", Lang::kJapanese},
-                                                {"english", Lang::kEnglish}};
-    // Emoji are added to the list by the keyboard (Candidates), not by the coordinator.
     const bool emoji = std::any_of(line.wanted.begin(), line.wanted.end(), HoldsEmoji);
-    if (line.input.empty() || emoji || (!mixed && !single.count(line.mode))) {
-      ++skipped;
+    if (line.input.empty()) {
+      skipped.emplace_back(line.id, "empty_input");
       continue;
     }
+    if (emoji) {
+      skipped.emplace_back(line.id, "emoji_expected");
+      continue;
+    }
+    if (!mixed && !single.count(line.mode)) {
+      skipped.emplace_back(line.id, "mode_option:" + full_mode);
+      continue;
+    }
+
     const auto start = std::chrono::steady_clock::now();
-    Options with_rules = CalibratedOptions();
-    with_rules.japanese_fuzzy = fuzzy;
-    Snapshot snapshot = fuzzy != 0 ? Coordinator(*engines, *lexicon, with_rules).Convert(line.input, ++generation)
-                                   : coordinator.Convert(line.input, ++generation);
-    // As the app does: a list that was cut short is asked for in full, and that one is ranked.
-    if (snapshot.more) {
-      snapshot = Coordinator(*engines, *lexicon, with_rules.Full()).Convert(line.input, generation);
+    Snapshot snapshot;
+    std::optional<Snapshot> stage0;
+    if (use_calibrated) {
+      Options with_rules = CalibratedOptions();
+      with_rules.japanese_fuzzy = fuzzy;
+      snapshot = Coordinator(*engines, *lexicon, with_rules).Convert(line.input, ++generation);
+      if (snapshot.more) {
+        stage0 = snapshot;
+        snapshot = Coordinator(*engines, *lexicon, with_rules.Full()).Convert(line.input, generation);
+      }
+    } else {
+      session.Handle({.generation = ++generation, .command = Command::kClear});
+      session.Handle({.generation = ++generation, .command = Command::kOptions, .fuzzy = fuzzy});
+      session.Handle({.generation = ++generation, .command = Command::kContext, .text = line.context});
+      snapshot = session.Handle({.generation = ++generation, .command = Command::kSet, .text = line.input});
+      if (snapshot.more) {
+        stage0 = snapshot;
+        snapshot = session.Handle({.generation = generation, .command = Command::kRefine});
+      }
+      session.Handle({.generation = ++generation, .command = Command::kClear});
+      session.Handle({.generation = ++generation, .command = Command::kContext, .text = ""});
     }
     millis.push_back(std::chrono::duration<double, std::milli>(
                          std::chrono::steady_clock::now() - start).count());
-    const Outcome outcome = Judge(line, snapshot, mixed ? nullptr : &single.at(line.mode));
-    char row[1024];
-    std::snprintf(row, sizeof row, "%s %s %s '%s' want %s%s within %d: at %s [%s]%s%s\n",
+    const Outcome outcome = Judge(line, snapshot, stage0 ? &*stage0 : nullptr, mixed ? nullptr : &single.at(line.mode));
+    executed_ids.insert(line.id);
+    if (!line.negative) {
+      all_metrics.Add(outcome);
+      (mixed ? mixed_metrics : single_metrics).Add(outcome);
+    }
+    const std::string ctx_tag = line.context.empty() ? "" : (" ctx='" + line.context + "'");
+    const std::string s0_tag = outcome.staged
+                                   ? (" s0=" + (outcome.stage0_position ? std::to_string(outcome.stage0_position) : "-") +
+                                      (outcome.top1_changed ? "*" : ""))
+                                   : "";
+    char row[2048];
+    std::snprintf(row, sizeof row, "%s %s %s%s '%s' want %s%s within %d: at %s%s [%s]%s%s\n",
                   outcome.pass ? "PASS" : "FAIL", line.id.c_str(), full_mode.c_str(),
-                  line.input.c_str(), line.negative ? "!" : "", line.wanted.front().c_str(),
-                  line.rank, outcome.position ? std::to_string(outcome.position).c_str() : "-",
-                  outcome.shown.c_str(), outcome.gap.empty() ? "" : " -- gap: ",
+                  ctx_tag.c_str(), line.input.c_str(), line.negative ? "!" : "",
+                  line.wanted.front().c_str(), line.rank,
+                  outcome.position ? std::to_string(outcome.position).c_str() : "-",
+                  s0_tag.c_str(), outcome.shown.c_str(), outcome.gap.empty() ? "" : " -- gap: ",
                   outcome.gap.c_str());
     (mixed ? mixed_report : single_report) += row;
     (mixed ? mixed_total : single_total) += 1;
     (mixed ? mixed_pass : single_pass) += outcome.pass ? 1 : 0;
     results += line.id + "\t" + (outcome.pass ? "PASS" : "FAIL") + "\t" +
-               (outcome.position ? std::to_string(outcome.position) : "-") + "\t" + outcome.shown +
-               "\n";
-    const auto before = baseline.find(line.id);
-    if (before != baseline.end() && mixed) {
-      if (before->second == "PASS" && !outcome.pass) regressed.push_back(line.id);
-      if (before->second == "FAIL" && outcome.pass) fixed.push_back(line.id);
+               (outcome.position ? std::to_string(outcome.position) : "-") + "\t" + outcome.shown + "\n";
+    metrics_tsv += line.id + "\t" + line.mode + "\t" + (line.context.empty() ? "0" : "1") + "\t" +
+                   (line.negative ? "1" : "0") + "\t" + std::to_string(line.rank) + "\t" +
+                   (outcome.pass ? "PASS" : "FAIL") + "\t" +
+                   (outcome.position ? std::to_string(outcome.position) : "-") + "\t" +
+                   (outcome.stage0_position ? std::to_string(outcome.stage0_position) : "-") + "\t" +
+                   (outcome.staged ? "1" : "0") + "\t" + (outcome.top1_changed ? "1" : "0") + "\n";
+    if (baseline && mixed) {
+      const auto before = baseline->find(line.id);
+      if (before == baseline->end()) {
+        (outcome.pass ? passing_new : failing_new).push_back(line.id);
+      } else if (before->second.status == "PASS" && !outcome.pass) {
+        regressed.push_back(line.id);
+      } else if (before->second.status == "FAIL" && outcome.pass) {
+        fixed.push_back(line.id);
+      } else if (before->second.status == "FAIL" && !outcome.pass) {
+        known_fail.push_back(line.id);
+      } else if (before->second.status == "PASS" && outcome.pass && !line.negative &&
+                 before->second.position > 0 && outcome.position > before->second.position) {
+        rank_slip.push_back(line.id + " (" + std::to_string(before->second.position) + " -> " +
+                            std::to_string(outcome.position) + ")");
+      }
+    }
+  }
+  if (baseline) {
+    for (const auto& [id, _] : *baseline) {
+      if (!executed_ids.count(id)) missing.push_back(id);
     }
   }
   std::sort(millis.begin(), millis.end());
@@ -341,22 +477,53 @@ int main(int argc, char** argv) {
   std::snprintf(summary, sizeof summary,
                 "Mixed lines through the coordinator: %d/%d pass\n"
                 "Single-language lines through the coordinator, judged among the candidates of "
-                "their language: %d/%d pass (%d lines skipped: fuzzy rules, emoji or no input)\n"
+                "their language: %d/%d pass (%zu lines skipped)\n"
                 "Host time per line: median %.1f ms, max %.1f ms (host only; never device latency)\n",
-                mixed_pass, mixed_total, single_pass, single_total, skipped,
+                mixed_pass, mixed_total, single_pass, single_total, skipped.size(),
                 millis.empty() ? 0.0 : millis[millis.size() / 2],
                 millis.empty() ? 0.0 : millis.back());
   std::string report = "S6: the conversion corpus through the mixed-input coordinator (host)\n\n" +
+                       std::string("Metrics (positive lines):\n") +
+                       all_metrics.Format("ALL") + mixed_metrics.Format("mixed") +
+                       single_metrics.Format("single") + "\n" +
                        mixed_report + "\n" + single_report + "\n" + summary;
+  if (!skipped.empty()) {
+    report += "\nSkipped (" + std::to_string(skipped.size()) + "):\n";
+    for (const auto& [id, reason] : skipped) report += "  SKIPPED " + id + " " + reason + "\n";
+  }
+  bool failed = (mixed_total + single_total == 0);
   if (compare) {
-    report += "Against " + std::string(argv[3]) + " (Mixed lines): " +
+    report += "\nAgainst " + baseline_path + " (Mixed lines): " +
               std::to_string(regressed.size()) + " regressed, " + std::to_string(fixed.size()) +
-              " fixed\n";
-    for (const std::string& id : regressed) report += "REGRESSED " + id + "\n";
-    for (const std::string& id : fixed) report += "FIXED " + id + "\n";
+              " fixed, " + std::to_string(passing_new.size() + failing_new.size()) + " new (" +
+              std::to_string(failing_new.size()) + " failing), " + std::to_string(missing.size()) +
+              " missing, " + std::to_string(known_fail.size()) + " known_fail, " +
+              std::to_string(rank_slip.size()) + " rank_slip\n";
+    if (!baseline) {
+      report += "  MISSING_BASELINE " + baseline_path + "\n";
+      if (!update) failed = true;
+    }
+    for (const std::string& id : regressed) report += "  REGRESSED " + id + "\n";
+    for (const std::string& id : failing_new) report += "  NEW_FAIL " + id + "\n";
+    for (const std::string& id : missing) report += "  MISSING " + id + "\n";
+    for (const std::string& id : fixed) report += "  FIXED " + id + "\n";
+    for (const std::string& id : passing_new) report += "  NEW_PASS " + id + "\n";
+    if (!known_fail.empty()) {
+      report += "KNOWN_FAIL (" + std::to_string(known_fail.size()) + "):\n";
+      for (const std::string& id : known_fail) report += "  KNOWN_FAIL " + id + "\n";
+    }
+    if (!rank_slip.empty()) {
+      report += "RANK_SLIP (" + std::to_string(rank_slip.size()) + "):\n";
+      for (const std::string& id : rank_slip) report += "  RANK_SLIP " + id + "\n";
+    }
+    if (!update && (!regressed.empty() || !failing_new.empty() || !missing.empty())) failed = true;
+  }
+  if (mixed_total + single_total == 0) {
+    report += "ERROR: zero corpus lines executed\n";
   }
   std::ofstream(build / "conversion" / "mixed-results.tsv") << results;
+  std::ofstream(build / "conversion" / "mixed-metrics.tsv") << metrics_tsv;
   std::ofstream(build / "conversion" / "mixed-report.txt") << report;
   std::fputs(report.c_str(), stdout);
-  return regressed.empty() ? 0 : 1;
+  return failed ? 1 : 0;
 }
