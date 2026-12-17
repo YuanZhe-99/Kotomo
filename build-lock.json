@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "checked": "2026-12-16",
+  "checked": "2026-12-17",
   "toolchain": {
     "jdk": "21",
     "gradle": {
@@ -147,9 +147,9 @@
       }
     },
     "cc-cedict": {
-      "version": "2026-12-15T21:47:50Z",
+      "version": "2026-12-17T05:49:14Z",
       "url": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip",
-      "sha256": "8bd7c794007e86e608e583adc1bdcfc37e473790011e6bcbcdc97a58433f51d1"
+      "sha256": "f820ae2932c5cfe9f07ec7b135a8473f81df903ecfdc9ad5d4e5230043a7289b"
     },
     "jmdict-eng": {
       "version": "jmdict-simplified 3.6.2+20261215195728 (JMdict 2026-12-15)",

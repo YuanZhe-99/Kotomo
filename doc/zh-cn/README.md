@@ -27,7 +27,7 @@ librime（中文）、Mozc（日文）、AOSP LatinIME 的建议引擎（英文�
 ## 上游版本
 
 Kotomo 跟随每个上游的最新发行版，并以提交号锁定；`build-lock.json` 记录每次构建实际使用的版本。下表为
-最近一次检查（2026-12-16）时的最新版本。
+最近一次检查（2026-12-17）时的最新版本。
 
 | 组件 | 策略 | 最近检查时的最新版本 |
 |---|---|---|
@@ -40,5 +40,5 @@ Kotomo 跟随每个上游的最新发行版，并以提交号锁定；`build-loc
 | Compose BOM、Activity Compose、DataStore | 最新稳定版 | 2026.12.00、1.13.0、1.3.0 |
 | ML Kit GenAI 校对、重写与 Prompt；ML Kit 翻译、手写识别 | 最新版 | 1.0.0-beta1、1.0.0；17.0.3、19.0.0 |
 | JMdict（经 jmdict-simplified）、Unihan、CLDR | 最新发布版 | 3.6.2+20261215195728；Unicode 18.0.0；CLDR 49 |
-| CC-CEDICT | MDBG 最新导出 | 2026-12-15T21:47:50Z |
+| CC-CEDICT | MDBG 最新导出 | 2026-12-17T05:49:14Z |
 | Noto Emoji、Twemoji | 最新发行版 | v2026-09-24-unicode18_0；17.0.3 |
