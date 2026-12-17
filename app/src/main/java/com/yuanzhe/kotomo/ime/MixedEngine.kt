@@ -115,6 +115,27 @@ internal class MixedEngine {
     }
 
     /**
+     * Resets the coordinator's per-field state (composition, undo buffer, context, cached snapshot)
+     * when leaving a field or entering a non-personalizing context (T12-C01, T12-C03).
+     * Notes: engine thread only; keeps the open session and loaded lexicon intact.
+     */
+    fun resetField(wanted: Core.Options? = null) {
+        val c = core
+        held = ""
+        context = ""
+        last = null
+        spanShown = false
+        if (c != null) {
+            if (wanted != null && options != wanted) {
+                c.options(++generation, wanted)
+                options = wanted
+            }
+            c.context(++generation, "")
+            c.clear(++generation)
+        }
+    }
+
+    /**
      * Lists the readings of the span [begin, end) of [raw] (PLAN §5.6).
      * Returns: a snapshot whose candidates stand for that span ([Snapshot.focused]); null without
      * a coordinator or when the span cuts a piece the person locked.

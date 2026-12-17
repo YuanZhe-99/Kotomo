@@ -64,22 +64,19 @@ leave the previous context in the session. `Coordinator::Convert` applies learne
 after the engines return their limited lists and before sorting and deduplication. A learned
 reading outside those lists must wait until a later stage finds it.
 
-**Privacy gaps in 0.2.2.** In the app, the coordinator's `mixedOptions` and `japaneseOptions`
-check global incognito, sensitive fields and the first unlock. Code review found that they omit
-the per-app flag in `KotomoService.incognito`. Mixed mode also uses these options to guard
-reading context and recording a choice. On the Android 16 emulator, a per-app opt-out still
-allowed Mixed mode to record a choice and use a pinned reading. The editor's no-learning flag
-prevented that write. Global incognito ignored the pin and left the readings unchanged.
-In a native `Session` test with fake engines, clearing the composition and enabling incognito
-suppressed learned adjustments but left the previous language bias in effect until context was
-replaced. The app can send empty context on the first key.
+**Privacy isolation (T12-C01, T12-C02).** The app computes one `mayPersonalize` gate
+(`!sensitive && !incognito && !direct && !locked`, where `incognito` includes per-app opt-out
+`appSettings.value.incognito`). Both `mixedOptions` and `japaneseOptions` pass that effective
+`incognito` flag to the coordinator. In the native `Session`, `options` with `incognito` set
+clears both the stored context and the pending undo state, `context` requests received while
+incognito are discarded, `Biased()` ignores `context_` while incognito, and exiting incognito
+never reuses a previous context.
 
 Locks belong to the composition. Typing on keeps them, set and clear drop them, and a backspace
-that reaches into the last locked piece drops that lock alone. Version 10 has one level of undo.
-`clear` and a switch to incognito both leave the native undo record intact. A later `undo` can
-still return the old input. With commit restoration on, Backspace in a new no-learning field
-ending in the same text restored the previous field's input on the Android 16 emulator
-([PLAN §9.11](../../PLAN.md#911-前文与个人选词)).
+that reaches into the last locked piece drops that lock alone. One level of undo is supported.
+Both `clear` and switching to incognito drop the native undo record (`T12-C03`), and the app
+binds its undo record to the current field serial so Backspace in a new field never restores a
+previous field's composition.
 
 A composition of sixteen letters or more is answered in two stages. The snapshot of a key, a
 backspace or a set holds only the best sentence of each target language, without key

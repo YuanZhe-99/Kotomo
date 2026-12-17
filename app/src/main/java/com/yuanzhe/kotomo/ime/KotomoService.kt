@@ -235,8 +235,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var mixedSpan: Snapshot? = null
     /** Main thread: fallback hiragana for [mixedFocus] when neither the piece nor [mixedSpan] carries kana. */
     private var mixedFocusHira = ""
-    /** Main thread: the text the last Mixed commit put in the field, until another key is pressed. */
-    private var mixedUndo: String? = null
+    /** Main thread: the field serial and text of the last Mixed commit, until another key or field switch (T12-C03). */
+    private var mixedUndo: Pair<Int, String>? = null
+    /** Main thread: last observed [mayPersonalize] value, to flush session state when personalization turns off. */
+    private var lastMayPersonalize = true
 
     /** The generation of the newest Mixed conversion asked for; the engine thread reads it to drop a stale later stage. */
     @Volatile private var mixedLatest = 0
@@ -691,6 +693,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             if (::keyboard.isInitialized && mode !in it.modes) switchMode(it.usable(mode), 0)
             if (::candidateBar.isInitialized) candidateBar.tools = it.tools
             if (!it.clipboard.quickPaste) quickPaste.done()
+            syncPrivacyState()
             refresh(0)
             applyEngineSettings()
         }
@@ -817,12 +820,16 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                         numberField = quickNumberField,
                         acceptsImages = quickAcceptsImages,
                         onPaste = { text ->
-                            currentInputConnection?.commitText(text, 1)
+                            if (clipboardAllowedHere() && settings.clipboard.quickPaste) {
+                                currentInputConnection?.commitText(text, 1)
+                            }
                             quickPaste.done()
                             updateQuickStrip()
                         },
                         onPasteImage = { img ->
-                            pasteImageBytes(img.bytes, img.mime)
+                            if (clipboardAllowedHere() && settings.clipboard.quickPaste) {
+                                pasteImageBytes(img.bytes, img.mime)
+                            }
                             quickPaste.done()
                             updateQuickStrip()
                         },
@@ -1007,14 +1014,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             contentResolver,
             onImage = { offered ->
                 main.post {
-                    if (settings.clipboard.quickPaste) {
+                    if (settings.clipboard.quickPaste && clipboardAllowedHere()) {
                         quickPaste.offer(offered)
                         updateQuickStrip()
                     }
                 }
             },
         ) ?: return
-        if (settings.clipboard.quickPaste) {
+        if (settings.clipboard.quickPaste && clipboardAllowedHere()) {
             quickPaste.offer(copied)
             updateQuickStrip()
         }
@@ -1047,6 +1054,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * (with chips applicable to the current field, not yet suppressed by typing here) and hides it
      * when the offer runs out, typing starts, another panel opens, or a notice is shown.
      */
+    /** Whether clipboard history and quick-paste suggestions are permitted in the current field (T12-C04). */
+    private fun clipboardAllowedHere(): Boolean =
+        !locked && !sensitive && !incognito &&
+            ClipboardHistory.allowedIn(currentInputEditorInfo, settings.copy(incognito = incognito))
+
     private fun updateQuickStrip() {
         if (!::quickStrip.isInitialized) return
         val info = currentInputEditorInfo
@@ -1059,6 +1071,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val composingNow = composing.isNotEmpty() || chinesePreedit.isNotEmpty()
         val hasChips = offer != null && QuickPaste.chips(offer, numberField, imageField).isNotEmpty()
         quickStripWanted = settings.clipboard.quickPaste &&
+            clipboardAllowedHere() &&
             hasChips &&
             notice == null &&
             !composingNow &&
@@ -1697,11 +1710,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /** Clears librime and commits [text] directly in Chinese mode after a `→ 日` switch. */
     private fun applyChineseScriptSwitch(text: String) {
+        val serial = fieldSerial
+        val askedMode = mode
         showKeyboard()
         quick = null
         engine.post {
             if (rimeReady) Rime.clear()
             main.post {
+                if (serial != fieldSerial || mode != askedMode) return@post
                 currentInputConnection?.commitText(text, 1)
                 chinesePreedit = ""
                 chineseInput = ""
@@ -1986,11 +2002,17 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (!usesRime || direct) return
         val rimeIndex = rimeIndexes.getOrElse(index) { index }
         if (rimeIndex < 0) return
+        val serial = fieldSerial
+        val askedMode = mode
         rimeAsked++
         engine.post {
             val removed = rimeReady && Rime.deleteCandidate(rimeIndex)
             val state = rimeState(true)
             main.post {
+                if (serial != fieldSerial || mode != askedMode) {
+                    rimeAnswered++
+                    return@post
+                }
                 applyChinese(state, 0)
                 if (removed) showNotice(getString(R.string.bar_forgotten))
             }
@@ -2298,6 +2320,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         pinnedHere.value = remembered?.pinned
         appScript = remembered?.script
         applyEngineSettings()
+        lastMayPersonalize = mayPersonalize
+        resetFieldState()
         // The mode this field starts in may have its own theme (PLAN §11.4); the interface
         // language may have changed since the keyboard was last open (B8).
         checkLanguage()
@@ -2307,6 +2331,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         updateAutoCaps()
         aiUndo = null
         refresh(0)
+        updateQuickStrip()
         // Clips copied while the keyboard was away; the clip's timestamp makes a seen one a no-op.
         onClip()
         // Back from the AI screen with a confirmed suggestion; after the field's connection settles.
@@ -2348,6 +2373,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         taps.clear()
         clearChinese()
         fieldSerial++
+        resetFieldState()
         super.onFinishInputView(finishingInput)
     }
 
@@ -2437,6 +2463,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             taps.clear()
             clearChinese()
             fieldSerial++
+            mixedUndo = null
+            mixedLearned = null
             previousWord = null
             refresh(0)
         }
@@ -2477,10 +2505,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         // back (PLAN §5.6); off (the default, B9) it deletes as usual. Any other key ends that.
         val undo = mixedUndo
         mixedUndo = null
-        if (undo != null && settings.backspaceRestores && action == KeyAction.Backspace && composing.isEmpty() && mode == Mode.MIXED && !direct &&
-            ic.getTextBeforeCursor(undo.length, 0)?.toString() == undo
+        if (undo != null && undo.first == fieldSerial && settings.backspaceRestores && action == KeyAction.Backspace && composing.isEmpty() && mode == Mode.MIXED && !direct &&
+            ic.getTextBeforeCursor(undo.second.length, 0)?.toString() == undo.second
         ) {
-            return undoMixed(undo)
+            return undoMixed(undo.second)
         }
         if (action != KeyAction.Shift) shiftState.cancelDoubleTap()
         emojiSearch?.let { if (searchKey(action, it)) return }
@@ -2692,8 +2720,16 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     rimeKey(c.code, downTime) { ic.commitText(action.text, 1) }
                 } else {
                     // Punctuation, digits and capitals commit the top candidate first.
+                    val serial = fieldSerial
+                    val askedMode = mode
                     rimeKey(SPACE, downTime, onlyIfComposing = true) {}
-                    engine.post { main.post { typePunctuation(ic, action.text) } }
+                    engine.post {
+                        main.post {
+                            if (serial == fieldSerial && mode == askedMode) {
+                                currentInputConnection?.let { conn -> typePunctuation(conn, action.text) }
+                            }
+                        }
+                    }
                 }
                 shiftState.consumeOnce()
             }
@@ -2716,6 +2752,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * only the candidates of a result that a later key already superseded are not drawn.
      */
     private fun rimeKey(keycode: Int, downTime: Long, onlyIfComposing: Boolean = false, whileComposing: Int? = null, fallback: () -> Unit) {
+        val serial = fieldSerial
+        val askedMode = mode
         rimeAsked++
         engine.post {
             val started = SystemClock.uptimeMillis()
@@ -2726,6 +2764,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             val state = rimeState(handled)
             val work = SystemClock.uptimeMillis() - started
             main.post {
+                if (serial != fieldSerial || mode != askedMode) {
+                    rimeAnswered++
+                    return@post
+                }
                 if (downTime != 0L) Probe.engineWork.add(work)
                 applyChinese(state, downTime)
                 if (!state.handled && !skip) fallback()
@@ -2872,7 +2914,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Drops librime's composition without committing (the field keeps what it shows). */
     private fun clearChinese() {
         quick = null
-        if (chinesePreedit.isEmpty() && chineseCandidates.isEmpty()) return
+        if (chinesePreedit.isEmpty() && chineseCandidates.isEmpty() && rimeAsked == rimeAnswered) return
         chinesePreedit = ""
         chineseInput = ""
         chineseCandidates = emptyList()
@@ -3027,10 +3069,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 // An emoji or the letters as typed: either replaces the whole composition.
                 val text = candidates.getOrNull(index) ?: return
                 // Also an idiom's completion or a quick-input conversion (PLAN §10.4, §10.8).
+                val serial = fieldSerial
+                val askedMode = mode
                 quick = null
                 engine.post {
                     if (rimeReady) Rime.clear()
                     main.post {
+                        if (serial != fieldSerial || mode != askedMode) return@post
                         currentInputConnection?.commitText(text, 1)
                         chinesePreedit = ""
                         chineseCandidates = emptyList()
@@ -3040,11 +3085,19 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 }
                 return
             }
+            val serial = fieldSerial
+            val askedMode = mode
             rimeAsked++
             engine.post {
                 val handled = rimeReady && Rime.selectCandidate(rimeIndex)
                 val state = rimeState(handled)
-                main.post { applyChinese(state, 0) }
+                main.post {
+                    if (serial != fieldSerial || mode != askedMode) {
+                        rimeAnswered++
+                        return@post
+                    }
+                    applyChinese(state, 0)
+                }
             }
             return
         }
@@ -3269,7 +3322,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             englishToKanji = m.cross.englishToKanji,
             englishToKatakana = m.cross.englishToKatakana,
             wholeSentence = m.cross.wholeSentence,
-            incognito = settings.incognito || sensitive || locked,
+            incognito = this.incognito || sensitive || locked,
             abbreviation = m.abbreviation,
             japaneseFuzzy = JapaneseFuzzyRule.mask(settings.japaneseFuzzy),
             chineseWeight = m.weightChinese - d.weightChinese,
@@ -3309,7 +3362,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val options = mixedOptions()
         mixedLatest = gen
         // The text before a new composition, never from a field that may leave no trace.
-        val before = if (raw.length != 1) null else if (options.incognito) "" else
+        val before = if (raw.length != 1) null else if (!mayPersonalize) "" else
             currentInputConnection?.getTextBeforeCursor(MIXED_CONTEXT, 0)?.toString().orEmpty().removeSuffix(raw)
         mixedHeld = true
         engine.post {
@@ -3551,9 +3604,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     mixedLatest = gen
                     takes(gen, 1)
                     showMixed(next, remainder, SystemClock.uptimeMillis(), nextTarget)
-                    mixedUndo = text.takeIf { it.isNotEmpty() }
+                    mixedUndo = text.takeIf { it.isNotEmpty() }?.let { serial to it }
                     mixedLearned = null
-                    if (candidate != null && !options.incognito) {
+                    if (candidate != null && mayPersonalize && !options.incognito) {
                         val store = MixedLearning.get(this)
                         val before = store.current
                         store.update { it.committed(raw, candidate, System.currentTimeMillis()) }
@@ -3578,11 +3631,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 previousWord = null
                 refresh(0)
                 // Backspace as the very next key takes this commit back.
-                mixedUndo = text.takeIf { serial == fieldSerial && then.isEmpty() && it.isNotEmpty() }
+                mixedUndo = if (serial == fieldSerial && then.isEmpty() && text.isNotEmpty()) serial to text else null
                 // Learn the reading, except where the field may leave no trace (PLAN §14): a
                 // sensitive field, one that asks for no learning, incognito, before the first unlock.
                 mixedLearned = null
-                if (candidate != null && serial == fieldSerial && !options.incognito) {
+                if (candidate != null && serial == fieldSerial && mayPersonalize && !options.incognito) {
                     val store = MixedLearning.get(this)
                     val before = store.current
                     store.update { it.committed(raw, candidate, System.currentTimeMillis()) }
@@ -3674,7 +3727,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             englishToKanji = c.englishToKanji,
             englishToKatakana = c.englishToKatakana,
             wholeSentence = c.wholeSentence,
-            incognito = settings.incognito || sensitive || locked,
+            incognito = this.incognito || sensitive || locked,
             abbreviation = false,
             japaneseFuzzy = fuzzy,
             chinese = false,
@@ -4300,6 +4353,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 composing.clear()
                 taps.clear()
                 clearJapanese()
+                val serial = fieldSerial
+                val askedMode = mode
                 rimeAsked++
                 engine.post {
                     val state = if (rimeReady) {
@@ -4309,6 +4364,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                         rimeState(false)
                     }
                     main.post {
+                        if (serial != fieldSerial || mode != askedMode) {
+                            rimeAnswered++
+                            return@post
+                        }
                         if (state.preedit.isEmpty()) currentInputConnection?.commitText(letters, 1)
                         applyChinese(state, 0)
                         refresh(0)
@@ -4359,6 +4418,37 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private val incognito get() = settings.incognito || appSettings.value.incognito
 
     /**
+     * Single source of truth for whether this field may read context, apply personal history, or
+     * record learned readings (T12-C02, PLAN §9.11, §14).
+     */
+    private val mayPersonalize get() = !sensitive && !incognito && !direct && !locked
+
+    /** Clears per-field undo, cached Mixed snapshot, and native context/undo on the engine thread. */
+    private fun resetFieldState() {
+        mixedUndo = null
+        mixedLearned = null
+        previousWord = null
+        mixedHeld = false
+        mixedSnapshot = null
+        mixedIndexes = emptyList()
+        mixedFocus = null
+        mixedSpan = null
+        val opts = mixedOptions()
+        engine.post { if (mixed.open) mixed.resetField(opts) }
+    }
+
+    /** Flushes per-field and native personalization state immediately whenever [mayPersonalize] drops to false. */
+    private fun syncPrivacyState() {
+        val now = mayPersonalize
+        if (lastMayPersonalize && !now) {
+            fieldSerial++
+            resetFieldState()
+        }
+        lastMayPersonalize = now
+        updateQuickStrip()
+    }
+
+    /**
      * Whether the current app's own settings (a fixed mode, its script, no learning, code) may be
      * kept: not in sensitive or direct fields and not in incognito mode. An app with learning
      * turned off keeps them, so that switch can be turned back on.
@@ -4379,6 +4469,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         memory()?.update { m -> m.withApp(app) { change(it) } }
         currentInputEditorInfo?.let { field = appField(Fields.of(it.inputType, it.hintText ?: it.label)) }
         applyEngineSettings()
+        syncPrivacyState()
         refresh(0)
     }
 

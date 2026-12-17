@@ -107,4 +107,20 @@ class QuickPasteTest {
         q.offer(c1)
         assertNull(q.current(t0 + 1_500, "pkg.b#2"))
     }
+
+    @Test
+    fun olderTimestampOfferDoesNotOverwriteNewer() { // T12-C04
+        val q = QuickPaste()
+        val newer = copied("newer", 2_000L)
+        val older = copied("older", 1_500L)
+        q.offer(newer)
+        q.offer(older)
+        assertSame(newer, q.current(2_100L))
+        q.done()
+        q.offer(copied("late-older", 1_800L))
+        assertNull(q.current(2_200L))
+        val newest = copied("newest", 2_500L)
+        q.offer(newest)
+        assertSame(newest, q.current(2_600L))
+    }
 }

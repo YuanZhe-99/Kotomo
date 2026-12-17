@@ -108,6 +108,7 @@ std::optional<Lang> ContextLanguage(std::string_view context) {
 
 Options Session::Biased() const {
   Options options = options_;
+  if (options_.incognito) return options;
   if (const auto lang = ContextLanguage(context_)) {
     options.bias[static_cast<int>(*lang)] -= options.costs.context;
   }
@@ -196,6 +197,7 @@ Snapshot Session::Handle(const Request& request) {
       composition_.clear();
       touches_.clear();
       locks_.clear();
+      undo_.reset();
       break;
     case Command::kOptions:
       options_.level = static_cast<Level>(request.level);
@@ -206,13 +208,17 @@ Snapshot Session::Handle(const Request& request) {
       options_.incognito = request.switches & kSwitchIncognito;
       options_.abbreviation = request.switches & kSwitchAbbreviation;
       options_.japanese_fuzzy = request.fuzzy;
+      if (options_.incognito) {
+        context_.clear();
+        undo_.reset();
+      }
       for (int i = 0; i < 3; ++i) {
         options_.targets[i] = request.targets & (1 << i);
         options_.bias[i] = -kWeightStep * request.weight[i];
       }
       break;
     case Command::kContext:
-      context_ = request.text;
+      context_ = options_.incognito ? std::string() : request.text;
       break;
     case Command::kSelect:
       if (answers_last && last_focus_end_ == 0 && request.index < last_.size()) {

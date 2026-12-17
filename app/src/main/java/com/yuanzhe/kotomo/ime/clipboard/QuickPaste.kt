@@ -65,6 +65,8 @@ class QuickPaste(private val windowMs: Long = WINDOW_MS) {
     private val state = MutableStateFlow<Copied?>(null)
     /** The clip whose strip was last pasted or closed, so the same clip is not offered twice. */
     private var finished: Copied? = null
+    /** Highest clip timestamp accepted so far, preventing stale async offers from replacing newer ones (T12-C04). */
+    private var latestAtUtcMs = Long.MIN_VALUE
     /** Fields where typing began while the current clip was offered. */
     private val suppressedFields = HashSet<String>()
 
@@ -73,11 +75,13 @@ class QuickPaste(private val windowMs: Long = WINDOW_MS) {
 
     /**
      * Offers [copied] on the strip, replacing an older offer.
-     * Notes: ignored when that same clip was already pasted or closed; a different clip clears
-     * prior per-field typing suppressions so new copies still appear in non-empty fields.
+     * Notes: ignored when that same clip was already pasted or closed, or when its timestamp is
+     * strictly older than a clip already accepted; a different clip clears prior per-field typing
+     * suppressions so new copies still appear in non-empty fields.
      */
     fun offer(copied: Copied) {
-        if (copied == finished) return
+        if (copied == finished || copied.atUtcMs < latestAtUtcMs) return
+        if (copied.atUtcMs > latestAtUtcMs) latestAtUtcMs = copied.atUtcMs
         if (copied != state.value) suppressedFields.clear()
         state.value = copied
     }
@@ -108,7 +112,10 @@ class QuickPaste(private val windowMs: Long = WINDOW_MS) {
     /** Removes the offer after it was pasted or closed; that clip is not offered again. */
     fun done() {
         suppressedFields.clear()
-        finished = state.value ?: finished
+        state.value?.let {
+            finished = it
+            if (it.atUtcMs > latestAtUtcMs) latestAtUtcMs = it.atUtcMs
+        }
         state.value = null
     }
 

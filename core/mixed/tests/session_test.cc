@@ -450,5 +450,43 @@ int main() {
   Check(!all_hold(s, "トショカン", 0) && Place(s, "図書館本") >= 0, "V10-lock-text-restore");
   Send(&session, Command::kClear);
 
+  // T12-C01: enabling incognito clears prior context (without needing an explicit empty kContext),
+  // ignores context while incognito, and does not reuse the old context after exiting incognito.
+  {
+    Session with_ctx(engines, *lexicon);
+    Session clean(engines, *lexicon);
+    with_ctx.Handle({.generation = ++generation, .command = Command::kContext, .text = "これは本"});
+    Send(&with_ctx, Command::kClear);
+    with_ctx.Handle({.generation = ++generation, .command = Command::kOptions, .switches = kSwitchAll});
+    const Snapshot a = with_ctx.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
+    clean.Handle({.generation = ++generation, .command = Command::kOptions, .switches = kSwitchAll});
+    const Snapshot b = clean.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
+    Check(a.candidates == b.candidates, "T12-C01-incognito-ignores-prior-context");
+    // Context sent while incognito is discarded too.
+    with_ctx.Handle({.generation = ++generation, .command = Command::kContext, .text = "これは本"});
+    const Snapshot during = with_ctx.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
+    Check(during.candidates == b.candidates, "T12-C01-incognito-drops-incoming-context");
+    with_ctx.Handle({.generation = ++generation, .command = Command::kOptions});
+    const Snapshot after = with_ctx.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
+    Check(after.candidates == no_context.candidates, "T12-C01-exit-incognito-no-stale-context");
+  }
+
+  // T12-C03: kClear and switching to incognito drop the pending native undo state.
+  {
+    Session isolated(engines, *lexicon);
+    const Snapshot shown_shu = isolated.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
+    const Snapshot committed = isolated.Handle({.generation = ++generation, .command = Command::kSelect,
+                                                .shown = shown_shu.generation, .index = 0});
+    Check(!committed.commit.empty(), "T12-C03-setup-commit");
+    Send(&isolated, Command::kClear);
+    const Snapshot after_clear = Send(&isolated, Command::kUndo);
+    Check(after_clear.input.empty() && isolated.composition().empty(), "T12-C03-clear-drops-undo");
+    const Snapshot again = isolated.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
+    isolated.Handle({.generation = ++generation, .command = Command::kSelect, .shown = again.generation, .index = 0});
+    isolated.Handle({.generation = ++generation, .command = Command::kOptions, .switches = kSwitchAll});
+    const Snapshot after_incog = Send(&isolated, Command::kUndo);
+    Check(after_incog.input.empty() && isolated.composition().empty(), "T12-C03-incognito-drops-undo");
+  }
+
   return kotomo::mixed::test::Result();
 }
