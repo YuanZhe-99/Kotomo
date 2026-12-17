@@ -131,15 +131,56 @@ void Session::AddKeyCorrections(const Options& options, Snapshot* snapshot) cons
   std::stable_sort(near.begin(), near.end(), [](const NearKey& a, const NearKey& b) { return a.margin < b.margin; });
   if (near.size() > kKeyVariants) near.resize(kKeyVariants);
   std::vector<Candidate> corrected;
+  // T08-P01: look up blocks/boosts under the original typed spelling, not the neighbour variant.
+  std::string orig_key;
+  orig_key.reserve(composition_.size());
+  for (const char c : composition_) {
+    if (c >= 'A' && c <= 'Z') orig_key.push_back(static_cast<char>(c - 'A' + 'a'));
+    else if (c >= 'a' && c <= 'z') orig_key.push_back(c);
+  }
+  const auto orig_adjust = [&](std::string_view text) -> int32_t {
+    if (options.incognito || learned_.empty()) return 0;
+    const auto it = learned_.find(orig_key + '\t' + std::string(text));
+    return it == learned_.end() ? 0 : it->second;
+  };
   for (const NearKey& key : near) {
     std::string variant = composition_;
     variant[key.at] = key.key;
-    Snapshot other = Coordinator(engines_, lexicon_, options, &learned_).Convert(variant, snapshot->generation, locks_);
+    Snapshot other = Coordinator(engines_, lexicon_, options, nullptr).Convert(variant, snapshot->generation, locks_);
     if (other.candidates.empty()) continue;
     Candidate& best = other.candidates.front();
-    best.cost += options.costs.key_correction + options.costs.key_correction_step * key.margin;
+    const int32_t adj = orig_adjust(best.text);
+    if (adj == kBlocked) continue;
+    best.cost += options.costs.key_correction + options.costs.key_correction_step * key.margin + adj;
+    if (adj < 0) best.flags |= kLearned;
     best.flags |= kFuzzy;
     corrected.push_back(std::move(best));
+  }
+  if (!corrected.empty() && snapshot->candidates.empty() && !composition_.empty()) {
+    // T08-P01: when the original spelling yields no candidates, keep the raw spelling first so a
+    // key correction remains a suggestion rather than hijacking slot 0.
+    const int32_t min_cost = std::min_element(
+        corrected.begin(), corrected.end(),
+        [](const Candidate& a, const Candidate& b) { return a.cost < b.cost; })->cost;
+    const Lang raw_lang = options.targets[static_cast<int>(Lang::kEnglish)]
+                              ? Lang::kEnglish
+                              : options.targets[static_cast<int>(Lang::kJapanese)]
+                                    ? Lang::kJapanese
+                                    : Lang::kChinese;
+    snapshot->candidates.push_back(Candidate{
+        .text = composition_,
+        .target = raw_lang,
+        .cost = min_cost - 1,
+        .flags = kSentence,
+        .pieces = {Piece{
+            .begin = 0,
+            .end = static_cast<uint16_t>(composition_.size()),
+            .text = composition_,
+            .reading = orig_key,
+            .typed = raw_lang,
+            .origin = Origin::kRule,
+        }},
+    });
   }
   for (Candidate& candidate : corrected) {
     const bool known = std::any_of(snapshot->candidates.begin(), snapshot->candidates.end(),

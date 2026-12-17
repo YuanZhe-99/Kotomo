@@ -555,5 +555,34 @@ int main() {
     }
   }
 
+  // T08-P01: when the original spelling has no exact candidate, it stays at index 0 ahead of a
+  // key correction; blocks/boosts on corrections are checked under the original spelling, not the
+  // neighbour spelling.
+  {
+    Session corr(engines, *lexicon);
+    const auto edge = [&corr](const char* word, int16_t last_x) {
+      Send(&corr, Command::kClear);
+      Snapshot out;
+      for (const char* c = word; *c; ++c) {
+        out = corr.Handle({.generation = ++generation, .command = Command::kKey,
+                           .code_point = static_cast<uint32_t>(*c),
+                           .x = static_cast<int16_t>(c[1] ? -1 : last_x), .y = static_cast<int16_t>(c[1] ? -1 : 225)});
+      }
+      return out;
+    };
+    const Snapshot raw_first = edge("bool", 855);
+    Check(!raw_first.candidates.empty() && raw_first.candidates[0].text == "bool" &&
+              Place(raw_first, "book") == 1 && (raw_first.candidates[1].flags & kFuzzy),
+          "T08-P01-raw-spelling-stays-first");
+    // Blocking the neighbour spelling `book` does not suppress the correction for `bool`.
+    corr.Handle({.generation = ++generation, .command = Command::kLearn,
+                 .text = "book", .chosen = "book", .adjust = kBlocked});
+    Check(Place(edge("bool", 855), "book") == 1, "T08-P01-neighbour-block-does-not-leak");
+    // Blocking `bool -> book` hides the correction under the original spelling.
+    corr.Handle({.generation = ++generation, .command = Command::kLearn,
+                 .text = "bool", .chosen = "book", .adjust = kBlocked});
+    Check(Place(edge("bool", 855), "book") < 0, "T08-P01-original-block-hides-correction");
+  }
+
   return kotomo::mixed::test::Result();
 }

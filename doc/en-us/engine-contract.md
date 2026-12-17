@@ -108,9 +108,10 @@ and drops the cache once the composition is empty.
 A key that arrives with a touch position near the edge of its key (within 50 units of being as
 close to a neighbouring key: the outer quarter of the key on that side) also gets the composition read with that neighbour: the best
 candidate of at most two such readings is added, marked fuzzy, with a penalty starting at 2500.
-`AddKeyCorrections` keeps an existing first candidate ahead of a correction. An empty list can
-still get a correction as its first item. Lookup uses the neighboring spelling, so blocking a
-correction under the original spelling can miss it. Keys without a position convert as typed.
+`AddKeyCorrections` keeps an existing first candidate ahead of a correction, and inserts the raw
+typed spelling at index 0 when the original spelling produced no candidates so a correction never
+hijacks slot 0. Blocks and learned adjustments for corrections are checked under the original
+composition rather than the neighboring spelling (`T08-P01`). Keys without a position convert as typed.
 
 A last syllable that is still being typed converts too, so the candidates do not vanish between
 two keys. In a Chinese sentence the last letters may be an unfinished pinyin syllable (`shur`,
