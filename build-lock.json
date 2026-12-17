@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "checked": "2026-11-11",
+  "checked": "2026-12-16",
   "toolchain": {
     "jdk": "21",
     "gradle": {
-      "version": "9.9.1",
-      "distribution": "https://services.gradle.org/distributions/gradle-9.9.1-bin.zip",
-      "sha256": "d8a18a7a841dd5df825d35a685fad6f2d7f12ac0c280e57b67c27b4a520ba228"
+      "version": "9.9.4",
+      "distribution": "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip",
+      "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
     },
-    "androidGradlePlugin": "9.5.2",
-    "kotlin": "2.4.21",
-    "composeBom": "2026.09.00",
+    "androidGradlePlugin": "9.5.3",
+    "kotlin": "2.5.0",
+    "composeBom": "2026.12.00",
     "compileSdk": "37.2",
     "targetSdk": 37,
     "minSdk": 26,
@@ -39,8 +39,8 @@
     },
     "librime": {
       "url": "https://github.com/rime/librime",
-      "tag": "1.17.0",
-      "commit": "33e78140250125871856cdc5b42ddc6a5fcd3cd4"
+      "tag": "1.18.0",
+      "commit": "1c0a468e7fff2b2763400abe1e892ed66d08b00e"
     },
     "leveldb": {
       "url": "https://github.com/google/leveldb",
@@ -147,14 +147,14 @@
       }
     },
     "cc-cedict": {
-      "version": "2026-12-06T07:40:29Z",
+      "version": "2026-12-15T21:47:50Z",
       "url": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip",
-      "sha256": "219aadeb08da6106d6fb03ceebff1517a904a07dd0246bf4c4cba0d6f177e109"
+      "sha256": "8bd7c794007e86e608e583adc1bdcfc37e473790011e6bcbcdc97a58433f51d1"
     },
     "jmdict-eng": {
-      "version": "jmdict-simplified 3.6.2+20261109214828 (JMdict 2026-11-09)",
-      "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261109214828/jmdict-eng-3.6.2%2B20261109214828.json.zip",
-      "sha256": "6499b5ff4f6c57878a9e01e4df8d2c33ab1a8a3d649ca64e9b45d3885d645fb6"
+      "version": "jmdict-simplified 3.6.2+20261215195728 (JMdict 2026-12-15)",
+      "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261215195728/jmdict-eng-3.6.2%2B20261215195728.json.zip",
+      "sha256": "33e3d534d8d00eb3fafc3092c42d6fc89007ab6c7fc1d287e951bea7e2692ce2"
     },
     "english-wordlist": {
       "url": "https://codeberg.org/Helium314/aosp-dictionaries/raw/commit/ff0cd52be8d9530200fefe8b296c53d4f662091e/wordlists/main_en_US__experimental.combined",
@@ -171,19 +171,19 @@
     },
     "rime-luna-pinyin": {
       "url": "https://github.com/rime/rime-luna-pinyin",
-      "commit": "56b934b099dfbeab842320f13aa8b461a6ab3e42"
+      "commit": "f37b542c8cc41e79682e5e3040154ce6e3f17ff8"
     },
     "rime-prelude": {
       "url": "https://github.com/rime/rime-prelude",
-      "commit": "082425ea0684bca36474415d4a0e8db9b016487e"
+      "commit": "f84155789a78912f7b7dada7549618a7146345b7"
     },
     "rime-essay": {
       "url": "https://github.com/rime/rime-essay",
-      "commit": "054920de4f54c9e5994276a96a4fc2a35cb51aa3"
+      "commit": "231c194e114d0cdd33cb8efb436d31faac55b8bc"
     },
     "rime-stroke": {
       "url": "https://github.com/rime/rime-stroke",
-      "commit": "1e8fff9b9494ddec23b0cbc526bcfd8171a6fd48"
+      "commit": "f82e1d854e8bed022a743e6bbdeb798b6193ce07"
     },
     "rime-ice": {
       "version": "2026.06.30",
@@ -201,13 +201,13 @@
       }
     },
     "rime-frost": {
-      "version": "1.0.4",
-      "commit": "89ad92e450f9a5f4dcc2de67ba28004f9af0cc1e",
-      "base": "https://raw.githubusercontent.com/gaboolic/rime-frost/89ad92e450f9a5f4dcc2de67ba28004f9af0cc1e/",
+      "version": "1.0.6",
+      "commit": "ef60dadd8bec975279adc13407bb7642472dffce",
+      "base": "https://raw.githubusercontent.com/gaboolic/rime-frost/ef60dadd8bec975279adc13407bb7642472dffce/",
       "license": "GPL-3.0",
       "sha256": {
-        "cn_dicts/base.dict.yaml": "4c63b8c2344ffdaa7694208b853f19474215329cf27ca70f4bee16652d4df08c",
-        "cn_dicts/ext.dict.yaml": "65a893156d48ae17bfe1562f49ddb29cbffb2e72e9c5c42f52ef95b0533d198a",
+        "cn_dicts/base.dict.yaml": "db5825b653107eb349627d39ae74833208e06d52eb0231ce10c3bb59b94e4f86",
+        "cn_dicts/ext.dict.yaml": "44b78e4feb8a3b302298844061626aa4e2194901b8ed4ee6acec84261b6aa90d",
         "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
       }
     },
@@ -264,18 +264,18 @@
       }
     },
     "mozcdic-ut": {
-      "version": "2026-11-03",
+      "version": "2026-12-16",
       "commits": {
-        "mozcdic-ut-place-names": "7e2b4422837846ea2e78d1a34856d95001d5941a",
-        "mozcdic-ut-personal-names": "3da38e0187c5db754c420a5733ae95640652323c",
-        "mozcdic-ut-jawiki": "cd3c637e2e41042da3d66e6268891d619eb8951f"
+        "mozcdic-ut-place-names": "e2383cdb232f5624db02be8f445f4f63f95ecc43",
+        "mozcdic-ut-personal-names": "c2e80bb45d14fb546dc46c8b414662c1eeb73bf5",
+        "mozcdic-ut-jawiki": "365cfde5ccc60a9fd980a15d83d30572f4839e4b"
       },
       "base": "https://raw.githubusercontent.com/utuhiro78/<repository>/<commit>/",
       "license": "place-names public domain (Japan Post ZIP code data); personal-names Apache-2.0; jawiki CC BY-SA 4.0",
       "sha256": {
-        "mozcdic-ut-place-names.txt.bz2": "addad60898216af8a1736fdef7508ec7e60e709979044ad2f40609959401c688",
-        "mozcdic-ut-personal-names.txt.bz2": "fa542ba4a2105af1f86608fa08721c4d1af298a1330e90c7e3046a4a1239f6c1",
-        "mozcdic-ut-jawiki.txt.bz2": "0a90916bd50f9945eeb2eef9878ff3b49801e1fcbcc57360fef99cdbbe5a9a59"
+        "mozcdic-ut-place-names.txt.bz2": "229e21c29c9ce5ccffd61183f97700f2625ffc65685d1fc6cdc3bb86b313728e",
+        "mozcdic-ut-personal-names.txt.bz2": "fde7081b6ba021d6b3dffcd3f81f82a9cc6811fe62fa18738e9de02f21ee69cc",
+        "mozcdic-ut-jawiki.txt.bz2": "5095969ed038d497347739f023dd16d93a25dfa0950ec9261a6284636c980396"
       }
     },
     "scowl": {

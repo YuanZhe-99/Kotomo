@@ -44,7 +44,7 @@ internal data class Credit(
 
 /** Lists the code Kotomo is built from, as in `doc/en-us/third-party.md`. */
 internal val CODE = listOf(
-    Credit("librime", "1.17.0", "BSD-3-Clause (darts-clone BSD-2-Clause, utf8-cpp BSL-1.0)", R.string.use_librime, "https://github.com/rime/librime"),
+    Credit("librime", "1.18.0", "BSD-3-Clause (darts-clone BSD-2-Clause, utf8-cpp BSL-1.0)", R.string.use_librime, "https://github.com/rime/librime"),
     Credit("LevelDB", "1.23", "BSD-3-Clause", R.string.use_leveldb, "https://github.com/google/leveldb"),
     Credit("marisa-trie", "0.3.1", "BSD-2-Clause", R.string.use_marisa, "https://github.com/s-yata/marisa-trie"),
     Credit("yaml-cpp", "0.9.0", "MIT", R.string.use_yaml, "https://github.com/jbeder/yaml-cpp"),
@@ -58,7 +58,7 @@ internal val CODE = listOf(
     Credit("Protocol Buffers", "34.1", "BSD-3-Clause", R.string.use_mozc_deps, "https://github.com/protocolbuffers/protobuf"),
     Credit("AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines, okio", "", "Apache-2.0", R.string.use_androidx, "https://developer.android.com/jetpack/androidx", "https://www.apache.org/licenses/LICENSE-2.0"),
     Credit("Material Icons", "", "Apache-2.0", R.string.use_material_icons, "https://github.com/google/material-design-icons", "https://www.apache.org/licenses/LICENSE-2.0"),
-    Credit("Google ML Kit: GenAI proofreading, rewriting and prompt, on-device translation, digital ink recognition", "1.0.0-beta1; prompt 1.0.0-beta5; translate 17.0.3; digital ink 19.0.0", "ML Kit Terms of Service", R.string.use_mlkit, "https://developers.google.com/ml-kit", "https://developers.google.com/ml-kit/terms"),
+    Credit("Google ML Kit: GenAI proofreading, rewriting and prompt, on-device translation, digital ink recognition", "1.0.0-beta1; prompt 1.0.0; translate 17.0.3; digital ink 19.0.0", "ML Kit Terms of Service", R.string.use_mlkit, "https://developers.google.com/ml-kit", "https://developers.google.com/ml-kit/terms"),
     Credit("MyApps conventions (Kyokai, MyApps-AI)", "", "AGPL-3.0, GPL-3.0", R.string.use_myapps, "https://github.com/YuanZhe-99/Kyokai"),
 )
 
@@ -82,7 +82,7 @@ internal val DATA = listOf(
         "https://www.unicode.org/license.txt", holder = "© Unicode, Inc.", notes = listOf(R.string.note_build_input),
     ),
     Credit(
-        "CC-CEDICT", "2026-11-11", "CC BY-SA 4.0", R.string.use_cedict, "https://www.mdbg.net/chinese/dictionary?page=cc-cedict",
+        "CC-CEDICT", "2026-12-15", "CC BY-SA 4.0", R.string.use_cedict, "https://www.mdbg.net/chinese/dictionary?page=cc-cedict",
         "https://creativecommons.org/licenses/by-sa/4.0/", holder = "MDBG; based on CEDICT by Paul Andrew Denisowski",
         notes = listOf(R.string.note_build_input),
     ),
@@ -91,7 +91,7 @@ internal val DATA = listOf(
         "https://www.apache.org/licenses/LICENSE-2.0", notes = listOf(R.string.note_build_input),
     ),
     Credit(
-        "JMdict (through jmdict-simplified 3.6.2)", "2026-12-01", "CC BY-SA 4.0 (EDRDG licence)", R.string.use_jmdict,
+        "JMdict (through jmdict-simplified 3.6.2)", "2026-12-15", "CC BY-SA 4.0 (EDRDG licence)", R.string.use_jmdict,
         "https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project", "https://www.edrdg.org/edrdg/licence.html",
         holder = "© Electronic Dictionary Research and Development Group", notes = listOf(R.string.note_build_input, R.string.note_download),
     ),

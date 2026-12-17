@@ -1,4 +1,4 @@
-# Builds librime 1.17 and its dependencies from the submodules in third_party/ into one shared
+# Builds librime 1.18 and its dependencies from the submodules in third_party/ into one shared
 # library, libkotomo_rime.so, whose only exports are the JNI entry points (jni/exports.map).
 #
 # Android (Gradle's externalNativeBuild, or the NDK toolchain file directly) builds the shared
@@ -133,8 +133,10 @@ target_include_directories(kotomo_librime SYSTEM PUBLIC
   "${rime_src}"
   "${tp}/librime/include"
   "${KOTOMO_BOOST_DIR}")
+# librime 1.18.0's logging.h includes rime_api.h (defining RIME_DLL empty on POSIX), while
+# no_logging.h omits it when logging is disabled.
 target_compile_definitions(kotomo_librime
-  PUBLIC RIME_VERSION="${rime_version}"
+  PUBLIC RIME_VERSION="${rime_version}" RIME_DLL=
   PRIVATE RIME_EXTRA_MODULES= BOOST_DLL_USE_STD_FS)
 target_link_libraries(kotomo_librime PUBLIC yaml-cpp leveldb marisa kotomo_opencc Threads::Threads)
 

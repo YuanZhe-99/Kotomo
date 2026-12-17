@@ -58,7 +58,7 @@ Japanese Dictionary (`FormsPanel`'s `Dict` view) displays an `AI Explain` pill w
   active kana reading, part of speech and optional whole-composition context in memory via
   `AiHandoff.beginExplain` and launches `AiActivity` (`AiExplainScreen`).
 - Users can switch explanation output among Simplified Chinese, Traditional Chinese, English and
-  Japanese (`ExplainLanguage`). Inference uses `com.google.mlkit:genai-prompt` `1.0.0-beta5`
+  Japanese (`ExplainLanguage`). Inference uses `com.google.mlkit:genai-prompt` `1.0.0`
   (`GenAiPrompt`); if AICore reports the model is downloadable, inference waits for an explicit tap
   on Download.
 - Nothing is logged or written to disk, and unconfirmed state clears when `AiActivity` closes.

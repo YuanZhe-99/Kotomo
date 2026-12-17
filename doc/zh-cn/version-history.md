@@ -1,6 +1,6 @@
 # 版本历史
 
-> 2026-12-12 规划时核对了上游，构建锁定版本未变。Mozc 3.35.6354、OpenCC 1.4.2、HeliBoard 4.2、英文词表 `ff0cd52b`、Unihan 18.0.0 和 CLDR 49.0.0 与上游一致。可用的更新包括 librime 1.18.0、JMdict `3.6.2+20261208010459`、CC-CEDICT `2026-12-11T21:45:05Z`、AGP 9.5.3、Gradle 9.9.4、Kotlin 2.5.0、Compose BOM 2026.12.00、Lifecycle 2.11.1 和 ML Kit GenAI Prompt 1.0.0。
+> 2026-12-16 上游升级（未发版，版本号仍为 `0.2.2` / `versionCode` 12）：升级 Gradle `9.9.1` → `9.9.4`、AGP `9.5.2` → `9.5.3`、Kotlin `2.4.21` → `2.5.0`、Compose BOM `2026.09.00` → `2026.12.00`、Lifecycle `2.11.0` → `2.11.1`、Core KTX `1.19.1` → `1.20.0`、ML Kit GenAI Prompt `1.0.0-beta5` → `1.0.0`、librime `1.17.0` → `1.18.0`（`1c0a468e`）、`rime-luna-pinyin`（`f37b542c`）、`rime-prelude`（`f8415578`）、`rime-essay`（`231c194e`）、`rime-stroke`（`f82e1d85`）、JMdict `3.6.2+20261215195728`、CC-CEDICT `2026-12-15T21:47:50Z`、`rime-frost` `1.0.4` → `1.0.6` 与 `mozcdic-ut` `2026-12-16`。核对后未变：Mozc `3.35.6354`、OpenCC `ver.1.4.2`、HeliBoard `v4.2`、LevelDB `1.23`、marisa-trie `v0.3.1`、yaml-cpp `0.9.0`、Boost `1.92.0`、Unihan `18.0.0`、Unicode Emoji `18.0`、CLDR `49.0.0`、`rime-ice` `2026.06.30`、`zhwiki` `0.3.1`、SudachiDict `v20261015`、SCOWLv2 `rel-2026.02.25` 与英文词表 `ff0cd52b`。
 
 ## 0.2.2（2026-12-06）
 

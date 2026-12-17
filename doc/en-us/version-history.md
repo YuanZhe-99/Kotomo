@@ -1,6 +1,6 @@
 # Version history
 
-> Upstream check for planning on 2026-12-12. Build pins unchanged. Mozc 3.35.6354, OpenCC 1.4.2, HeliBoard 4.2, the English word list `ff0cd52b`, Unihan 18.0.0 and CLDR 49.0.0 match upstream. Available updates include librime 1.18.0, JMdict `3.6.2+20261208010459`, CC-CEDICT `2026-12-11T21:45:05Z`, AGP 9.5.3, Gradle 9.9.4, Kotlin 2.5.0, Compose BOM 2026.12.00, Lifecycle 2.11.1 and ML Kit GenAI Prompt 1.0.0.
+> Upstream update on 2026-12-16 (pre-release, `0.2.2` / `versionCode` 12 unchanged): updated Gradle `9.9.1` → `9.9.4`, AGP `9.5.2` → `9.5.3`, Kotlin `2.4.21` → `2.5.0`, Compose BOM `2026.09.00` → `2026.12.00`, Lifecycle `2.11.0` → `2.11.1`, Core KTX `1.19.1` → `1.20.0`, ML Kit GenAI Prompt `1.0.0-beta5` → `1.0.0`, librime `1.17.0` → `1.18.0` (`1c0a468e`), `rime-luna-pinyin` (`f37b542c`), `rime-prelude` (`f8415578`), `rime-essay` (`231c194e`), `rime-stroke` (`f82e1d85`), JMdict `3.6.2+20261215195728`, CC-CEDICT `2026-12-15T21:47:50Z`, `rime-frost` `1.0.4` → `1.0.6`, and `mozcdic-ut` `2026-12-16`. Checked, unchanged: Mozc `3.35.6354`, OpenCC `ver.1.4.2`, HeliBoard `v4.2`, LevelDB `1.23`, marisa-trie `v0.3.1`, yaml-cpp `0.9.0`, Boost `1.92.0`, Unihan `18.0.0`, Unicode Emoji `18.0`, CLDR `49.0.0`, `rime-ice` `2026.06.30`, `zhwiki` `0.3.1`, SudachiDict `v20261015`, SCOWLv2 `rel-2026.02.25`, and English word list `ff0cd52b`.
 
 ## 0.2.2 (2026-12-06)
 

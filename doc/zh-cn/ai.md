@@ -42,7 +42,7 @@ Android 上验证。
 当 `ai.enabled` 开启且当前不处于敏感输入框、直接输入字段、锁定状态或无痕模式时，日语词典（`FormsPanel` 的「词典」视图）会显示「AI 解释」胶囊按钮（ADR-017）。
 
 - 点按「AI 解释」后，键盘通过 `AiHandoff.beginExplain` 在内存中交接当前查询原词（或所选变形）、假名读音、词性与可选组合上下文，并启动 `AiActivity`（`AiExplainScreen`）。
-- 用户可在简体中文、繁体中文、英语与日语之间切换输出语言（`ExplainLanguage`）。推理由 `com.google.mlkit:genai-prompt` `1.0.0-beta5`（`GenAiPrompt`）完成；若模型需下载，则等待用户明确点按“下载”。
+- 用户可在简体中文、繁体中文、英语与日语之间切换输出语言（`ExplainLanguage`）。推理由 `com.google.mlkit:genai-prompt` `1.0.0`（`GenAiPrompt`）完成；若模型需下载，则等待用户明确点按“下载”。
 - 内容不写入日志也不落盘，界面关闭时立即清理内存交接状态。
 
 ## 翻译
