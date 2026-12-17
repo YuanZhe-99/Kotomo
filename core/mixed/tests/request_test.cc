@@ -21,11 +21,11 @@ int main() {
                 .switches = kSwitchEnglishToKanji | kSwitchIncognito | kSwitchAbbreviation, .targets = 2, .weight = {-100, 0, 100},
                 .fuzzy = kFuzzyVoiced | kFuzzyCu};
   samples[5] = {.generation = 6, .command = Command::kContext, .text = "前文"};
-  samples[6] = {.generation = 1ull << 40, .command = Command::kSelect, .shown = 9, .index = 3};
+  samples[6] = {.generation = 1ull << 40, .command = Command::kSelect, .shown = 9, .shown_stage = 1, .index = 3};
   samples[7] = {.generation = 8, .command = Command::kAlternatives, .begin = 3, .end = 9};
   samples[8] = {.generation = 9, .command = Command::kLock, .shown = 8, .index = kAsTyped};
   samples[9] = {.generation = 10, .command = Command::kRestore};
-  samples[10] = {.generation = 11, .command = Command::kCommitPrefix, .shown = 10, .index = 2, .end = 9};
+  samples[10] = {.generation = 11, .command = Command::kCommitPrefix, .shown = 10, .shown_stage = 1, .index = 2, .end = 9};
   samples[11] = {.generation = 12, .command = Command::kUndo};
   samples[12] = {.generation = 13, .command = Command::kLearn, .text = "shu", .chosen = "書", .adjust = -1500};
   samples[13] = {.generation = 14, .command = Command::kRefine};

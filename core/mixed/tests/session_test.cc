@@ -196,7 +196,7 @@ int main() {
             full.candidates[0].text == quick.candidates[0].text && Replaces(full.generation, full.stage, quick.generation, quick.stage),
         "Q7E-stage-1-refines-the-same-generation");
   // What is on screen can be chosen at either stage.
-  s = session.Handle({.generation = ++generation, .command = Command::kSelect, .shown = full.generation, .index = 0});
+  s = session.Handle({.generation = ++generation, .command = Command::kSelect, .shown = full.generation, .shown_stage = full.stage, .index = 0});
   Check(s.commit == full.candidates[0].text && !s.more, "Q7E-select-after-refine");
   // Negative: a short composition is answered in full at once.
   s = session.Handle({.generation = ++generation, .command = Command::kSet, .text = "tushuguan book"});
@@ -486,6 +486,25 @@ int main() {
     isolated.Handle({.generation = ++generation, .command = Command::kOptions, .switches = kSwitchAll});
     const Snapshot after_incog = Send(&isolated, Command::kUndo);
     Check(after_incog.input.empty() && isolated.composition().empty(), "T12-C03-incognito-drops-undo");
+  }
+
+  // T09-C01: stage-aware kSelect preserves Stage 0 candidate identity after kRefine changes slot 0.
+  {
+    Session staged(engines, *lexicon);
+    staged.Handle({.generation = ++generation, .command = Command::kLearn, .text = "yu", .chosen = "语", .adjust = -20000});
+    const Snapshot s0 = staged.Handle({.generation = ++generation, .command = Command::kSet, .text = "yu"});
+    const Snapshot s1 = staged.Handle({.generation = s0.generation, .command = Command::kRefine});
+    Check(s0.stage == 0 && s1.stage == 1 && s0.candidates[0].text == "与" && s1.candidates[0].text == "语",
+          "T09-C01-setup-refine-reorders-top1");
+    // Tapping index 0 of Stage 0 commits "与", not Stage 1's "语".
+    const Snapshot pick0 = staged.Handle({.generation = ++generation, .command = Command::kSelect,
+                                          .shown = s0.generation, .shown_stage = 0, .index = 0});
+    Check(pick0.commit == "与", "T09-C01-select-stage0-after-refine");
+    // Invalid stage commits nothing and keeps the composition intact.
+    const Snapshot s0b = staged.Handle({.generation = ++generation, .command = Command::kSet, .text = "yu"});
+    const Snapshot bad_stage = staged.Handle({.generation = ++generation, .command = Command::kSelect,
+                                              .shown = s0b.generation, .shown_stage = 1, .index = 0});
+    Check(bad_stage.commit.empty() && bad_stage.input == "yu", "T09-C01-missing-stage-refused");
   }
 
   return kotomo::mixed::test::Result();

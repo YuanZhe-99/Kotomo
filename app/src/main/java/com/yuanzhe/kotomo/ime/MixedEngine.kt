@@ -33,6 +33,8 @@ internal class MixedEngine {
     /** The text before the composition the engine was last told. */
     private var context = ""
     private var last: Snapshot? = null
+    /** Stage 0 and Stage 1 snapshots for [last]'s generation, for stage-safe selection (T09-C01). */
+    private var stages = arrayOfNulls<Snapshot>(2)
     /** The engine's last answer listed one span's readings, so [last] must be asked for again. */
     private var spanShown = false
     private var generation = 0L
@@ -80,7 +82,7 @@ internal class MixedEngine {
         for ((key, adjust) in learned) if (told[key] != adjust) answer = c.learn(++generation, key.first, key.second, adjust)
         told = learned
         // Each answer is the whole composition's snapshot under the new history.
-        last = answer
+        record(answer)
         held = answer?.input.orEmpty()
         spanShown = false
     }
@@ -98,6 +100,7 @@ internal class MixedEngine {
         context = ""
         told = emptyMap()
         last = null
+        stages = arrayOfNulls(2)
         spanShown = false
     }
 
@@ -110,7 +113,7 @@ internal class MixedEngine {
         val c = core ?: return
         if (before == context) return
         context = before
-        last = c.context(++generation, before)
+        record(c.context(++generation, before))
         held = last?.input.orEmpty()
     }
 
@@ -124,6 +127,7 @@ internal class MixedEngine {
         held = ""
         context = ""
         last = null
+        stages = arrayOfNulls(2)
         spanShown = false
         if (c != null) {
             if (wanted != null && options != wanted) {
@@ -143,7 +147,7 @@ internal class MixedEngine {
     fun alternatives(raw: String, touches: List<Pair<Int, Int>?>, wanted: Core.Options, begin: Int, end: Int): Snapshot? {
         type(raw, touches, wanted) ?: return null
         val span = core?.alternatives(++generation, begin, end) ?: return null
-        if (span.focused) spanShown = true else last = span
+        if (span.focused) spanShown = true else record(span)
         return span.takeIf { it.focused }
     }
 
@@ -180,13 +184,13 @@ internal class MixedEngine {
     }
 
     /**
-     * Commits the best candidate's pieces of [raw] up to byte [end], a piece boundary inside it.
+     * Commits the candidate [index]'s pieces of [raw] up to byte [end], a piece boundary inside it.
      * Returns: a snapshot whose [Snapshot.commit] is their text and whose input is the rest,
      * still composed with its locks; one with an empty commit when the boundary does not hold.
      */
-    fun commitPrefix(raw: String, touches: List<Pair<Int, Int>?>, wanted: Core.Options, end: Int): Snapshot? {
+    fun commitPrefix(raw: String, touches: List<Pair<Int, Int>?>, wanted: Core.Options, end: Int, index: Int = 0): Snapshot? {
         val shown = type(raw, touches, wanted) ?: return null
-        return answer(core?.commitPrefix(++generation, shown.generation, 0, end))
+        return answer(core?.commitPrefix(++generation, shown.generation, index, end, shown.stage))
     }
 
     /**
@@ -205,10 +209,22 @@ internal class MixedEngine {
         } else {
             refined
         }
-        last = full
+        record(full)
         held = full?.input.orEmpty()
         spanShown = false
         return full
+    }
+
+    /** Stores [snapshot] as [last] and retains its Stage 0/1 copy for its generation. */
+    private fun record(snapshot: Snapshot?) {
+        if (snapshot == null) {
+            last = null
+            stages = arrayOfNulls(2)
+            return
+        }
+        if (last?.generation != snapshot.generation) stages = arrayOfNulls(2)
+        last = snapshot
+        if (snapshot.stage in 0..1 && !snapshot.focused) stages[snapshot.stage] = snapshot
     }
 
     /**
@@ -224,7 +240,7 @@ internal class MixedEngine {
         val c = core ?: return null
         if (options != wanted || spanShown) {
             // Sending the options changes nothing else and answers with the whole composition.
-            last = c.options(++generation, wanted)
+            record(c.options(++generation, wanted))
             options = wanted
             spanShown = false
         }
@@ -239,7 +255,7 @@ internal class MixedEngine {
             held.length == raw.length + 1 && held.startsWith(raw) -> c.backspace(++generation)
             else -> c.set(++generation, raw)
         }
-        last = snapshot
+        record(snapshot)
         held = snapshot?.input.orEmpty()
         return snapshot
     }
@@ -251,41 +267,84 @@ internal class MixedEngine {
      */
     fun refine(): Snapshot? {
         val shown = last?.takeIf { it.more && !spanShown } ?: return null
-        return core?.refine(shown.generation)?.also { last = it }
+        return core?.refine(shown.generation)?.also(::record)
     }
 
-    /** Result of committing or flushing a Mixed candidate: committed text, candidate, and remainder. */
-    data class Commit(val text: String, val candidate: SnapshotCandidate?, val next: Snapshot?)
+    /**
+     * Result of committing or flushing a Mixed candidate: committed text, candidate, post-select
+     * snapshot, and [rejected] when an explicit selection could not be safely matched (the engine's
+     * composition stays intact instead of being cleared, T09-P04).
+     */
+    data class Commit(val text: String, val candidate: SnapshotCandidate?, val next: Snapshot?, val rejected: Boolean = false)
 
     /**
      * Decides what choosing a candidate commits, and selects or clears the engine's composition.
      * Inputs: [raw], [touches] and [wanted] as for [type]; [index] the candidate's index in the
-     * snapshot of [raw], or null for the best candidate; [expected] the text the person tapped,
-     * or null.
-     * Returns: a [Commit] holding the committed text ([expected] when given, otherwise the chosen
-     * candidate's text or [raw] trimmed), the matched [SnapshotCandidate], and the engine's
-     * post-select [Snapshot] (whose [Snapshot.input] holds any unconsumed remainder after a prefix
-     * commit).
-     * Side effects: the engine is told which candidate was chosen when it still holds the
-     * snapshot the choice was made on; nothing is learned here.
+     * snapshot of [raw] (or null for the best candidate); [expected] the text the person tapped
+     * (or null for default commit); [stage] and [shownGeneration] the snapshot identity the tap
+     * came from (contract v11).
+     * Notes: on an explicit selection (`expected != null`), tries the requested `(shownGeneration,
+     * stage, index)` first, then safely relocates `expected` inside the current snapshot of [raw].
+     * If neither matches, does NOT clear the engine and returns `rejected = true` so the caller
+     * preserves the unconsumed composition (T09-P04, T09-C01).
      */
-    fun commit(raw: String, touches: List<Pair<Int, Int>?>, wanted: Core.Options, index: Int?, expected: String?): Commit {
+    fun commit(
+        raw: String,
+        touches: List<Pair<Int, Int>?>,
+        wanted: Core.Options,
+        index: Int?,
+        expected: String?,
+        stage: Int? = null,
+        shownGeneration: Long? = null,
+    ): Commit {
         val snapshot = type(raw, touches, wanted)
         val c = core
-        val chosen = index ?: 0
-        val candidate = snapshot?.candidates?.getOrNull(chosen)
-        val text = candidate?.text
-        val matched = candidate?.takeIf { expected == null || expected == text }
-        var next: Snapshot? = null
-        if (c != null) {
-            next = if (snapshot != null && text != null && matched != null) {
-                c.select(++generation, snapshot.generation, chosen)
-            } else {
-                c.clear(++generation)
-            }
-            last = next
-            held = next?.input.orEmpty()
+        if (c == null || snapshot == null) {
+            return if (expected != null) Commit("", null, snapshot, rejected = true) else Commit(raw.trim(), null, null)
         }
-        return Commit(expected ?: next?.commit?.takeIf { it.isNotEmpty() } ?: text ?: raw.trim(), matched, next)
+        if (expected != null) {
+            val preferred = stage?.takeIf { it in 0..1 && (shownGeneration == null || shownGeneration == snapshot.generation) }
+                ?.let { stages[it]?.takeIf { s -> s.generation == snapshot.generation && s.input == raw } }
+            val exactFromStage = preferred?.let { s ->
+                val i = index ?: 0
+                s.candidates.getOrNull(i)?.takeIf { it.text == expected }?.let { Triple(s.stage, i, it) }
+            }
+            val exactFromCurrent = if (exactFromStage != null) null else {
+                val i = index ?: -1
+                snapshot.candidates.getOrNull(i)?.takeIf { it.text == expected && snapshot.input == raw }
+                    ?.let { Triple(snapshot.stage, i, it) }
+            }
+            val relocated = exactFromStage ?: exactFromCurrent ?: if (snapshot.input == raw) {
+                snapshot.candidates.indexOfFirst { it.text == expected }.takeIf { it >= 0 }
+                    ?.let { Triple(snapshot.stage, it, snapshot.candidates[it]) }
+            } else {
+                null
+            }
+            if (relocated == null) {
+                return Commit("", null, snapshot, rejected = true)
+            }
+            val (pickStage, pickIndex, matched) = relocated
+            val next = c.select(++generation, snapshot.generation, pickIndex, pickStage)
+            if (next == null || next.commit.isEmpty()) {
+                if (next != null) {
+                    record(next)
+                    held = next.input
+                }
+                return Commit("", null, next ?: snapshot, rejected = true)
+            }
+            record(next)
+            held = next.input
+            return Commit(next.commit, matched, next, rejected = false)
+        }
+        val chosen = index ?: 0
+        val candidate = snapshot.candidates.getOrNull(chosen)
+        val next = if (candidate != null) {
+            c.select(++generation, snapshot.generation, chosen, snapshot.stage)
+        } else {
+            c.clear(++generation)
+        }
+        record(next)
+        held = next?.input.orEmpty()
+        return Commit(next?.commit?.takeIf { it.isNotEmpty() } ?: candidate?.text ?: raw.trim(), candidate, next, rejected = false)
     }
 }

@@ -73,6 +73,7 @@ struct Request {
   uint16_t fuzzy = 0;       // kOptions: the Japanese fuzzy rules in force, JapaneseFuzzy bits
   uint64_t shown = 0;       // kSelect, kLock, kCommitPrefix: the generation of the snapshot the
                             // index counts in
+  uint8_t shown_stage = 0;  // kSelect, kCommitPrefix: stage (0 or 1) of `shown` (contract v11)
   uint16_t index = 0;       // kSelect, kCommitPrefix: the candidate; kLock: the candidate or kAsTyped
   uint16_t begin = 0, end = 0;  // kAlternatives, kLockText: the span, byte offsets in the composition;
                                 // kCommitPrefix: `end` is where the committed pieces stop

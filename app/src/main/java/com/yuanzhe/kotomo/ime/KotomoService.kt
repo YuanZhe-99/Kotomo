@@ -2560,7 +2560,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 } else if (mixedOpen && !(letter && !longPress)) {
                     // Punctuation, digits and long-press symbols commit the best candidate first.
                     shiftState.consumeOnce()
-                    commitMixed(null, null, then = action.text)
+                    val top = defaultMixedCandidate()
+                    commitMixed(top.index, top.expected, then = action.text, stage = top.stage, shownGen = top.generation)
                     return
                 } else if ((letter || kana) && !direct && !longPress) {
                     composing.append(action.text)
@@ -2585,7 +2586,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 // Mixed mode (ADR-010, `mixed.space`): space marks a boundary and commits nothing,
                 // unless the person chose that it commits the first candidate.
                 when (settings.mixed.keys.space) {
-                    SpaceKey.COMMIT_FIRST -> return commitMixed(null, null)
+                    SpaceKey.COMMIT_FIRST -> return defaultMixedCandidate().let { commitMixed(it.index, it.expected, stage = it.stage, shownGen = it.generation) }
                     SpaceKey.NEXT -> return nextCandidate()
                     SpaceKey.SEPARATE -> Unit
                 }
@@ -2627,7 +2628,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     clearJapanese()
                 } else if (composing.isNotEmpty() && mode == Mode.MIXED && !direct && settings.mixed.keys.resolveEnter(longPress) == EnterKey.FIRST) {
                     // Enter commits the best candidate (ADR-010); the letters as typed stay a candidate.
-                    commitMixed(null, null)
+                    defaultMixedCandidate().let { commitMixed(it.index, it.expected, stage = it.stage, shownGen = it.generation) }
                     return
                 } else if (composing.isNotEmpty()) {
                     commitComposition()
@@ -2722,7 +2723,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     // Punctuation, digits and capitals commit the top candidate first.
                     val serial = fieldSerial
                     val askedMode = mode
-                    rimeKey(SPACE, downTime, onlyIfComposing = true) {}
+                    rimeCommitDefault(downTime, onlyIfComposing = true) {}
                     engine.post {
                         main.post {
                             if (serial == fieldSerial && mode == askedMode) {
@@ -2733,14 +2734,47 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 }
                 shiftState.consumeOnce()
             }
-            KeyAction.Space -> rimeKey(SPACE, downTime) { typeSpace(downTime) }
+            KeyAction.Space -> rimeCommitDefault(downTime) { typeSpace(downTime) }
             KeyAction.Backspace -> rimeKey(BACKSPACE, downTime) { if (!punctuation.backspace(ic)) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
             // `chinese.enter` / `chinese.enter_long_press`: the letters as typed (librime's Return),
             // or the first candidate (librime's space) while there is a composition.
-            KeyAction.Enter -> rimeKey(RETURN, downTime, whileComposing = SPACE.takeIf { settings.chineseKeys.resolveEnter(longPress) == EnterKey.FIRST }) { editorEnter() }
+            KeyAction.Enter -> if (settings.chineseKeys.resolveEnter(longPress) == EnterKey.FIRST &&
+                rimeAsked == rimeAnswered && chinesePreedit.isNotEmpty() && (rimeIndexes.firstOrNull { it >= 0 } ?: 0) > 0
+            ) {
+                rimeCommitDefault(downTime) { editorEnter() }
+            } else {
+                rimeKey(RETURN, downTime, whileComposing = SPACE.takeIf { settings.chineseKeys.resolveEnter(longPress) == EnterKey.FIRST }) { editorEnter() }
+            }
             else -> return false
         }
         return true
+    }
+
+    /**
+     * Commits the first displayed Chinese candidate when [rimeIndexes] promoted an entry past index
+     * 0 and no earlier Rime key is still in flight; otherwise sends [SPACE] via [rimeKey] (T09-P04).
+     */
+    private fun rimeCommitDefault(downTime: Long, onlyIfComposing: Boolean = false, fallback: () -> Unit) {
+        val top = if (rimeAsked == rimeAnswered && chinesePreedit.isNotEmpty()) rimeIndexes.firstOrNull { it >= 0 } else null
+        if (top != null && top > 0) {
+            val serial = fieldSerial
+            val askedMode = mode
+            rimeAsked++
+            engine.post {
+                val handled = rimeReady && Rime.getComposition().isNotEmpty() && Rime.selectCandidate(top)
+                val state = rimeState(handled)
+                main.post {
+                    if (serial != fieldSerial || mode != askedMode) {
+                        rimeAnswered++
+                        return@post
+                    }
+                    applyChinese(state, downTime)
+                    if (!state.handled && !onlyIfComposing) fallback()
+                }
+            }
+            return
+        }
+        rimeKey(SPACE, downTime, onlyIfComposing = onlyIfComposing, fallback = fallback)
     }
 
     /**
@@ -3059,8 +3093,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             if (at != null && at >= 0) {
                 // The list on screen may be one key behind while the engine answers; a tap then
                 // waits for the list of what is typed now rather than commit an older reading.
-                if (mixedSnapshot?.input != composing.toString()) return
-                return commitMixed(at, text)
+                val snap = mixedSnapshot
+                if (snap?.input != composing.toString()) return
+                return commitMixed(at, text, stage = snap.stage, shownGen = snap.generation)
             }
         }
         if (usesRime && !direct) {
@@ -3428,8 +3463,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (mixedFocus != null) focusSegment(mixedFocus)
     }
 
-    /** The pieces of the best Mixed candidate, which the segment strip and panel show as chips. */
-    private fun mixedPieces() = mixedSnapshot?.candidates?.firstOrNull()?.pieces.orEmpty()
+    /** The pieces of the first displayed Mixed candidate, which the segment strip and panel show as chips. */
+    private fun mixedPieces(): List<Piece> {
+        val first = mixedIndexes.firstOrNull { it >= 0 } ?: 0
+        return mixedSnapshot?.candidates?.getOrNull(first)?.pieces.orEmpty()
+    }
 
     /** Returns the Chinese script currently active for this field (`appScript` first). */
     private fun activeChineseScript(): ChineseScript = appScript ?: settings.chineseScript
@@ -3548,15 +3586,39 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
     }
 
+    /** Identity of the first displayed Mixed snapshot candidate for default commits (T09-P04). */
+    private data class MixedDefault(val index: Int?, val expected: String?, val stage: Int?, val generation: Long?)
+
+    /**
+     * Returns the first displayed Mixed snapshot candidate matching [composing], or all-null when
+     * the shown list belongs to an older composition so the engine thread chooses its top entry.
+     */
+    private fun defaultMixedCandidate(): MixedDefault {
+        val snap = mixedSnapshot?.takeIf { it.input == composing.toString() } ?: return MixedDefault(null, null, null, null)
+        val pos = mixedIndexes.indexOfFirst { it >= 0 }
+        if (pos < 0) return MixedDefault(null, null, null, null)
+        val at = mixedIndexes[pos]
+        val text = candidates.getOrNull(pos) ?: return MixedDefault(null, null, null, null)
+        return MixedDefault(at, text, snap.stage, snap.generation)
+    }
+
     /**
      * Commits a Mixed composition: candidate [index] of the snapshot on screen showing
      * [expected], or the best candidate when both are null; [then] is typed right after it.
+     * Inputs: [stage] and [shownGen] identify the snapshot the selection came from (contract v11).
      * Notes: what is committed is decided on the engine thread, in order with the keys before it,
      * so a fast Enter or comma never commits a list older than the letters. Keys pressed
      * meanwhile wait in [queuedKeys]; a commit that arrives after the field changed is dropped
-     * (the field kept the letters as typed).
+     * (the field kept the letters as typed). If an explicit selection is rejected, the unconsumed
+     * composition is restored instead of being cleared (T09-P04, T09-C01).
      */
-    private fun commitMixed(index: Int?, expected: String?, then: String = "") {
+    private fun commitMixed(
+        index: Int?,
+        expected: String?,
+        then: String = "",
+        stage: Int? = null,
+        shownGen: Long? = null,
+    ) {
         val raw = composing.toString()
         val touches = taps.toList()
         val options = mixedOptions()
@@ -3574,8 +3636,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             // Whatever happens on the way, the keys waiting in line must be let through again.
             val result = runCatching {
                 attachMixed()
-                mixed.commit(raw, touches, options, index, expected)
-            }.getOrDefault(MixedEngine.Commit(expected ?: raw.trim(), null, null))
+                mixed.commit(raw, touches, options, index, expected, stage, shownGen)
+            }.getOrDefault(
+                if (expected != null) MixedEngine.Commit("", null, null, rejected = true)
+                else MixedEngine.Commit(raw.trim(), null, null),
+            )
             val nextTarget = result.next?.let { nextSnap ->
                 if (nextSnap.input.isNotEmpty()) mixedTargetOnEngine(nextSnap, nextSnap.input, options.incognito) else null
             }
@@ -3584,6 +3649,30 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 val text = result.text
                 val candidate = result.candidate
                 val next = result.next
+                if (result.rejected) {
+                    if (serial == fieldSerial) {
+                        val keep = next?.input?.takeIf { it.isNotEmpty() } ?: raw
+                        val kept = touches.takeLast(keep.length)
+                        composing.setLength(0)
+                        composing.append(keep)
+                        taps.clear()
+                        taps += kept
+                        repeat(keep.length - kept.size) { taps += null }
+                        currentInputConnection?.setComposingText(composing, 1)
+                        if (next != null) {
+                            val gen = ++generation
+                            mixedLatest = gen
+                            takes(gen, next.stage + 1)
+                            showMixed(next, keep, 0, nextTarget)
+                        } else {
+                            refresh(0)
+                        }
+                    } else {
+                        queuedKeys.clear()
+                    }
+                    drainQueuedKeys()
+                    return@post
+                }
                 val remainder = next?.input.orEmpty()
                 if (serial == fieldSerial && then.isEmpty() && remainder.isNotEmpty()) {
                     currentInputConnection?.let { ic ->
@@ -4183,10 +4272,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val focus = mixedFocus
         if (focus == null) {
             val (text, at) = mixedSentences().getOrNull(index) ?: return
-            if (mixedSnapshot?.input != composing.toString()) return
-            val prefix = mixedSnapshot?.candidates?.getOrNull(at)?.let { !it.sentence && it.pieces.isNotEmpty() } == true
+            val snap = mixedSnapshot
+            if (snap?.input != composing.toString()) return
+            val prefix = snap.candidates.getOrNull(at)?.let { !it.sentence && it.pieces.isNotEmpty() } == true
             if (!prefix) showKeyboard()
-            return commitMixed(at, text)
+            return commitMixed(at, text, stage = snap.stage, shownGen = snap.generation)
         }
         val span = mixedSpan ?: return
         val piece = mixedPieces().getOrNull(focus) ?: return
@@ -4249,9 +4339,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * the rest (checklist 8.8).
      */
     private fun commitMixedPrefix() {
+        val first = mixedIndexes.firstOrNull { it >= 0 } ?: 0
         val piece = mixedPieces().getOrNull(mixedFocus ?: return) ?: return
         mixedFocus = null
-        askMixed({ raw, touches, options -> mixed.commitPrefix(raw, touches, options, piece.end) }) { snapshot, _ ->
+        askMixed({ raw, touches, options -> mixed.commitPrefix(raw, touches, options, piece.end, first) }) { snapshot, _ ->
             if (snapshot.commit.isNotEmpty()) {
                 val ic = currentInputConnection ?: return@askMixed null
                 ic.beginBatchEdit() // one edit, as in undoMixed

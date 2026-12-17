@@ -94,7 +94,9 @@ class Session {
   void DropPrefix(size_t bytes);
 
   uint64_t last_generation_ = 0;         // of the last snapshot returned
-  std::vector<Candidate> last_;          // its candidates, for kSelect, kLock and kCommitPrefix
+  std::vector<Candidate> last_;          // its candidates, for kLock
+  std::vector<Candidate> last_stages_[2];  // stage 0 and stage 1 candidates of `last_generation_`
+  bool has_stage_[2] = {false, false};
   uint16_t last_focus_begin_ = 0, last_focus_end_ = 0;  // its span when it answered kAlternatives
   std::vector<Piece> locks_;             // in input order, never overlapping
   std::optional<State> undo_;            // the state before the last commit

@@ -1,7 +1,7 @@
 # Engine ↔ app contract
 
 How the app and the native engine talk: what goes in, what comes out, and how the mixed-input
-coordinator (`core/mixed/`) reaches the three engines. This is **contract version 10**
+coordinator (`core/mixed/`) reaches the three engines. This is **contract version 11**
 (`kContractVersion` in `core/mixed/snapshot.h`, `Snapshot.VERSION` in `engine/Snapshot.kt`). Both
 sides exist: the engine side is `libkotomo_core.so` (`core/mixed/session.h`, `jni/core_jni.cc`),
 the app side is the facade `engine/Core.kt` with the decoder `engine/Snapshot.kt`. Mixed mode
@@ -41,11 +41,11 @@ All integers are little-endian. A string is a `u16` byte length followed by UTF-
 | 3 | clear | — | drops the composition without committing |
 | 4 | options | u8 level (0 conservative, 1 balanced, 2 aggressive); u8 switches; u8 targets; i8 × 3 weights for Chinese, Japanese, English; u16 Japanese fuzzy rules | the switches' bits: 0 pinyin → Japanese, 1 English → Japanese kanji words, 2 English → katakana, 3 cross-language words inside a longer composition (off: only as the whole composition), 4 the field must leave no trace (Mozc converts incognito), 5 abbreviated pinyin: a syllable may be typed by its initial alone anywhere in the composition (version 7). The targets' bits name the languages candidates may be written in: 0 Chinese, 1 Japanese, 2 English; Mixed mode sets all three, Japanese mode only Japanese and takes the cross-language candidates (version 3). A weight says how far the person moved that language's weight from its default, −100…100; each point is worth 40 cost units for that language's candidates. The Japanese fuzzy rules' bits (version 8, all clear by default; an unknown bit is refused): 0 long vowel, 1 small っ, 2 ん, 3 voiced (か/が, さ/ざ, た/だ, は/ば), 4 semi-voiced (は/ぱ, ば/ぱ), 5 small ゃ ゅ ょ, 6 じ/ぢ and ず/づ, 7 ら行 for な行 or だ で ど, 8 ひ/し, 9 loanword spellings, 10 romaji l for r, 11 romaji cu for つ |
 | 5 | context | string of text before the composition | A final kana or a Han character preceded by kana in the window favors Japanese. Other final Han characters favor Chinese. A final ASCII letter favors English. A trailing space or full stop gives no bias. All candidates in the favored language cost 300 units less. Kept in memory only. |
-| 6 | select | u64: the generation of the snapshot on screen; u16: a candidate's index in it | commits that candidate: the snapshot's commit field holds its text and the composition empties when it covers the whole composition (bit 3 of flags set). For a prefix candidate with bit 3 clear (version 9), only the consumed prefix is dropped and the remaining composition converts afresh. When the engine's last snapshot is another one, or has no such candidate, nothing is committed |
+| 6 | select | u64: the generation of the snapshot on screen; u8: the stage (0 or 1, version 11); u16: a candidate's index in it | commits that candidate: the snapshot's commit field holds its text and the composition empties when it covers the whole composition (bit 3 of flags set). For a prefix candidate with bit 3 clear (version 9), only the consumed prefix is dropped and the remaining composition converts afresh. When the engine's last generation is another one, that stage was not retained, or the stage has no such candidate, nothing is committed |
 | 7 | alternatives | u16 begin, u16 end: a byte range of the composition | changes nothing; the snapshot's candidates stand for that span alone, in every language, and its focus fields name the span. A span that is empty, runs past the composition or cuts a locked piece gets the ordinary snapshot |
 | 8 | lock | u64: the generation of the alternatives snapshot; u16: a candidate's index in it, or 0xffff for the letters as typed | locks the span to that reading: the rest converts around it, every candidate holds the locked piece and no later conversion rewrites it. When the engine's last snapshot is another one, is not an alternatives snapshot or has no such candidate, nothing is locked |
 | 9 | restore | — | drops every lock; the raw input converts afresh |
-| 10 | commit prefix | u64: the generation of the snapshot on screen; u16: a candidate's index in it; u16 end: a byte offset of the composition | commits that candidate's pieces that end at or before the offset, which must be a piece boundary inside the composition; the rest stays composed and keeps its locks, moved to the new offsets. Otherwise nothing is committed |
+| 10 | commit prefix | u64: the generation of the snapshot on screen; u8: the stage (0 or 1, version 11); u16: a candidate's index in it; u16 end: a byte offset of the composition | commits that candidate's pieces that end at or before the offset, which must be a piece boundary inside the composition; the rest stays composed and keeps its locks, moved to the new offsets. Otherwise nothing is committed |
 | 11 | undo | — | takes back the last commit (select or commit prefix): the composition and its locks return. One level only, and a key or a set after the commit ends it. The app removes the committed text from the field |
 | 12 | learn | string: letters typed, lower case, without delimiters; string: the text they were read as; i16 adjust | sets what the person's history adds to that reading's cost: negative for a reading chosen before, positive for a demoted one, 32767 for one that is never offered, 0 to forget it; both strings empty forgets everything. A candidate's cost moves by its whole input's reading and, when it has several pieces, by each piece's that is not locked. The engine keeps the table in memory only (the app owns the versioned file, `settings-format.md`) and ignores it while the incognito switch is set |
 | 13 | refine | — (the generation is that of the snapshot to refine) | changes nothing; answers with the full list for the composition as stage 1 of that generation. Asked after a snapshot that set `more` |
@@ -199,10 +199,13 @@ The app keeps the generation and stage of the snapshot on screen. A new snapshot
 when its generation is higher, or when the generation is the same and its stage is higher
 (`Replaces` in `core/mixed/snapshot.h`, `Snapshot.replaces` in the app). Anything else is dropped
 unread: a slow answer to an old key never overwrites the answer to a newer one, in every language
-alike. Version 10 selection carries a generation and an index. Refinement can change what that
-index means within the same generation. The native session selects from its last list. The app's
-`MixedEngine.commit` checks the tapped text separately. On mismatch it clears the composition
-and returns the tapped text without the candidate metadata or any remaining input.
+alike. Version 11 selection and `commit prefix` carry the snapshot's generation, stage (0 or 1),
+and index. The native session retains both stage 0 and stage 1 candidate lists for the current
+generation so a tap against stage 0 still resolves to the exact candidate the person saw after
+stage 1 refinement arrives (`T09-C01`). The app's `MixedEngine.commit` checks the tapped text
+against the recorded stage first, then safely relocates it within the current snapshot of the same
+input. If neither matches, it leaves the composition intact and returns a rejected result instead of
+clearing the engine (`T09-P04`).
 
 ## The engines behind the coordinator
 

@@ -95,7 +95,7 @@ data class Snapshot(
 
     companion object {
         /** The contract version this decoder reads (`kContractVersion` in core/mixed/snapshot.h). */
-        const val VERSION = 10
+        const val VERSION = 11
 
         /**
          * Decodes the bytes the engine returned.

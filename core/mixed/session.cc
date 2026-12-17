@@ -221,8 +221,10 @@ Snapshot Session::Handle(const Request& request) {
       context_ = options_.incognito ? std::string() : request.text;
       break;
     case Command::kSelect:
-      if (answers_last && last_focus_end_ == 0 && request.index < last_.size()) {
-        const Candidate& chosen = last_[request.index];
+      if (answers_last && last_focus_end_ == 0 && request.shown_stage < 2 &&
+          has_stage_[request.shown_stage] &&
+          request.index < last_stages_[request.shown_stage].size()) {
+        const Candidate& chosen = last_stages_[request.shown_stage][request.index];
         commit = chosen.text;
         undo_ = State{composition_, touches_, locks_};
         const size_t consumed = chosen.pieces.empty() ? 0 : chosen.pieces.back().end;
@@ -321,10 +323,12 @@ Snapshot Session::Handle(const Request& request) {
       locks_.clear();
       break;
     case Command::kCommitPrefix:
-      if (answers_last && last_focus_end_ == 0 && request.index < last_.size()) {
+      if (answers_last && last_focus_end_ == 0 && request.shown_stage < 2 &&
+          has_stage_[request.shown_stage] &&
+          request.index < last_stages_[request.shown_stage].size()) {
         std::string text;
         bool boundary = false;
-        for (const Piece& piece : last_[request.index].pieces) {
+        for (const Piece& piece : last_stages_[request.shown_stage][request.index].pieces) {
           if (piece.end > request.end) break;
           text += piece.text;
           boundary = piece.end == request.end;
@@ -396,8 +400,18 @@ Snapshot Session::Handle(const Request& request) {
   }
   snapshot.commit = std::move(commit);
   if (composition_.empty()) engines_.Clear();  // the next composition asks afresh
+  if (snapshot.generation != last_generation_) {
+    last_stages_[0].clear();
+    last_stages_[1].clear();
+    has_stage_[0] = false;
+    has_stage_[1] = false;
+  }
   last_generation_ = snapshot.generation;
   last_ = snapshot.candidates;
+  if (snapshot.stage < 2) {
+    last_stages_[snapshot.stage] = snapshot.candidates;
+    has_stage_[snapshot.stage] = true;
+  }
   last_focus_begin_ = snapshot.focus_begin;
   last_focus_end_ = snapshot.focus_end;
   return snapshot;

@@ -90,13 +90,13 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
         call(generation, CONTEXT) { it.string(before.takeLast(CONTEXT_CHARS)) }
 
     /**
-     * Chooses candidate [index] of the snapshot of generation [shown].
+     * Chooses candidate [index] of the snapshot of generation [shown] and [stage] (contract v11).
      * Returns: a snapshot whose [Snapshot.commit] is the candidate's text and whose composition
-     * is empty; when [shown] is no longer the engine's last snapshot or has no such candidate,
-     * nothing is committed and the snapshot shows the composition as it is.
+     * is empty (or holds the unconsumed remainder for a prefix candidate); when [shown] or [stage]
+     * is no longer held or has no such candidate, nothing is committed and the composition stays.
      */
-    fun select(generation: Long, shown: Long, index: Int): Snapshot? =
-        call(generation, SELECT) { it.putLong(shown).putShort(index.toShort()) }
+    fun select(generation: Long, shown: Long, index: Int, stage: Int = 0): Snapshot? =
+        call(generation, SELECT) { it.putLong(shown).put(stage.toByte()).putShort(index.toShort()) }
 
     /**
      * Lists the readings of the composition's span [begin, end) (PLAN §5.6): the snapshot's
@@ -132,13 +132,12 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
         }
 
     /**
-     * Commits the pieces of candidate [index] of the snapshot of generation [shown] that end at
-     * or before byte [end] of the composition, which must be a piece boundary inside it; the
-     * rest stays composed. Returns: a snapshot with [Snapshot.commit], or one that commits
-     * nothing when the boundary or the snapshot does not hold.
+     * Commits the pieces of candidate [index] of the snapshot of generation [shown] and [stage]
+     * that end at or before byte [end] of the composition, which must be a piece boundary inside
+     * it; the rest stays composed (contract v11).
      */
-    fun commitPrefix(generation: Long, shown: Long, index: Int, end: Int): Snapshot? =
-        call(generation, COMMIT_PREFIX) { it.putLong(shown).putShort(index.toShort()).putShort(end.toShort()) }
+    fun commitPrefix(generation: Long, shown: Long, index: Int, end: Int, stage: Int = 0): Snapshot? =
+        call(generation, COMMIT_PREFIX) { it.putLong(shown).put(stage.toByte()).putShort(index.toShort()).putShort(end.toShort()) }
 
     /**
      * Takes back the last commit ([select] or [commitPrefix]): the composition and its locks

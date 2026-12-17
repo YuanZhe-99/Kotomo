@@ -31,6 +31,10 @@ std::string Encode(const Request& request) {
       w.Int(request.fuzzy);
       break;
     case Command::kSelect:
+      w.Int(request.shown);
+      w.Int(request.shown_stage);
+      w.Int(request.index);
+      break;
     case Command::kLock:
       w.Int(request.shown);
       w.Int(request.index);
@@ -46,6 +50,7 @@ std::string Encode(const Request& request) {
       break;
     case Command::kCommitPrefix:
       w.Int(request.shown);
+      w.Int(request.shown_stage);
       w.Int(request.index);
       w.Int(request.end);
       break;
@@ -96,6 +101,8 @@ std::optional<Request> DecodeRequest(std::string_view bytes) {
       ok = ok && r.Int(&request.fuzzy) && (request.fuzzy & ~kFuzzyAll) == 0;
       break;
     case Command::kSelect:
+      ok = r.Int(&request.shown) && r.Int(&request.shown_stage) && r.Int(&request.index);
+      break;
     case Command::kLock:
       ok = r.Int(&request.shown) && r.Int(&request.index);
       break;
@@ -106,7 +113,8 @@ std::optional<Request> DecodeRequest(std::string_view bytes) {
       ok = r.Int(&request.begin) && r.Int(&request.end) && request.begin < request.end;
       break;
     case Command::kCommitPrefix:
-      ok = r.Int(&request.shown) && r.Int(&request.index) && r.Int(&request.end);
+      ok = r.Int(&request.shown) && r.Int(&request.shown_stage) && r.Int(&request.index) &&
+           r.Int(&request.end);
       break;
     case Command::kLockText:
       ok = r.Int(&request.begin) && r.Int(&request.end) && request.begin < request.end &&
