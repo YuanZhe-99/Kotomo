@@ -237,7 +237,7 @@ members are kept, a newer format version is never lowered, a damaged file is mov
 
 | Key | Type | Meaning |
 |---|---|---|
-| `format_version` | int | this build writes `1` |
+| `format_version` | int | this build writes `2` (reads and migrates `1`) |
 | `updated_utc_ms` | long | time of the last change, UTC milliseconds |
 | `readings` | list | one object per learned reading |
 | reading: `input` | string | ASCII letters only, folded to lower case, with spaces and apostrophes removed |
@@ -246,6 +246,12 @@ members are kept, a newer format version is never lowered, a damaged file is mov
 | reading: `strength` | double | fractional decayed usage strength (half-life 30 days, UTC milliseconds; `T10-L01`) |
 | reading: `used_utc_ms` | long | when it was last chosen, UTC milliseconds |
 | reading: `rank` | string | absent, or what the person decided: `demoted`, `blocked`, `pinned` |
+| reading: `rank_utc_ms` | long | when `rank` was last changed, UTC milliseconds (absent when 0; migrated from `used_utc_ms` for v1 ranked items) |
+| reading: `active_strength` | double | fractional strength from explicit active picks |
+| reading: `default_strength` | double | fractional strength from default accepts (absent when 0) |
+| reading: `raw_pattern` | string | optional normalized typed boundary pattern (e.g. `xi'an`) |
+| reading: `reading` | string | optional verified hiragana reading for Japanese recall |
+| reading: `target`, `typed`, `origin`, `whole_word` | int / bool | optional verified recall provenance (cleared on external import) |
 
 Both `KotomoService.commitMixed` (whole and prefix commits) and the segment panel's
 `commitMixedPrefix` call `recordMixedCommit` only when `InputConnection.commitText` succeeds in the
@@ -268,11 +274,13 @@ Privacy → Learned readings also offers Reset and Delete. Privacy → Clear lea
 the file. By default it is plain JSON in private storage. [Backups and sync](backup.md) use
 the export format when the person includes learned readings.
 
-**Limits in 0.2.2.** The page lists only the 200 most recently used readings. Older manual ranks
-can still affect suggestions. Several readings of the same input can be pinned. Undo restores
-the old values of the chosen keys, so it can reverse a subsequent edit to the same key and misses
-an unrelated reading evicted at capacity. Merging compares only `used_utc_ms`. A later use in an
-import can replace a more recent manual decision made locally.
+**Merging, validation and undo (`T10-L04`, `T19-L01`–`T19-L03`).** `LearnedFormat.read` requires
+a positive `format_version` and a `readings` list (rejecting `{}` and files over 4 MB), enforces the
+same 1–256 UTF-16 bounds as writes, and deduplicates before checking capacity. At most one reading
+per `(input, raw_pattern)` may be `pinned`; pinning another unpins the prior one while keeping its
+strength. Merging compares usage by `used_utc_ms` independently from `rank` by `rank_utc_ms`, strips
+unverified recall provenance from imported entries, and rejects the whole import if combined manual
+ranks would exceed 2000.
 
 With `privacy.learned_encrypted` on (off by default, ADR-013) the same JSON text is kept sealed in
 `files/keyboard/learned.kenc` instead, and `learned.json` is deleted:
@@ -299,11 +307,8 @@ offset  size  content
 
 Privacy → Learned readings also exports and imports. An export is the JSON text above, never
 sealed (the key cannot leave the device), in a file the person chooses. An import reads such a
-file (at most 4 MB) and merges it. It adds missing readings and keeps the more recently used
-copy of each shared reading. The v1 reader accepts an empty JSON object as zero readings.
-It checks input and output lengths on read only (256 UTF-16 units each). If a merge leaves more
-than 2000 manually ranked entries, the writer saves all of them in input and text order, but the
-reader keeps only the first 2000 valid entries. See [PLAN §9.11](../../PLAN.md#911-前文与个人选词).
+file (at most 4 MB), validates it strictly, and merges it (`importReport` counts added, updated,
+ignored, and conflicting entries, rejecting manual-rank overflow without modifying existing data).
 
 ## Direct Boot
 

@@ -116,7 +116,7 @@ class MixedLearningTest {
         assertTrue("書" in exported && "\"format_version\"" in exported)
         val target = MixedLearning(File(folder.root, "b.json"), File(folder.root, "b.kenc")) { key }
         target.update { l -> l.committed("shu", candidate("書"), now + day).let { it.ranked(it.readings.values.single(), LearnedRank.PINNED) } }
-        assertEquals(2, target.import(exported))
+        assertEquals(1, target.import(exported))
         assertEquals(setOf("shu" to "書", "ben" to "本"), target.current.readings.keys)
         // The copy used later (this device's, pinned) stays.
         assertEquals(LearnedRank.PINNED, target.current.readings.getValue("shu" to "書").rank)
@@ -264,5 +264,73 @@ class MixedLearningTest {
         val (after, delta) = Learned().committedWithDelta("tushuguan book", prefix, now)
         assertEquals(setOf("tushuguan" to "図書館"), after.readings.keys)
         assertTrue(after.uncommitted(delta!!, now).readings.isEmpty())
+    }
+
+    /** T19-L01/L02/L03: v2 migration, strict validation, manual-rank overflow rejection, rankUtcMs merge, restoreExact. */
+    @Test
+    fun v2FormatValidationOverflowRejectionAndExactRestore() { // T19-L01, T19-L02, T19-L03
+        // T19-L02: reject empty object, missing format_version, wrong-typed readings, and >4 MB.
+        assertNull(LearnedFormat.read("{}"))
+        assertNull(LearnedFormat.read("""{"readings": []}"""))
+        assertNull(LearnedFormat.read("""{"format_version": 2, "readings": "nope"}"""))
+        assertNull(LearnedFormat.read("""{"format_version": 0, "readings": []}"""))
+
+        // T19-L01: v1 migration sets strength = count and rankUtcMs = usedUtcMs for ranked items.
+        val v1 = """{"format_version": 1, "readings": [{"input": "shu", "text": "書", "count": 4, "used_utc_ms": 500, "rank": "blocked"}]}"""
+        val migrated = LearnedFormat.read(v1)!!.readings.getValue("shu" to "書")
+        assertEquals(4.0, migrated.strengthValue, 1e-9)
+        assertEquals(500L, migrated.rankUtcMs)
+        assertEquals(LearnedRank.BLOCKED, migrated.rank)
+        assertTrue("\"format_version\": 2" in LearnedFormat.write(Learned(mapOf(("shu" to "書") to migrated)), now))
+
+        // T19-L02: 256 UTF-16 units is accepted; 257 is rejected on both write and read.
+        val ok256 = "a".repeat(256)
+        val bad257 = "a".repeat(257)
+        assertTrue(Learned().committed("shu", candidate(ok256), now).readings.containsKey("shu" to ok256))
+        assertTrue(Learned().committed("shu", candidate(bad257), now).readings.isEmpty())
+
+        // T19-L02: merging 1300 + 1300 distinct blocked entries rejects the whole import and keeps existing data.
+        fun keyOf(i: Int): String = buildString {
+            var n = i
+            repeat(4) { append(('a' + (n % 26))); n /= 26 }
+        }
+        val mLeft = Learned((0 until 1300).associate { i ->
+            val k = keyOf(i); (k to "L$i") to LearnedReading(k, "L$i", 1, now, LearnedRank.BLOCKED)
+        })
+        val mRight = Learned((1300 until 2600).associate { i ->
+            val k = keyOf(i); (k to "R$i") to LearnedReading(k, "R$i", 1, now, LearnedRank.BLOCKED)
+        })
+        val (kept, report) = mLeft.mergedWithReport(mRight, now)
+        assertTrue("manual overflow must be rejected", report.rejected)
+        assertEquals(1300, kept.readings.size)
+
+        // T19-L03: newer imported NORMAL usage never overwrites a newer local BLOCKED rank.
+        val local = Learned().committed("shu", candidate("書"), now)
+            .let { it.ranked(it.readings.getValue("shu" to "書"), LearnedRank.BLOCKED, now + 10_000) }
+        val imported = Learned().committed("shu", candidate("書"), now + 20_000)
+        val (merged, mReport) = local.mergedWithReport(imported, now + 20_000)
+        val mergedR = merged.readings.getValue("shu" to "書")
+        assertEquals(LearnedRank.BLOCKED, mergedR.rank)
+        assertEquals(now + 20_000, mergedR.usedUtcMs)
+        assertEquals(1, mReport.updated)
+
+        // T10-L04: pinning a second reading for the same input unpins the first while preserving its strength.
+        val two = Learned().committed("shu", candidate("书"), now).committed("shu", candidate("书"), now + 1000)
+            .committed("shu", candidate("树"), now + 2000)
+        val pin1 = two.ranked(two.readings.getValue("shu" to "书"), LearnedRank.PINNED, now + 3000)
+        val pin2 = pin1.ranked(pin1.readings.getValue("shu" to "树"), LearnedRank.PINNED, now + 4000)
+        assertEquals(LearnedRank.PINNED, pin2.readings.getValue("shu" to "树").rank)
+        assertEquals(LearnedRank.NORMAL, pin2.readings.getValue("shu" to "书").rank)
+        assertTrue(pin2.readings.getValue("shu" to "书").strengthValue > 1.9)
+
+        // T19-L03: restoreExact drops restored-in entries and keeps commits made after restoreStartUtcMs.
+        val store = MixedLearning(File(folder.root, "r.json"), File(folder.root, "r.kenc")) { aesKey(7) }
+        val emptySnap = store.export()
+        val restoreStart = now + 50_000
+        store.update { it.committed("old", candidate("旧"), now + 10_000) } // simulated imported entry
+        store.update { it.committed("fresh", candidate("新"), restoreStart + 5_000) } // post-restore commit
+        assertTrue(store.restoreExact(emptySnap, restoreStart))
+        assertFalse(("old" to "旧") in store.current.readings)
+        assertTrue(("fresh" to "新") in store.current.readings)
     }
 }

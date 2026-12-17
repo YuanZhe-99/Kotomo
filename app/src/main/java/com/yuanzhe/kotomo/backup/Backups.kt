@@ -72,7 +72,13 @@ class Backups(context: Context) {
      */
     suspend fun restore(content: BackupContent, modules: Set<BackupModule>): Set<BackupModule> = withContext(Dispatchers.IO) {
         val chosen = modules.filter { it in content.manifest.modules }.toSet()
-        writeAtomically(before, BackupFormat.pack(collect(chosen), null))
+        if (chosen.isEmpty()) return@withContext emptySet()
+        val startedAt = System.currentTimeMillis()
+        val prior = collect(chosen).let { c ->
+            c.copy(manifest = c.manifest.copy(extra = c.manifest.extra + (RESTORE_STARTED to startedAt)))
+        }
+        // T19-L03: abort restore if saving the private undo copy fails.
+        if (!writeUndo(prior)) return@withContext emptySet()
         chosen.filter { restore(it, content.of(it)) }.toSet()
     }
 
@@ -80,15 +86,45 @@ class Backups(context: Context) {
     fun canUndo(): Boolean = before.isFile
 
     /**
-     * Takes the last restore back: restores every module from the copy kept before it.
-     * Side effects: deletes that copy afterwards.
+     * Takes the last restore back: restores every module from the copy kept before it (using exact
+     * replacement for learned readings so newly imported items are removed, while preserving commits
+     * made after [RESTORE_STARTED], T19-L03).
+     * Returns: true only when every module succeeded; on partial failure retains only the failed
+     * modules in the undo copy so the user can retry.
      */
     suspend fun undo(): Boolean = withContext(Dispatchers.IO) {
-        val bytes = runCatching { before.readBytes() }.getOrNull() ?: return@withContext false
-        val content = runCatching { BackupFormat.unpack(bytes, null) }.getOrNull() ?: return@withContext false
-        content.manifest.modules.keys.forEach { restore(it, content.of(it)) }
-        before.delete()
-        true
+        val content = readUndo() ?: return@withContext false
+        val startedAt = (content.manifest.extra[RESTORE_STARTED] as? Long) ?: content.manifest.createdUtcMs
+        val failed = mutableSetOf<BackupModule>()
+        for (m in content.manifest.modules.keys) {
+            val ok = if (m == BackupModule.LEARNED) {
+                content.of(m)[LEARNED]?.let { learning.restoreExact(it.toString(Charsets.UTF_8), startedAt) } == true
+            } else {
+                restore(m, content.of(m))
+            }
+            if (!ok) failed += m
+        }
+        if (failed.isEmpty()) {
+            before.delete()
+            true
+        } else {
+            val remaining = BackupContent(
+                content.manifest.copy(modules = content.manifest.modules.filterKeys { it in failed }),
+                content.files.filterKeys { path -> failed.any { path.startsWith(it.key + "/") } },
+            )
+            writeUndo(remaining)
+            false
+        }
+    }
+
+    /** Writes [content] to the private undo snapshot file; returns false on I/O failure. */
+    internal fun writeUndo(content: BackupContent): Boolean =
+        writeAtomically(before, BackupFormat.pack(content, null))
+
+    /** Reads the private undo snapshot file, or null when missing or damaged. */
+    internal fun readUndo(): BackupContent? {
+        val bytes = runCatching { before.readBytes() }.getOrNull() ?: return null
+        return runCatching { BackupFormat.unpack(bytes, null) }.getOrNull()
     }
 
     private val before get() = File(app.filesDir, BEFORE)
@@ -158,6 +194,7 @@ class Backups(context: Context) {
         private const val LEARNED = "learned.json"
         private const val MEMORY = "memory.json"
         private const val BEFORE = "backup/before-restore.kbak"
+        private const val RESTORE_STARTED = "restore_started_utc_ms"
         private val IMAGE = Regex("[A-Za-z0-9_-]{1,64}\\.png")
     }
 }

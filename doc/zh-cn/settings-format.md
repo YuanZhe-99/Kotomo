@@ -213,7 +213,7 @@ Android 能加载的 TrueType 或 OpenType 文件）。
 
 | 键 | 类型 | 含义 |
 |---|---|---|
-| `format_version` | int | 本版本写入 `1` |
+| `format_version` | int | 本版本写入 `2`（读取并迁移 `1`） |
 | `updated_utc_ms` | long | 最后一次修改的时间，UTC 毫秒 |
 | `readings` | list | 每条学到的读法一个对象 |
 | 读法：`input` | string | 只保留 ASCII 字母，转为小写，去掉空格和撇号 |
@@ -222,6 +222,12 @@ Android 能加载的 TrueType 或 OpenType 文件）。
 | 读法：`strength` | double | 保留小数精度的衰减使用强度（半衰期 30 天，按 UTC 毫秒计算；`T10-L01`） |
 | 读法：`used_utc_ms` | long | 最后一次选中的时间，UTC 毫秒 |
 | 读法：`rank` | string | 缺省，或用户的决定：`demoted`、`blocked`、`pinned` |
+| 读法：`rank_utc_ms` | long | `rank` 最后一次修改的时间，UTC 毫秒（为 0 时省略；v1 手动项迁移自 `used_utc_ms`） |
+| 读法：`active_strength` | double | 主动选词累积的小数强度 |
+| 读法：`default_strength` | double | 默认接受累积的小数强度（为 0 时省略） |
+| 读法：`raw_pattern` | string | 可选的规范化边界拼写模式（如 `xi'an`） |
+| 读法：`reading` | string | 可选的已验证日语召回平假名读音 |
+| 读法：`target`、`typed`、`origin`、`whole_word` | int / bool | 可选的已验证召回来源元数据（外部导入时清除） |
 
 `KotomoService.commitMixed`（整句与前缀）和片段面板的 `commitMixedPrefix` 均在当前可学习输入框的
 `InputConnection.commitText` 成功时统一调用 `recordMixedCommit`（`T09-L01`）。前缀只学已消耗的片段。
@@ -238,9 +244,11 @@ Android 能加载的 TrueType 或 OpenType 文件）。
 还可恢复默认和删除，隐私 → 清除学习数据会清空文件。默认以普通 JSON 保存在应用私有存储中。用户选择包含
 已学习的读法时，[备份和同步](backup.md)使用导出格式。
 
-**0.2.2 的限制。** 页面只列出最近使用的 200 条，较早的手动排序仍会影响候选。同一输入可以固定多个首选。
-撤销会恢复所选读法原来的值，可能覆盖之后针对同一读法的手动修改，也不会恢复因达到容量而被淘汰的其它读法。
-合并只比较 `used_utc_ms`，导入文件中较晚的一次使用可能覆盖本机更新的手动决定。
+**合并、校验与撤销（`T10-L04`、`T19-L01`–`T19-L03`）。** `LearnedFormat.read` 要求存在正整数
+`format_version` 与列表型 `readings`（拒绝 `{}` 与超过 4 MB 的文件），读写共用 1–256 UTF-16 单元边界，
+并先去重再检查容量。同一 `(input, raw_pattern)` 最多固定一个首选，固定新项会解除旧固定并保留其强度。
+合并时使用记录按 `used_utc_ms` 比较、`rank` 按 `rank_utc_ms` 独立比较，导入条目会清除未验证的召回来源，
+若合并后手动排序项超过 2000 条则整份拒绝。
 
 开启 `privacy.learned_encrypted`（默认关闭，ADR-013）后，同样的 JSON 文本改为加密保存在
 `files/keyboard/learned.kenc`，`learned.json` 被删除：
@@ -263,10 +271,8 @@ offset  size  content
   磁盘上的文件保持不变。
 
 隐私 → 已学习的读法还提供导出与导入。导出的是上面的 JSON 文本，从不加密（密钥不能离开设备），写到用户选择的
-文件里。导入读取这样的文件（最大 4 MB）并合并。本机没有的读法被加入，双方都有的保留较晚使用的那份。
-v1 读取器会把空 JSON 对象当作零条读法接受。输入和输出长度只在读取时检查，各限 256 个 UTF-16
-单元。如果合并后手动排序的记录超过 2000 条，写入时按输入和文字排序并全部保存，读回时却只保留头 2000 条
-有效记录。详见 [PLAN §9.11](../../PLAN.md#911-前文与个人选词)。
+文件里。导入读取这样的文件（最大 4 MB）、严格校验并合并（`importReport` 统计实际新增、更新、忽略与冲突数，
+手动排序超限时整份拒绝且不修改现有数据）。
 
 ## Direct Boot
 
