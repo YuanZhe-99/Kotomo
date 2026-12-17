@@ -248,8 +248,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var mixedHeld = false
     /** The candidate the space key chose ([SpaceKey.NEXT]): the field shows it and Enter commits it. */
     private var spaceFocus: Int? = null
-    /** A space ([SpaceKey.NEXT]) pressed before the engine answered the letters; it acts on the answer. */
-    private var spacePending = false
+    /** Pending space ([SpaceKey.NEXT]) presses queued before the engine answered (T09-P05). */
+    private var spacePendingSteps = 0
+    /** Whether Enter was pressed while [spacePendingSteps] were waiting for the engine answer. */
+    private var spacePendingCommit = false
     /** Main thread: the engine thread is deciding what a Mixed commit commits; keys wait in line. */
     private var mixedAwaiting = false
     private val queuedKeys = ArrayDeque<Triple<KeyAction, Boolean, Long>>()
@@ -3014,7 +3016,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private fun nextCandidate() {
         val answered = if (usesRime) rimeAsked == rimeAnswered else shownGeneration == generation.toLong() && shownStage >= 1
         if (!answered) {
-            spacePending = true
+            spacePendingSteps++
             return
         }
         if (candidates.isEmpty()) return
@@ -3024,16 +3026,25 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         setComposition(candidates[at], candidates, true)
     }
 
-    /** Lets a space that waited for the engine's answer act on it ([nextCandidate]). */
+    /** Replays queued space presses and any trailing Enter once the engine answers (T09-P05). */
     private fun answeredSpace() {
-        if (!spacePending) return
-        spacePending = false
-        nextCandidate()
+        val steps = spacePendingSteps
+        val commit = spacePendingCommit
+        if (steps <= 0) return
+        spacePendingSteps = 0
+        spacePendingCommit = false
+        repeat(steps) { nextCandidate() }
+        if (commit) {
+            val at = spaceFocus
+            leaveChosen(false)
+            if (at != null) pick(at)
+        }
     }
 
     /** Forgets the candidate the space key chose; [restore] shows the composition as typed again. */
     private fun leaveChosen(restore: Boolean) {
-        spacePending = false
+        spacePendingSteps = 0
+        spacePendingCommit = false
         if (spaceFocus == null) return
         spaceFocus = null
         candidateBar.chosen = null
@@ -3056,7 +3067,22 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private fun onChosenKey(action: KeyAction, longPress: Boolean, downTime: Long): Boolean {
         val at = spaceFocus
         if (at == null) {
-            if (action != KeyAction.Space) spacePending = false
+            if (spacePendingSteps > 0) {
+                if (action == KeyAction.Space) return false
+                if (action == KeyAction.Enter && !(longPress && settings.keys(mode)?.resolveEnter(true) == EnterKey.SHOWN)) {
+                    spacePendingCommit = true
+                    return true
+                }
+                if (action == KeyAction.Backspace) {
+                    spacePendingSteps = 0
+                    spacePendingCommit = false
+                    return true
+                }
+                if (action != KeyAction.Shift && action !is KeyAction.Symbols && action != KeyAction.Letters) {
+                    spacePendingSteps = 0
+                    spacePendingCommit = false
+                }
+            }
             return false
         }
         when (action) {
@@ -4448,13 +4474,16 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         when {
             direct || ic == null -> Unit
             fromRime && !usesRime && chinesePreedit.isNotEmpty() -> {
+                // T09-P05: preserve recoverable input for 9-key or non-ASCII Chinese compositions instead of clearing them.
                 val letters = chineseInput.filter { it in 'a'..'z' || it in 'A'..'Z' }
+                    .ifEmpty { chinesePreedit.filter { it in 'a'..'z' || it in 'A'..'Z' } }
+                val fallback = chinesePreedit.ifEmpty { chineseInput }
                 clearChinese()
                 rimeIndexes = emptyList()
                 composing.clear().append(letters)
                 taps.clear()
                 repeat(letters.length) { taps += null }
-                if (letters.isEmpty()) ic.commitText("", 1) else ic.setComposingText(composing, 1)
+                if (letters.isEmpty()) ic.commitText(fallback, 1) else ic.setComposingText(composing, 1)
             }
             !fromRime && usesRime && composing.isNotEmpty() -> {
                 val letters = composing.toString().lowercase()
