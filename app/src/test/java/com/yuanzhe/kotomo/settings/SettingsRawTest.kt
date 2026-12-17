@@ -1,6 +1,5 @@
 package com.yuanzhe.kotomo.settings
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +22,8 @@ class SettingsRawTest {
     @Test
     fun rawExportRestoresEveryValue() = runBlocking { // T19-roundtrip
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val data = PreferenceDataStoreFactory.create(scope = scope, produceFile = { File(folder.root, "s.preferences_pb") })
+        val file = File(folder.root, "s.preferences_pb")
+        val data = testPreferencesDataStore(file, scope)
         val store = SettingsStore(data, scope)
         store.update { it.copy(incognito = true, split = SplitLayout.NEVER) }
         data.updateData { it.toMutablePreferences().apply { this[stringPreferencesKey("future.key")] = "kept"; this[intPreferencesKey("future.n")] = 7 } }
@@ -40,5 +40,11 @@ class SettingsRawTest {
         assertFalse(store.importRaw("""{"hello":1}"""))
         assertEquals(SplitLayout.NEVER, store.current.split)
         scope.cancel()
+        // Re-open the same file on a fresh DataStore to verify bytes were persisted across replaces (T19-S01).
+        val reopenedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val reopened = testPreferencesDataStore(file, reopenedScope).data.first()
+        assertEquals("kept", reopened[stringPreferencesKey("future.key")])
+        assertEquals(7, reopened[intPreferencesKey("future.n")])
+        reopenedScope.cancel()
     }
 }
