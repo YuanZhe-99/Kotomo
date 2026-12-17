@@ -741,6 +741,85 @@ internal object SettingsFormat {
     /** The stored value of an optional choice that is off (`chinese.double_pinyin`: full pinyin). */
     private const val NONE = "none"
 
+    private val KNOWN_BOOL_KEYS: Set<String> by lazy {
+        setOf(
+            urlEnglish.name, mixedEmojiEager.name, mixedLanguageTags.name, mixedAbbreviation.name,
+            chineseKeyCorrection.name, englishSuggestions.name, englishAutoCapitalize.name,
+            tabletop.name, longPress.name, shiftSeparator.name, backspaceRestores.name,
+            keyHints.name, haptics.name, candidateHaptics.name, keySound.name,
+            spaceCursor.name, deleteSwipe.name, doubleSpace.name, spaceLanguage.name, smartSpace.name,
+            smartQuotes.name, autoPair.name, incognito.name, learnedEncrypted.name,
+            clipHistory.name, clipQuickPaste.name, aiEnabled.name, pcEnabled.name,
+            inlineAutofill.name, numberRow.name, mirrored.name, floating.name,
+            japaneseFlick.name, chineseNineKey.name, idioms.name, quickInput.name, strokeLookup.name,
+        ) + listOf("mixed", "japanese").flatMap { m ->
+            listOf("pinyin_to_kanji", "pinyin_to_katakana", "english_to_kanji", "english_to_katakana",
+                "whole_sentence", "readings", "emoji").map { "$m.cross.$it" }
+        } + FuzzyRule.entries.map { "chinese.fuzzy.${it.key}" } +
+            JapaneseFuzzyRule.entries.map { "japanese.fuzzy.${it.key}" }
+    }
+
+    private val KNOWN_INT_RANGES: Map<String, IntRange> by lazy {
+        mapOf(
+            version.name to 1..Int.MAX_VALUE,
+            mixedWeightChinese.name to Settings.WEIGHT_RANGE,
+            mixedWeightEnglish.name to Settings.WEIGHT_RANGE,
+            mixedWeightJapanese.name to Settings.WEIGHT_RANGE,
+            mixedWeightEmoji.name to Settings.WEIGHT_RANGE,
+            thumbZone.name to Settings.THUMB_RANGE,
+            height.name to Settings.HEIGHT_RANGE,
+            clipRetention.name to Settings.RETENTION_RANGE,
+            keyRadius.name to Settings.RADIUS_RANGE,
+            keyGap.name to KeyStyle.GAP_RANGE,
+            keyText.name to KeyStyle.TEXT_RANGE,
+            spaceWidth.name to KeyStyle.SPACE_RANGE,
+        )
+    }
+
+    private val KNOWN_ENUM_KEYS: Map<String, Set<String>> by lazy {
+        mapOf(
+            defaultMode.name to Mode.entries.mapTo(mutableSetOf()) { it.key },
+            mixedLevel.name to MixedLevel.entries.mapTo(mutableSetOf()) { it.key },
+            mixedSpace.name to CompositionKeys.spaceChoices(Mode.MIXED).mapTo(mutableSetOf()) { it.key },
+            mixedEnter.name to EnterKey.entries.mapTo(mutableSetOf()) { it.key },
+            mixedEnterLong.name to EnterLongPress.entries.mapTo(mutableSetOf()) { it.key },
+            japaneseSpace.name to CompositionKeys.spaceChoices(Mode.JAPANESE).mapTo(mutableSetOf()) { it.key },
+            japaneseEnter.name to EnterKey.entries.mapTo(mutableSetOf()) { it.key },
+            japaneseEnterLong.name to EnterLongPress.entries.mapTo(mutableSetOf()) { it.key },
+            chineseSpace.name to CompositionKeys.spaceChoices(Mode.CHINESE).mapTo(mutableSetOf()) { it.key },
+            chineseEnter.name to EnterKey.entries.mapTo(mutableSetOf()) { it.key },
+            chineseEnterLong.name to EnterLongPress.entries.mapTo(mutableSetOf()) { it.key },
+            chineseScript.name to ChineseScript.entries.mapTo(mutableSetOf()) { it.key },
+            split.name to SplitLayout.entries.mapTo(mutableSetOf()) { it.key },
+            oneHanded.name to OneHanded.entries.mapTo(mutableSetOf()) { it.key },
+            theme.name to KeyboardTheme.entries.mapTo(mutableSetOf()) { it.key },
+            pcHost.name to PcHost.entries.mapTo(mutableSetOf()) { it.key },
+            pcWide.name to PcWide.entries.mapTo(mutableSetOf()) { it.key },
+            doublePinyin.name to (com.yuanzhe.kotomo.ime.DoublePinyin.entries.mapTo(mutableSetOf()) { it.key } + NONE),
+        )
+    }
+
+    private val KNOWN_STRING_KEYS: Set<String> by lazy {
+        setOf(
+            modeOrder.name, hiddenModes.name, clipExcluded.name, toolOrder.name, hiddenTools.name,
+            longPressMap.name, emojiFavorites.name, emojiCombos.name, emojiMappings.name, quickCustom.name,
+        )
+    }
+
+    /**
+     * Validates one raw settings entry before [SettingsStore.importRaw] commits a replacement
+     * (T19-S02): known keys must match their declared type and domain/range; unknown keys with a
+     * structurally valid wire type pass so newer versions' settings round-trip safely.
+     */
+    fun validateRawEntry(name: String, type: String, value: Any?): Boolean = when {
+        name == updated.name -> type == "long" && (value as? Long)?.let { it >= 0L } == true
+        name in KNOWN_BOOL_KEYS -> type == "boolean" && value is Boolean
+        name in KNOWN_INT_RANGES -> type == "int" && (value as? Long)?.let { it in Int.MIN_VALUE..Int.MAX_VALUE && it.toInt() in KNOWN_INT_RANGES.getValue(name) } == true
+        name in KNOWN_ENUM_KEYS -> type == "string" && value is String && value in KNOWN_ENUM_KEYS.getValue(name)
+        name in KNOWN_STRING_KEYS -> type == "string" && value is String
+        else -> true
+    }
+
     private fun <T> MutablePreferences.put(key: Preferences.Key<T>, old: T, new: T) {
         if (old != new) this[key] = new
     }

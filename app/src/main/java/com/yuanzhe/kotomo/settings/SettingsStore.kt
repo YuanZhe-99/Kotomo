@@ -142,33 +142,45 @@ class SettingsStore(private val data: DataStore<Preferences>, private val scope:
 
     /**
      * Replaces the settings file's values with [text] from [exportRaw] (a restore).
-     * Returns: false when the text is not such an export (nothing changes then).
-     * Notes: [text] comes from a backup file: values of an unknown type are skipped, and
-     * [SettingsFormat.read] range-checks every known key when it is read.
+     * Returns: false when the text fails version, structure, type or range validation — existing
+     * settings (including privacy flags) are left untouched (T19-S02).
+     * Notes: [text] comes from a backup or sync file; every entry is validated before mutating the
+     * DataStore. Unknown keys of a supported wire type are kept for forward compatibility.
      */
     suspend fun importRaw(text: String): Boolean {
         @Suppress("UNCHECKED_CAST")
         val o = runCatching { Json.parse(text) }.getOrNull() as? Map<String, Any?> ?: return false
+        if (o["format_version"] != RAW_VERSION) return false
         @Suppress("UNCHECKED_CAST")
         val values = o["values"] as? Map<String, Any?> ?: return false
-        data.updateData {
-            mutablePreferencesOf().apply {
-                values.forEach { (name, raw) ->
-                    @Suppress("UNCHECKED_CAST")
-                    val m = raw as? Map<String, Any?> ?: return@forEach
-                    val v = m["value"]
-                    when (m["type"]) {
-                        "boolean" -> (v as? Boolean)?.let { this[booleanPreferencesKey(name)] = it }
-                        "int" -> (v as? Long)?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.let { this[intPreferencesKey(name)] = it.toInt() }
-                        "long" -> (v as? Long)?.let { this[longPreferencesKey(name)] = it }
-                        "float" -> (v as? Number)?.let { this[floatPreferencesKey(name)] = it.toFloat() }
-                        "double" -> (v as? Number)?.let { this[doublePreferencesKey(name)] = it.toDouble() }
-                        "string" -> (v as? String)?.let { this[stringPreferencesKey(name)] = it }
-                        "string_set" -> (v as? List<*>)?.let { this[stringSetPreferencesKey(name)] = it.filterIsInstance<String>().toSet() }
-                    }
+        val staged = mutablePreferencesOf()
+        for ((name, raw) in values) {
+            if (name.isEmpty()) return false
+            @Suppress("UNCHECKED_CAST")
+            val m = raw as? Map<String, Any?> ?: return false
+            val type = m["type"] as? String ?: return false
+            if ("value" !in m) return false
+            val v = m["value"]
+            when (type) {
+                "boolean" -> staged[booleanPreferencesKey(name)] = v as? Boolean ?: return false
+                "int" -> staged[intPreferencesKey(name)] = (v as? Long)?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt() ?: return false
+                "long" -> staged[longPreferencesKey(name)] = v as? Long ?: return false
+                "float" -> {
+                    val f = (v as? Number)?.toDouble()?.takeIf { it.isFinite() }?.toFloat()?.takeIf { it.isFinite() } ?: return false
+                    staged[floatPreferencesKey(name)] = f
                 }
+                "double" -> staged[doublePreferencesKey(name)] = (v as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return false
+                "string" -> staged[stringPreferencesKey(name)] = v as? String ?: return false
+                "string_set" -> {
+                    val list = v as? List<*> ?: return false
+                    if (list.any { it !is String }) return false
+                    staged[stringSetPreferencesKey(name)] = list.filterIsInstance<String>().toSet()
+                }
+                else -> return false
             }
+            if (!SettingsFormat.validateRawEntry(name, type, v)) return false
         }
+        data.updateData { staged }
         return true
     }
 

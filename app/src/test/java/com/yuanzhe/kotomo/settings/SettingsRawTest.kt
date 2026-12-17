@@ -47,4 +47,37 @@ class SettingsRawTest {
         assertEquals(7, reopened[intPreferencesKey("future.n")])
         reopenedScope.cancel()
     }
+
+    /** T19-S02: malformed/out-of-range/wrong-version raw imports are rejected whole without clearing privacy flags. */
+    @Test
+    fun malformedRawImportIsRejectedWithoutClearingExistingSettings() = runBlocking { // T19-S02
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val file = File(folder.root, "s2.preferences_pb")
+        val data = testPreferencesDataStore(file, scope)
+        val store = SettingsStore(data, scope)
+        store.update { it.copy(incognito = true, learnedEncrypted = true, split = SplitLayout.NEVER) }
+        store.flow.first { it.incognito && it.learnedEncrypted }
+
+        val badPayloads = listOf(
+            """{"format_version": 2, "values": {}}""",
+            """{"values": {}}""",
+            """{"format_version": 1, "values": {"layout.height_percent": {"type": "int", "value": "oops"}}}""",
+            """{"format_version": 1, "values": {"layout.height_percent": {"type": "int", "value": 999}}}""",
+            """{"format_version": 1, "values": {"privacy.incognito": {"type": "string", "value": "false"}}}""",
+            """{"format_version": 1, "values": {"mixed.level": {"type": "string", "value": "bogus"}}}""",
+            """{"format_version": 1, "values": {"future.set": {"type": "string_set", "value": ["ok", 42]}}}""",
+            """{"format_version": 1, "values": {"future.bad": {"type": "bytes", "value": "AA=="}}}""",
+            """{"format_version": 1, "values": {"": {"type": "boolean", "value": true}}}""",
+        )
+        for (payload in badPayloads) {
+            assertFalse("must reject: $payload", store.importRaw(payload))
+            val cur = store.flow.first()
+            assert(cur.incognito && cur.learnedEncrypted && cur.split == SplitLayout.NEVER)
+        }
+        // Valid unknown key is accepted alongside valid settings.
+        val valid = """{"format_version": 1, "values": {"privacy.incognito": {"type": "boolean", "value": true}, "future.flag": {"type": "string", "value": "v2"}}}"""
+        assert(store.importRaw(valid))
+        assertEquals("v2", data.data.first()[stringPreferencesKey("future.flag")])
+        scope.cancel()
+    }
 }

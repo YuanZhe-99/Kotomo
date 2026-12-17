@@ -50,10 +50,12 @@ part checked again by its owner when it is put back.
 4. Restoring turns automatic sync off first, so restored data is neither sent nor replaced before
    the person looks at it.
 
-**Settings import in 0.2.2.** `SettingsStore.importRaw` rejects a missing `values` object, but
-builds a replacement from just the entries it can decode. On the Android 16 emulator a `values`
-object containing only a malformed integer entry returned success and removed the previous
-incognito setting. Valid exports including unknown keys of supported types round-tripped.
+**Settings import (`T19-S02`).** `SettingsStore.importRaw` validates `format_version`, the `values`
+object, every entry's wire type (including finite floats/doubles and string-only `string_set`s), and
+every known key's type, enum domain, and numeric range (`SettingsFormat.validateRawEntry`) **before**
+mutating DataStore. Any invalid entry rejects the entire import and leaves existing settings
+(including privacy flags) untouched. Valid exports containing unknown keys of supported wire types
+still round-trip.
 
 **Undo limitations in 0.2.2.** The undo path reuses import. Merging the previous learned readings
 cannot remove newly imported ones. `restore` ignores failure to save the undo copy, and `undo`
