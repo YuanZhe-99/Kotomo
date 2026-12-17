@@ -7,21 +7,21 @@
 | Android 平板和折叠屏 | P1 代码已就位（尚未在设备上运行）：窗口尺寸类别、居中的最大宽度、半折叠时按键位于铰链下方、竖向铰链两侧的分离两半与两个空格键（有单元测试）。2026-11-13 在模拟器上用 `wm size`/`wm density`（320 dpi 下 2560×1600 与 1600×2560，420 dpi 下 2208×1840）：字母键分成左右两半（g 与 v 两边都有，与设计一致），底行占满宽度；已查看截图，只有浅色。没有在平板、折叠屏或真实铰链上运行。 |
 | 桌面主机（Linux、macOS） | 构建和测试各引擎与应用；开发主机是 x86_64 Linux（Debian 13）。从不作为产品目标平台。 |
 
-## Q11 验证结果（2026-12-17）
+## Q11 / 0.3.0 验证结果（2026-12-17）
 
-在 `plan/context-ranking-and-learning` 分支（基于 `v0.2.2` / `4ebc5c8`，版本号保持 `0.2.2`、`versionCode` 12；
-契约第 12 版、英文 API 第 2 版、`LearnedFormat` v2、`KCOL` v1）完成验证。主机：Windows ARM64（OpenJDK
-21.0.13.1、Android NDK 30.0.16248370、platform 37.2、Gradle 9.9.4、AGP 9.5.3、Kotlin 2.5.0）与 WSL2 Debian
-13 `aarch64`（`g++ 14.2`、`cmake`、`ninja`）。模拟器：`Pixel_9a_API_36`（Android 16 / API 36，Google Play
-Store `arm64-v8a`，WHPX 原生 ARM64 加速，debug 构建，`hw.keyboard=no`，`-no-audio`）。
+在 `main` 分支针对 `v0.3.0`（`versionCode` 13；契约第 12 版、英文 API 第 2 版、`LearnedFormat` v2、`KCOL` v1）
+完成验证。主机：Windows ARM64（OpenJDK 21.0.13.1、Android NDK 30.0.16248370、platform 37.2、Gradle 9.9.4、
+AGP 9.5.3、Kotlin 2.5.0）与 WSL2 Debian 13 `aarch64`（`g++ 14.2`、`cmake`、`ninja`）。模拟器：
+`Pixel_9a_API_36`（Android 16 / API 36，Google Play Store `arm64-v8a`，WHPX 原生 ARM64 加速，debug 插桩测试与
+R8 release 冒烟测试，`hw.keyboard=no`，`-no-audio`）。
 
 | 检查 | 结果 | 证据 |
 |---|---|---|
 | 文档镜像（`java tool/CheckDocs.java`） | PASS | `docs: ok` |
 | 主机 `core/rime`（`ctest --test-dir build/host/rime`） | PASS | 2/2 可执行文件（`kotomo_rime_test`、`kotomo_utf_test`，18.76 s） |
 | 主机 `core/english`（`sh core/english/tests/run-host.sh`） | PASS | 13/13 项检查（API v2 含 `bigram`；主机耗时打字 3.875 ms、预测 0.008 ms） |
-| 主机 `core/mozc`（`kotomo_mozc_test`） | NOT_RUN | 未改动 `core/mozc/`；`build/mozc/out/host/` 内含与锁定预编译哈希一致的 `libkotomo_mozc.so`、`kotomo_mozc_service` 与 `mozc.data`，并已随转换语料执行 |
-| 跨语言词库（`java lexicon/CheckSamples.java`） | PASS | 覆盖率 40/40（100.0%），错误率 0/8（0.0%）；`cross.klx` 1,141,501 条 / 41,722,282 字节；`collocations.kcol` 115,403 前缀 / 437,466 条 / 5,850,362 字节 |
+| 主机 `core/mozc`（`//kotomo:kotomo_mozc_test`） | PASS | 19/19 项测试通过（`--nocache_test_results`，Mozc 数据版本 `24.11.oss`）；`build/mozc-prebuilt` Android 预编译库与 `build-lock.json` SHA-256 一致 |
+| 跨语言词库（`java lexicon/CheckSamples.java`） | PASS | 基于 CC-CEDICT `2026-12-17T05:49:14Z` 覆盖率 40/40（100.0%），错误率 0/8（0.0%）；`cross.klx` 1,141,501 条 / 41,722,282 字节；`collocations.kcol` 115,403 前缀 / 437,466 条 / 5,850,362 字节 |
 | 主机 `core/mixed`（`ctest --test-dir build/host/mixed`） | PASS | 11/11 可执行文件，293 项 `PASS`，0 失败（0.52 s）。`T15-L01` 主机基准：`n=0` 批量 1 µs / 单键 13 µs，`n=200` 批量 36 µs / 单键 11 µs，`n=2000` 批量 647 µs / 单键 21 µs（仅主机） |
 | 转换语料（`bash tests/conversion/run.sh`） | PASS | `OK (10 tests)`。JVM 路径：312/313（0 跳过、0 回退、0 名次退步、1 已知失败 `T11-009`；`ALL` n=248 首选 62.5%、前三 85.9%、MRR 0.7517、Stage-0 命中 242/248、翻转 0）。协调层路径：混合 138/138、单语 74/89（86 行按原因跳过）、0 回退、0 名次退步、中位耗时 4.4 ms（仅主机）。实引擎 `T10-L02` 三次选词+重启召回：`yu→语` 缺席/18 → #1/#1，`shi→逝` 缺席/45 → #1/#1。实引擎 `T10-C01..C04` 与留出集：`plant+shu` 7→1（混合）与 3→1（中文）、`drink+shui` 2→1、`en+ai` 3→1、`ja+ai` 4→1、`read+shu` 1→1、`eat+fan` 1→1、`zh+ai` 1→1、`新聞+kisha` 1→1 |
 | Windows Gradle `check assembleDebug assembleRelease assembleDebugAndroidTest` | PASS | 16m26s（`KOTOMO_REQUIRE_RIME_PREBUILT=1`、`KOTOMO_REQUIRE_MOZC=1`、`KOTOMO_REQUIRE_LEXICON=1`）。JVM 单测：365 项（356 通过、0 失败、9 主机专用跳过，57 套件）。`lintDebug` 通过。Release APK 启用 R8 与资源压缩（无 `key.properties` 故未签名）；确认 `collocations.kcol`、`cross.klx`、`main_en_us.dict` 无压缩存储 |
@@ -29,14 +29,14 @@ Store `arm64-v8a`，WHPX 原生 ARM64 加速，debug 构建，`hw.keyboard=no`�
 | 模拟器核心与相邻套件 | PASS | `MixedTypingTest` 38/38、`FieldTypingTest` 41/41（40/41 + 冷启动 `noLearningFieldStillConvertsPinyin` 1/1，6.8 s）、`ClipboardAppTest` 5/5、`CandidateBarTest` 4/4、`LayoutsTest` 4/4、`InlineAutofillTest` 4/4、`BackupRestoreTest` 1/1、`SyncDeviceTest` 1/1、`HandwritingTest#passwordFieldKeepsTheKeys` 1/1、`StylusTest#passwordFieldTakesNoWriting` 1/1 |
 | 模拟器 `HardKeyboardTest` | FAIL（环境） | 5/7 通过；`pinyinFromPhysicalKeys` 与 `pinyinFromPhysicalKeysWithNineKeyChosen` 失败，因为 `Pixel_9a_API_36` 配置为 `hw.keyboard=no`（无论 `show_ime_with_hard_keyboard=0` 屏幕键盘始终显示） |
 | 模拟器 `VoiceTest` | FAIL（环境） | 1/2 通过（`offInSensitiveFields` PASS）；`asksForTheMicrophoneThenListens` 打开了面板但未出现 `voice_allow`，因 `-no-audio` 镜像缺少端侧语音模型，`VoicePanel` 显示 `voice_unsupported` |
-| 模拟器截图与 logcat | PASS | 已目视核对有数据的 `LearnedPage`（及 `Privacy`）在 `en-US` 深浅色、`zh-CN` 浅色、`zh-TW` 深色与 `ja-JP` 浅色 `2.0x` 字号下的截图（筛选胶囊自动换行、无截断重叠）。logcat 检查：0 条敏感文本泄漏 |
+| 模拟器截图、R8 release 冒烟与 logcat | PASS | 已目视核对有数据的 `LearnedPage`（及 `Privacy`）在 `en-US` 深浅色、`zh-CN` 浅色、`zh-TW` 深色与 `ja-JP` 浅色 `2.0x` 字号下的截图（无截断重叠）。另将 R8 混淆版 `0.3.0` `arm64-v8a` release APK（在临时目录以 SDK debug 密钥签名）安装至 `Pixel_9a_API_36`：关于页显示 `Version 0.3.0`、开源许可证页显示 `librime · 1.18.0`、数据来源页显示 `CC-CEDICT · 2026-12-17`、隐私页正常打开，混合模式输入 `chidai ni kai ni ikou` 正常转换上屏 `池袋に買いに行こう`，logcat 中 0 条崩溃/JNI/R8 异常、0 条敏感文本泄漏 |
 | 真机项（延迟 p95 ≤ 50 ms、PSS、签名 R8、Gemini Nano、语音、手写笔、WebDAV） | NOT_RUN | 需真机验证；模拟器仅覆盖行为与布局 |
 
-本次构建的 APK SHA-256（debug 与未签名 release，`key.properties` 离线保存）：
-- `app-arm64-v8a-debug.apk`（120,467,643 字节）：`963d183cf86c83e63740641865ac5388a27629f9a38fc6f44fbe7acdec3d3afd`
-- `app-x86_64-debug.apk`（121,675,271 字节）：`c7927e10dc3999231f6f3ef4c1378febe0533d27017f2e48d8eda2333f782956`
-- `app-arm64-v8a-release-unsigned.apk`（100,046,538 字节）：`a7386850d11bd34cccbbcd35f3d912e39247afa235d040f6c73a08350a853537`
-- `app-x86_64-release-unsigned.apk`（101,002,142 字节）：`6a9cbbc5101a135772f4f98847ce814183f40a6d2c60226739e44d9f1b6271120`
+`0.3.0`（`versionCode` 13）构建的 APK SHA-256（debug 与未签名 release；CI 在 `v*` 标签上签名发布 release APK）：
+- `app-arm64-v8a-debug.apk`（120,467,727 字节）：`85b189ece4a79f24d176ab12a05498798c47f0b0245059eda61872b3828842c6`
+- `app-x86_64-debug.apk`（121,675,355 字节）：`05b09331ce01a6f02bda31bf29fdc6a8f60603f1b29ec9e3fcce9379a5a4c586`
+- `app-arm64-v8a-release-unsigned.apk`（100,046,590 字节）：`d23c2388d63d6858cdf70bb5201168797c650a1f65d0e02452b5c45d33ca95db`
+- `app-x86_64-release-unsigned.apk`（101,002,190 字节）：`fae91be3e4b6d4bf9acd8f89a5b0db08364c5b537cd57b264cbf554c8218ec8f`
 
 ## Q11 基线排查（2026-12-12）
 

@@ -8,7 +8,7 @@ hold all three and converts as a whole sentence: `chidai ni kai ni ikou` becomes
 (池袋 typed by its Chinese reading), and `zailiucard` becomes 在留カード. Chinese pinyin and English
 words can also produce Japanese kanji and katakana directly.
 
-> **Status:** beta (`v0.2.2` on
+> **Status:** beta (`v0.3.0` on
 > [GitHub Releases](https://github.com/YuanZhe-99/Kotomo/releases)). Built and tested on Linux/Windows
 > hosts and Android emulator, with optional on-device translation (ML Kit) and writing help
 > (Gemini Nano: proofreading, rewriting) tested and working on Galaxy Z Fold8; on-device

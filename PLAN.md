@@ -13,7 +13,7 @@
 
 ## 0. 现状与工作队列
 
-**下一大版实施完成（2026-12-17，暂定 `v0.3.0`，尚未改版本号/打标/推送）**　在 `plan/context-ranking-and-learning` 分支（基于 `v0.2.2` / `4ebc5c8`）完成了 §0.3 的全部 **Q11（A1–E）** 实施与主机/JVM/Android 16 模拟器验证，并将契约升至第 12 版、英文 C API 升至第 2 版、`LearnedFormat` 升至 v2。版本号仍保持 `0.2.2`（`versionCode` 12），待用户确认推送与发布；真机延迟/内存/R8/Gemini Nano/语音/手写笔/WebDAV 仍为 `NOT_RUN`。设计和 34 组验收结果见 [§9.11](#911-前文与个人选词) 与 `platform-notes.md`。
+**`v0.3.0` 已发布（2026-12-17，`versionCode` 13）**　完成了 §0.3 的全部 **Q11（A1–E）** 实施与主机/JVM/Android 16 模拟器（含 R8 Release APK 冒烟）验证，并将契约升至第 12 版、英文 C API 升至第 2 版、`LearnedFormat` 升至 v2、新增静态搭配索引 `collocations.kcol`（`KCOL` v1）与 `Q11RegressionTest`。真机延迟/内存/真机签名 R8/Gemini Nano/语音/手写笔/真实 WebDAV 仍为 `NOT_RUN`。设计和 34 组验收结果见 [§9.11](#911-前文与个人选词) 与 `platform-notes.md`。
 
 **接手从这里开始：**
 
@@ -24,7 +24,7 @@
 
 ### 0.1 一页现状
 
-**v0.2.2 为当前发布基线**（`versionCode` 12，契约第 10 版 `kLockText`/`kSharedZhJa`）：在 `v0.2.1`（候选震动开关与输入中回车长短按自定义）基础上，长按日语候选（含サ变动词名词如「紹介」「勉強」）改为保持原词原型不自动改写并默认查原型词典、将活用变形与句式接续标注为 `Beta`、新增分层只读开源日语参考词典（`JapaneseDictStack`，支持下载 `JMdict Common` / `JMdict Full` 与本地导入 Yomitan `.zip` / JMdict / `.kdic`），并在日语词典详情页新增严格跟随 `ai.enabled` 总开关的 Gemini Nano Prompt API 端侧释义（`AI Explain`，ADR-017），同时更新了双语文档与 `PRIVACY_POLICY.md`。下表为 `v0.1.0` 发布前的分层基线；之后三轮真机反馈（A1–A11、B1–B9、C1–C7、D1，全部已修）记在 `tests/device/feedback-2026-11-13.zh-cn.md`。发布之后留给用户的事项是 §2.5 的 18–22。
+**v0.3.0 为当前发布基线**（`versionCode` 13，契约第 12 版 `kLearnBatch`、英文 API 第 2 版 `bigram`、`LearnedFormat` v2、`KCOL` v1）：在 `v0.2.2`（日语长按保留原型、开源分层日语参考词典与 `AI Explain`）基础上，全面完成 Q11 的前文同音词与复合词搭配（`collocations.kcol`）、混合模式动态语言偏置、主动/默认选词区分与阶段 0 `PersonalIndex` 常用词召回、高置信空闲下一词联想、跨输入框/无痕/按 App 禁学严格隐私隔离、前缀与分段提交输入完整性保护、Keystore 加密恢复撤销副本（`KUND` v1）与设置原始导入预校验，以及工具链与 librime `1.18.0` / 数据源升级。下表为 `v0.1.0` 发布前的分层基线；之后三轮真机反馈（A1–A11、B1–B9、C1–C7、D1，全部已修）记在 `tests/device/feedback-2026-11-13.zh-cn.md`。发布之后留给用户的事项是 §2.5 的 18–22。
 
 | 层 | 状态 | 一句话 |
 | --- | --- | --- |
