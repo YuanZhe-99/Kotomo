@@ -100,29 +100,68 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
 
   for (Candidate& candidate : found) candidate.cost += options_.bias[static_cast<int>(candidate.target)];
   if (learned_ != nullptr && !learned_->empty()) {
-    // The whole input's reading, and each piece's when there are several.
-    const auto adjust = [this](std::string_view typed, std::string_view text) -> int32_t {
-      std::string key;
-      std::string pattern;
-      key.reserve(typed.size());
-      pattern.reserve(typed.size());
+    // Capture best whole-input cost per language before personal adjustments so Stage-0 and
+    // Stage-1 recall anchor to the same baseline instead of being buried by linear rank penalties (T10-L02).
+    int32_t same_lang_best[3] = {std::numeric_limits<int32_t>::max(),
+                                 std::numeric_limits<int32_t>::max(),
+                                 std::numeric_limits<int32_t>::max()};
+    int32_t overall_best = std::numeric_limits<int32_t>::max();
+    for (const Candidate& c : found) {
+      if (!(c.flags & kSentence)) continue;
+      const int t = static_cast<int>(c.target);
+      if (t >= 0 && t < 3) same_lang_best[t] = std::min(same_lang_best[t], c.cost);
+      overall_best = std::min(overall_best, c.cost);
+    }
+    const auto normalize = [](std::string_view typed, std::string* key, std::string* pattern) {
+      key->clear();
+      pattern->clear();
+      key->reserve(typed.size());
+      pattern->reserve(typed.size());
       for (const char c : typed) {
         if (c >= 'A' && c <= 'Z') {
           const char lo = static_cast<char>(c - 'A' + 'a');
-          key.push_back(lo);
-          pattern.push_back(lo);
+          key->push_back(lo);
+          pattern->push_back(lo);
         } else if (c >= 'a' && c <= 'z') {
-          key.push_back(c);
-          pattern.push_back(c);
+          key->push_back(c);
+          pattern->push_back(c);
         } else if (c == '\'' || c == ' ') {
-          pattern.push_back(c);
+          pattern->push_back(c);
         }
       }
+    };
+    const auto anchor_cost = [&](const LearnItem& item) -> std::optional<int32_t> {
+      if (overall_best == std::numeric_limits<int32_t>::max()) return std::nullopt;
+      const int32_t lang_best =
+          (item.target >= 0 && item.target < 3 && same_lang_best[item.target] < std::numeric_limits<int32_t>::max())
+              ? same_lang_best[item.target]
+              : overall_best;
+      if (item.flags & kLearnPinned) return std::min(lang_best, overall_best) - 10000;
+      const int32_t delta = std::clamp<int32_t>(3000 + static_cast<int32_t>(item.adjust) / 3, -500, 4000);
+      return lang_best + delta;
+    };
+    const auto switch_allows = [&](const LearnItem& item) -> bool {
+      if (item.target < 0 || item.target > 2 || !options_.targets[item.target]) return false;
+      if (item.typed < 0 || item.typed > 2 || item.origin < 0 || item.origin > 5) return false;
+      const auto origin = static_cast<Origin>(item.origin);
+      if (origin == Origin::kPinyinJa && !options_.pinyin_to_japanese) return false;
+      if (origin == Origin::kEnJa && !options_.english_to_kanji && !options_.english_to_katakana) return false;
+      return true;
+    };
+    std::string whole_norm, whole_pattern;
+    normalize(input->raw, &whole_norm, &whole_pattern);
+    const std::span<const LearnItem> whole_entries = learned_->ForInput(whole_norm);
+
+    // The whole input's reading, and each piece's when there are several.
+    const auto adjust = [this, &normalize](std::string_view typed, std::string_view text) -> int32_t {
+      std::string key, pattern;
+      normalize(typed, &key, &pattern);
       return learned_->Adjust(key, text, pattern);
     };
     std::erase_if(found, [&](Candidate& candidate) {
+      const bool is_whole = (candidate.flags & kSentence) != 0;
       const std::string_view whole_key =
-          !(candidate.flags & kSentence) && !candidate.pieces.empty()
+          !is_whole && !candidate.pieces.empty()
               ? std::string_view(input->raw).substr(0, candidate.pieces.back().end)
               : std::string_view(input->raw);
       int32_t total = adjust(whole_key, candidate.text);
@@ -137,9 +176,69 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
       }
       if (blocked) return true;
       candidate.cost += total;
-      if (total < 0) candidate.flags |= kLearned;
+      // Default-only accepts max out at -450 and never unlock kLearned cross-language override (T10-L03).
+      if (total <= -800) candidate.flags |= kLearned;
+      // Keep Stage-1 rank aligned with Stage-0 recalled cost for recallable/pinned whole words.
+      if (is_whole && locks.empty() && !whole_entries.empty()) {
+        for (const LearnItem& item : whole_entries) {
+          if (item.chosen != candidate.text) continue;
+          if (!(item.flags & (kLearnRecallable | kLearnPinned))) break;
+          if ((item.flags & kLearnRawPattern) && item.raw_pattern != whole_pattern) break;
+          if (const auto anchored = anchor_cost(item)) {
+            candidate.cost = std::min(candidate.cost, *anchored);
+            candidate.flags |= kLearned;
+          }
+          break;
+        }
+      }
       return false;
     });
+
+    // T10-L02: recall up to 4 verified whole-word entries missing from Stage-0 cutoff.
+    if (locks.empty() && !whole_entries.empty() && overall_best < std::numeric_limits<int32_t>::max()) {
+      std::vector<const LearnItem*> candidates_to_recall;
+      for (const LearnItem& item : whole_entries) {
+        if (item.adjust == kBlocked) continue;
+        if (!(item.flags & kLearnRecallable)) continue;
+        if ((item.flags & kLearnRawPattern) && item.raw_pattern != whole_pattern) continue;
+        if (!switch_allows(item)) continue;
+        const bool present = std::any_of(found.begin(), found.end(), [&](const Candidate& c) {
+          return (c.flags & kSentence) && c.text == item.chosen;
+        });
+        if (!present) candidates_to_recall.push_back(&item);
+      }
+      std::stable_sort(candidates_to_recall.begin(), candidates_to_recall.end(),
+                       [](const LearnItem* a, const LearnItem* b) {
+                         const bool ap = (a->flags & kLearnPinned) != 0;
+                         const bool bp = (b->flags & kLearnPinned) != 0;
+                         if (ap != bp) return ap;
+                         return a->adjust < b->adjust;
+                       });
+      constexpr size_t kMaxRecalled = 4;
+      if (candidates_to_recall.size() > kMaxRecalled) candidates_to_recall.resize(kMaxRecalled);
+      for (const LearnItem* item : candidates_to_recall) {
+        const auto anchored = anchor_cost(*item);
+        if (!anchored) continue;
+        const auto origin = static_cast<Origin>(item->origin);
+        const bool is_cross = origin == Origin::kPinyinJa || origin == Origin::kEnJa;
+        found.push_back(Candidate{
+            .text = item->chosen,
+            .target = static_cast<Lang>(item->target),
+            .cost = *anchored,
+            .flags = static_cast<uint8_t>(kSentence | kLearned | (is_cross ? kCross : 0)),
+            .pieces = {Piece{
+                .begin = 0,
+                .end = static_cast<uint16_t>(input->raw.size()),
+                .text = item->chosen,
+                .reading = item->reading.empty() ? whole_norm : item->reading,
+                .typed = static_cast<Lang>(item->typed),
+                .origin = origin,
+                .pinned = is_cross,
+                .locked = false,
+            }},
+        });
+      }
+    }
   }
   // T09-P01: a learned or pinned prefix must never overtake a whole-input candidate.
   int32_t best_whole = std::numeric_limits<int32_t>::max();

@@ -246,6 +246,13 @@
     <string name="learned_reset">恢复默认</string>
     <string name="learned_delete">删除</string>
     <plurals name="learned_uses"><item quantity="other">选过 %d 次</item></plurals>
+    <string name="learned_search_hint">搜索拼音或词语</string>
+    <string name="learned_filter_all">全部</string>
+    <string name="learned_filter_pinned">已固定</string>
+    <string name="learned_filter_demoted">已降权</string>
+    <string name="learned_filter_blocked">已屏蔽</string>
+    <string name="learned_show_more">加载更多（已显示 %1$d / %2$d）</string>
+    <string name="learned_no_matches">没有匹配的读法。</string>
     <string name="privacy_offline">离线也能输入。你输入的内容从不经网络发送。</string>
     <string name="privacy_local">你输入的内容留在本机。没有统计分析、没有广告，也不上传崩溃信息。</string>
     <string name="privacy_sensitive">在密码框、要求不学习的输入框和无痕模式下，Kotomo 不学习，也不记录历史。</string>

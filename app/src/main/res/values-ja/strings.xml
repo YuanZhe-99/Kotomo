@@ -246,6 +246,13 @@
     <string name="learned_reset">元に戻す</string>
     <string name="learned_delete">削除</string>
     <plurals name="learned_uses"><item quantity="other">%d 回選択</item></plurals>
+    <string name="learned_search_hint">読み・語句を検索</string>
+    <string name="learned_filter_all">すべて</string>
+    <string name="learned_filter_pinned">固定</string>
+    <string name="learned_filter_demoted">順位低下</string>
+    <string name="learned_filter_blocked">非表示</string>
+    <string name="learned_show_more">さらに表示（%1$d / %2$d）</string>
+    <string name="learned_no_matches">一致する学習記録がありません。</string>
     <string name="privacy_offline">オフラインでも入力できます。入力した内容がネットワークで送信されることはありません。</string>
     <string name="privacy_local">入力した内容はこの端末から出ません。分析、広告、クラッシュレポートの送信はありません。</string>
     <string name="privacy_sensitive">パスワード欄、学習しないよう求める入力欄、シークレットモードでは、Kotomo は何も学習せず、履歴も残しません。</string>

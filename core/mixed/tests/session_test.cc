@@ -634,5 +634,48 @@ int main() {
                  .learn_items = {{.input = "shu", .chosen = "書", .adjust = 0}}});
   }
 
+  // T10-L02: recallable whole-word entry outside Stage-0 cutoff (`yu` -> 语, rank 7 in FakeEngines)
+  // enters Top 3 in both Stage 0 and Stage 1, jumps to #1 when pinned, disappears when blocked,
+  // and does not recall on mismatched spelling or disabled cross-language direction.
+  {
+    Session rec(engines, *lexicon);
+    const Snapshot base0 = rec.Handle({.generation = ++generation, .command = Command::kSet, .text = "yu"});
+    Check(Place(base0, "语") < 0, "T10-L02-baseline-absent-from-stage0");
+    rec.Handle({.generation = ++generation, .command = Command::kLearnBatch, .clear_first = true,
+                .learn_items = {{.input = "yu", .chosen = "语", .adjust = -9000,
+                                 .flags = kLearnRecallable, .target = 0, .typed = 0, .origin = 0}}});
+    const Snapshot r0 = rec.Handle({.generation = ++generation, .command = Command::kSet, .text = "yu"});
+    const Snapshot r1 = rec.Handle({.generation = r0.generation, .command = Command::kRefine});
+    const int p0 = Place(r0, "语");
+    const int p1 = Place(r1, "语");
+    Check(p0 >= 0 && p0 < 3 && p1 >= 0 && p1 < 3, "T10-L02-recalled-top3-both-stages");
+    // Pinned -> #1 in both Stage 0 and Stage 1.
+    rec.Handle({.generation = ++generation, .command = Command::kLearnBatch, .clear_first = true,
+                .learn_items = {{.input = "yu", .chosen = "语", .adjust = -20000,
+                                 .flags = kLearnRecallable | kLearnPinned, .target = 0, .typed = 0, .origin = 0}}});
+    const Snapshot pin0 = rec.Handle({.generation = ++generation, .command = Command::kSet, .text = "yu"});
+    const Snapshot pin1 = rec.Handle({.generation = pin0.generation, .command = Command::kRefine});
+    Check(Place(pin0, "语") == 0 && Place(pin1, "语") == 0, "T10-L02-pinned-first-both-stages");
+    // Blocked -> absent from both Stage 0 and Stage 1.
+    rec.Handle({.generation = ++generation, .command = Command::kLearnBatch, .clear_first = true,
+                .learn_items = {{.input = "yu", .chosen = "语", .adjust = kBlocked}}});
+    const Snapshot blk0 = rec.Handle({.generation = ++generation, .command = Command::kSet, .text = "yu"});
+    const Snapshot blk1 = rec.Handle({.generation = blk0.generation, .command = Command::kRefine});
+    Check(Place(blk0, "语") < 0 && Place(blk1, "语") < 0, "T10-L02-blocked-hidden-both-stages");
+    // Cross-language switch gate: pinyin_to_japanese off suppresses recall of kPinyinJa entry.
+    rec.Handle({.generation = ++generation, .command = Command::kLearnBatch, .clear_first = true,
+                .learn_items = {{.input = "yu", .chosen = "魚介", .adjust = -9000,
+                                 .flags = kLearnRecallable, .target = 1, .typed = 0,
+                                 .origin = static_cast<int8_t>(Origin::kPinyinJa), .reading = "ぎょかい"}}});
+    rec.Handle({.generation = ++generation, .command = Command::kOptions,
+                .switches = static_cast<uint8_t>((kSwitchAll & ~kSwitchIncognito) & ~kSwitchPinyinToJapanese)});
+    const Snapshot gated = rec.Handle({.generation = ++generation, .command = Command::kSet, .text = "yu"});
+    Check(Place(gated, "魚介") < 0, "T10-L02-respects-cross-switch");
+    // Similar spelling does not recall `yu`.
+    rec.Handle({.generation = ++generation, .command = Command::kOptions});
+    const Snapshot other = rec.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
+    Check(Place(other, "魚介") < 0, "T10-L02-no-similar-spelling-recall");
+  }
+
   return kotomo::mixed::test::Result();
 }

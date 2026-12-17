@@ -5,6 +5,7 @@ import com.yuanzhe.kotomo.dictionary.Json
 import com.yuanzhe.kotomo.dictionary.list
 import com.yuanzhe.kotomo.dictionary.long
 import com.yuanzhe.kotomo.dictionary.str
+import com.yuanzhe.kotomo.engine.Core
 import com.yuanzhe.kotomo.engine.SnapshotCandidate
 import com.yuanzhe.kotomo.settings.readVersioned
 import com.yuanzhe.kotomo.settings.writeAtomically
@@ -22,6 +23,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -53,27 +55,73 @@ data class LearnedReading(
     val origin: Int = -1,
     val wholeWord: Boolean = false,
 ) {
+    /** Decay factor in `[0, 1]` at [nowUtcMs] (half-life [HALF_LIFE_DAYS], never > 1 on clock rollback). */
+    private fun decay(nowUtcMs: Long): Double {
+        val days = (nowUtcMs - usedUtcMs).coerceAtLeast(0) / DAY_MS.toDouble()
+        return 0.5.pow(days / HALF_LIFE_DAYS)
+    }
+
+    /** Decayed strength from explicit active picks at [nowUtcMs]. */
+    fun activeAt(nowUtcMs: Long): Double = activeStrength * decay(nowUtcMs)
+
+    /** Decayed strength from default accepts at [nowUtcMs], capped at [DEFAULT_CAP]. */
+    fun defaultAt(nowUtcMs: Long): Double = (defaultStrength * decay(nowUtcMs)).coerceAtMost(DEFAULT_CAP)
+
     /**
-     * Returns what this reading adds to its candidates' cost in the engine at [nowUtcMs]: a pinned
-     * one always leads, a blocked one is hidden, a demoted one sinks; otherwise each use is worth
-     * [STEP], halved every [HALF_LIFE_DAYS] since the last use and capped at [MAX_USES] uses; 0
-     * once it has faded below [FADED] of a use.
+     * Returns what this reading adds to its candidates' cost in the engine at [nowUtcMs]
+     * (T10-L03, PLAN §9.11):
+     * - Manual ranks take priority (`PINNED`, `BLOCKED`, `DEMOTED`).
+     * - A single active pick gives a modest boost ([FIRST_ACTIVE_STEP]) so one mispick never
+     *   displaces a strong preference.
+     * - Repeated active picks (`>= 1.5` decayed) scale by smoothed share of [inputTotalActive]
+     *   times `ln(1 + active)`, capped at [MAX_ACTIVE_GAIN], so sustained preference shift flips rank.
+     * - Default accepts contribute a tiny capped amount ([DEFAULT_CAP] * [DEFAULT_STEP]) and never
+     *   unlock personal recall or cross-language override.
      */
-    fun adjust(nowUtcMs: Long): Int = when (rank) {
+    fun adjust(nowUtcMs: Long, inputTotalActive: Double = activeAt(nowUtcMs)): Int = when (rank) {
         LearnedRank.PINNED -> PINNED_ADJUST
         LearnedRank.BLOCKED -> BLOCKED_ADJUST
         LearnedRank.DEMOTED -> DEMOTED_ADJUST
-        LearnedRank.NORMAL -> strength(nowUtcMs).let { if (it < FADED) 0 else -(it.coerceAtMost(MAX_USES) * STEP).toInt() }
+        LearnedRank.NORMAL -> {
+            val act = activeAt(nowUtcMs)
+            val def = defaultAt(nowUtcMs)
+            if (act < FADED && def < FADED) {
+                0
+            } else {
+                val activeGain = when {
+                    act < FADED -> 0
+                    act < REPEAT_ACTIVE_MIN -> (act * FIRST_ACTIVE_STEP).toInt()
+                    else -> {
+                        val share = (act + SHARE_SMOOTH) / (maxOf(inputTotalActive, act) + 2.0 * SHARE_SMOOTH)
+                        (share * ln(1.0 + act) * MULTI_ACTIVE_SCALE).toInt().coerceAtMost(MAX_ACTIVE_GAIN)
+                    }
+                }
+                val defaultGain = if (def < FADED) 0 else (def * DEFAULT_STEP).toInt()
+                -(activeGain + defaultGain).coerceAtMost(MAX_ACTIVE_GAIN)
+            }
+        }
     }
 
     /** The uses still counted at [nowUtcMs], after decay (fractional; never amplified on clock rollback, T10-L01). */
-    fun strength(nowUtcMs: Long): Double {
-        val days = (nowUtcMs - usedUtcMs).coerceAtLeast(0) / DAY_MS.toDouble()
-        return strengthValue * 0.5.pow(days / HALF_LIFE_DAYS)
-    }
+    fun strength(nowUtcMs: Long): Double = strengthValue * decay(nowUtcMs)
+
+    /** Whether this entry carries verified whole-word provenance eligible for Stage-0 recall (T10-L02). */
+    fun isRecallable(nowUtcMs: Long): Boolean =
+        wholeWord && target in 0..2 && typed in 0..2 && origin in 0..5 &&
+            rank != LearnedRank.BLOCKED &&
+            (rank == LearnedRank.PINNED || (rank == LearnedRank.NORMAL && activeAt(nowUtcMs) >= RECALL_MIN_ACTIVE))
 
     companion object {
         const val STEP = 3000
+        const val FIRST_ACTIVE_STEP = 1200
+        const val REPEAT_ACTIVE_MIN = 1.5
+        const val SHARE_SMOOTH = 0.5
+        const val MULTI_ACTIVE_SCALE = 7500.0
+        const val MAX_ACTIVE_GAIN = 9500
+        const val DEFAULT_WEIGHT = 0.25
+        const val DEFAULT_CAP = 0.75
+        const val DEFAULT_STEP = 600
+        const val RECALL_MIN_ACTIVE = 2.2
         const val MAX_USES = 3.0
         const val HALF_LIFE_DAYS = 30.0
         const val FADED = 0.2
@@ -111,28 +159,51 @@ data class Learned(val readings: Map<Pair<String, String>, LearnedReading> = emp
      * is nothing to learn.
      * Notes: at most [MAX_READINGS] are kept; the weakest readings the person did not rank go first.
      */
-    fun committedWithDelta(raw: String, candidate: SnapshotCandidate, nowUtcMs: Long): Pair<Learned, CommitDelta?> {
+    fun committedWithDelta(
+        raw: String,
+        candidate: SnapshotCandidate,
+        nowUtcMs: Long,
+        active: Boolean = true,
+    ): Pair<Learned, CommitDelta?> {
         val keys = keys(raw, candidate)
         if (keys.isEmpty()) return this to null
+        val scope = if (!candidate.sentence && candidate.pieces.isNotEmpty()) {
+            raw.substring(0, candidate.pieces.last().end.coerceAtMost(raw.length))
+        } else {
+            raw
+        }
+        val wholeInput = letters(scope)
+        val wholePattern = patternOf(scope)
+        val singlePiece = if (candidate.sentence && candidate.pieces.size == 1) candidate.pieces[0] else null
         val next = readings.toMutableMap()
         val previous = LinkedHashMap<Pair<String, String>, LearnedReading?>(keys.size)
         val added = LinkedHashMap<Pair<String, String>, LearnedReading>(keys.size)
+        val addActive = if (active) 1.0 else 0.0
+        val addDefault = if (active) 0.0 else LearnedReading.DEFAULT_WEIGHT
         for (key in keys) {
             val old = next[key]
             previous[key] = old
             val base = old ?: LearnedReading(key.first, key.second)
             // Faded uses keep fractional precision so picks separated by milliseconds/days accumulate (T10-L01).
-            val kept = base.strength(nowUtcMs).coerceAtMost(base.strengthValue)
-            val nextStrength = (kept + 1.0).coerceAtMost(MAX_COUNT.toDouble())
-            val decay = if (base.strengthValue > 0.0) kept / base.strengthValue else 0.0
-            val nextActive = (base.activeStrength * decay + 1.0).coerceAtMost(MAX_COUNT.toDouble())
-            val nextDefault = (base.defaultStrength * decay).coerceAtMost(MAX_COUNT.toDouble())
+            val nextActive = (base.activeAt(nowUtcMs) + addActive).coerceAtMost(MAX_COUNT.toDouble())
+            val nextDefault = (base.defaultAt(nowUtcMs) + addDefault).coerceAtMost(LearnedReading.DEFAULT_CAP)
+            val nextStrength = (nextActive + nextDefault).coerceAtMost(MAX_COUNT.toDouble())
+            val isWhole = key.first == wholeInput && key.second == candidate.text
+            // Record verified single-piece whole-word provenance only on explicit active picks (T10-L02).
+            val recordProvenance = isWhole && active && singlePiece != null
+            val pattern = if (isWhole) wholePattern else base.rawPattern
             val updated = base.copy(
-                count = nextStrength.roundToInt().coerceIn(1, MAX_COUNT),
+                count = nextStrength.roundToInt().coerceIn(if (nextStrength > 0.0) 1 else 0, MAX_COUNT),
                 usedUtcMs = maxOf(base.usedUtcMs, nowUtcMs),
                 strengthValue = nextStrength,
                 activeStrength = nextActive,
                 defaultStrength = nextDefault,
+                rawPattern = pattern.ifEmpty { if (old == null) "" else "" },
+                reading = if (recordProvenance) singlePiece.reading.take(LearnedFormat.MAX_TEXT) else base.reading,
+                target = if (recordProvenance) candidate.target.ordinal else base.target,
+                typed = if (recordProvenance) singlePiece.typed.ordinal else base.typed,
+                origin = if (recordProvenance) singlePiece.origin.ordinal else base.origin,
+                wholeWord = if (recordProvenance) true else base.wholeWord,
             )
             next[key] = updated
             added[key] = updated
@@ -142,8 +213,8 @@ data class Learned(val readings: Map<Pair<String, String>, LearnedReading> = emp
     }
 
     /** Convenience wrapper over [committedWithDelta] returning only the updated state. */
-    fun committed(raw: String, candidate: SnapshotCandidate, nowUtcMs: Long): Learned =
-        committedWithDelta(raw, candidate, nowUtcMs).first
+    fun committed(raw: String, candidate: SnapshotCandidate, nowUtcMs: Long, active: Boolean = true): Learned =
+        committedWithDelta(raw, candidate, nowUtcMs, active).first
 
     /** Summary returned by [mergedWithReport] (T19-L02). */
     data class ImportResult(
@@ -297,9 +368,39 @@ data class Learned(val readings: Map<Pair<String, String>, LearnedReading> = emp
     /** Returns the state without [reading]. */
     fun without(reading: LearnedReading): Learned = copy(readings = readings - (reading.input to reading.text))
 
+    /** Returns full engine-ready [Core.LearnEntry] records (including recall/pin/pattern flags) at [nowUtcMs]. */
+    fun learnEntries(nowUtcMs: Long): Map<Pair<String, String>, Core.LearnEntry> {
+        if (readings.isEmpty()) return emptyMap()
+        val totals = HashMap<String, Double>()
+        for (r in readings.values) {
+            val act = r.activeAt(nowUtcMs)
+            if (act > 0.0) totals[r.input] = (totals[r.input] ?: 0.0) + act
+        }
+        val out = LinkedHashMap<Pair<String, String>, Core.LearnEntry>(readings.size)
+        for ((key, r) in readings) {
+            val adj = r.adjust(nowUtcMs, totals[r.input] ?: 0.0)
+            if (adj == 0) continue
+            val flags = (if (r.isRecallable(nowUtcMs)) Core.LearnEntry.FLAG_RECALLABLE else 0) or
+                (if (r.rank == LearnedRank.PINNED) Core.LearnEntry.FLAG_PINNED else 0) or
+                (if (r.rawPattern.isNotEmpty()) Core.LearnEntry.FLAG_RAW_PATTERN else 0)
+            out[key] = Core.LearnEntry(
+                input = r.input,
+                text = r.text,
+                adjust = adj,
+                flags = flags,
+                target = r.target,
+                typed = r.typed,
+                origin = r.origin,
+                rawPattern = r.rawPattern,
+                reading = r.reading,
+            )
+        }
+        return out
+    }
+
     /** Returns what the engine is told at [nowUtcMs]: each reading's key and its non-zero adjustment. */
     fun adjustments(nowUtcMs: Long): Map<Pair<String, String>, Int> =
-        readings.mapValues { it.value.adjust(nowUtcMs) }.filterValues { it != 0 }
+        learnEntries(nowUtcMs).mapValues { it.value.adjust }
 
     companion object {
         const val MAX_READINGS = 2000
@@ -331,6 +432,16 @@ data class Learned(val readings: Map<Pair<String, String>, LearnedReading> = emp
 
         /** The letters of [raw] in lower case: what the engine keys a reading by. */
         fun letters(raw: String): String = raw.filter { it in 'a'..'z' || it in 'A'..'Z' }.lowercase()
+
+        /**
+         * Returns the normalized boundary pattern (lowercase ASCII letters plus `'` and `' '`)
+         * when [raw] contains an explicit delimiter (`xi'an`), or empty otherwise (T10-L03).
+         */
+        fun patternOf(raw: String): String {
+            val cleaned = raw.trim().lowercase().filter { it in 'a'..'z' || it == '\'' || it == ' ' }
+                .take(LearnedFormat.MAX_TEXT)
+            return if ('\'' in cleaned || ' ' in cleaned) cleaned else ""
+        }
     }
 }
 

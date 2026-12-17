@@ -652,8 +652,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 MixedLearning.get(this@KotomoService).flow.collect { learned ->
                     val now = System.currentTimeMillis()
                     lastLearnedSyncMs = now
-                    val adjustments = learned.adjustments(now)
-                    engine.post { mixed.learned(adjustments) }
+                    val entries = learned.learnEntries(now)
+                    engine.post { mixed.learnedEntries(entries) }
                 }
             }
             // `privacy.learned_encrypted`: the stored value (not the default before the first
@@ -2352,8 +2352,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val nowMs = System.currentTimeMillis()
         if (!locked && mayPersonalize && lastLearnedSyncMs > 0L && nowMs - lastLearnedSyncMs >= LEARNED_REFRESH_MS) {
             lastLearnedSyncMs = nowMs
-            val adjustments = MixedLearning.get(this).current.adjustments(nowMs)
-            engine.post { mixed.learned(adjustments) }
+            val entries = MixedLearning.get(this).current.learnEntries(nowMs)
+            engine.post { mixed.learnedEntries(entries) }
         }
     }
 
@@ -2578,7 +2578,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     // Punctuation, digits and long-press symbols commit the best candidate first.
                     shiftState.consumeOnce()
                     val top = defaultMixedCandidate()
-                    commitMixed(top.index, top.expected, then = action.text, stage = top.stage, shownGen = top.generation)
+                    commitMixed(top.index, top.expected, then = action.text, stage = top.stage, shownGen = top.generation, active = false)
                     return
                 } else if ((letter || kana) && !direct && !longPress) {
                     composing.append(action.text)
@@ -2603,7 +2603,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 // Mixed mode (ADR-010, `mixed.space`): space marks a boundary and commits nothing,
                 // unless the person chose that it commits the first candidate.
                 when (settings.mixed.keys.space) {
-                    SpaceKey.COMMIT_FIRST -> return defaultMixedCandidate().let { commitMixed(it.index, it.expected, stage = it.stage, shownGen = it.generation) }
+                    SpaceKey.COMMIT_FIRST -> return defaultMixedCandidate().let { commitMixed(it.index, it.expected, stage = it.stage, shownGen = it.generation, active = false) }
                     SpaceKey.NEXT -> return nextCandidate()
                     SpaceKey.SEPARATE -> Unit
                 }
@@ -2645,7 +2645,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     clearJapanese()
                 } else if (composing.isNotEmpty() && mode == Mode.MIXED && !direct && settings.mixed.keys.resolveEnter(longPress) == EnterKey.FIRST) {
                     // Enter commits the best candidate (ADR-010); the letters as typed stay a candidate.
-                    defaultMixedCandidate().let { commitMixed(it.index, it.expected, stage = it.stage, shownGen = it.generation) }
+                    defaultMixedCandidate().let { commitMixed(it.index, it.expected, stage = it.stage, shownGen = it.generation, active = false) }
                     return
                 } else if (composing.isNotEmpty()) {
                     commitComposition()
@@ -3665,6 +3665,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         then: String = "",
         stage: Int? = null,
         shownGen: Long? = null,
+        active: Boolean = true,
     ) {
         val raw = composing.toString()
         val touches = taps.toList()
@@ -3746,7 +3747,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     takes(gen, 1)
                     showMixed(next, remainder, SystemClock.uptimeMillis(), nextTarget)
                     mixedUndo = if (committedOk && text.isNotEmpty()) serial to text else null
-                    recordMixedCommit(raw, candidate, serial, committedOk, options.incognito)
+                    recordMixedCommit(raw, candidate, serial, committedOk, options.incognito, active)
                     if (next?.more == true) {
                         engine.post {
                             if (gen != mixedLatest) return@post
@@ -3771,7 +3772,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 refresh(0)
                 // Backspace as the very next key takes this commit back.
                 mixedUndo = if (committedOk && serial == fieldSerial && then.isEmpty() && text.isNotEmpty()) serial to text else null
-                recordMixedCommit(raw, candidate, serial, committedOk, options.incognito)
+                recordMixedCommit(raw, candidate, serial, committedOk, options.incognito, active)
                 drainQueuedKeys()
             }
         }
@@ -3787,12 +3788,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         serial: Int,
         committedOk: Boolean,
         optionsIncognito: Boolean,
+        active: Boolean = true,
     ) {
         mixedLearned = null
         if (!committedOk || candidate == null || serial != fieldSerial || !mayPersonalize || optionsIncognito) return
         val store = MixedLearning.get(this)
         val savedEpoch = store.epoch
-        val delta = store.updateWithResult { it.committedWithDelta(raw, candidate, System.currentTimeMillis()) }
+        val delta = store.updateWithResult { it.committedWithDelta(raw, candidate, System.currentTimeMillis(), active = active) }
         if (delta != null) mixedLearned = Triple(serial, savedEpoch, delta)
     }
 

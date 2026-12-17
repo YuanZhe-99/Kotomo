@@ -262,6 +262,13 @@
     <string name="learned_reset">Reset</string>
     <string name="learned_delete">Delete</string>
     <plurals name="learned_uses"><item quantity="one">Chosen %d time</item><item quantity="other">Chosen %d times</item></plurals>
+    <string name="learned_search_hint">Search input or word</string>
+    <string name="learned_filter_all">All</string>
+    <string name="learned_filter_pinned">Pinned</string>
+    <string name="learned_filter_demoted">Demoted</string>
+    <string name="learned_filter_blocked">Blocked</string>
+    <string name="learned_show_more">Show more (%1$d of %2$d)</string>
+    <string name="learned_no_matches">No matching readings.</string>
     <string name="privacy_offline">Typing works offline. Nothing you type is ever sent over the network.</string>
     <string name="privacy_local">What you type stays on this device. There is no analytics, no advertising and no crash upload.</string>
     <string name="privacy_sensitive">In password fields, in fields that ask not to be learned from and in incognito mode, Kotomo learns nothing and keeps no history.</string>

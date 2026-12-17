@@ -40,7 +40,7 @@ class MixedLearningTest {
             setOf("honwoyomu" to "本を読む", "hon" to "本", "wo" to "を", "yomu" to "読む"),
             learned.readings.keys,
         )
-        assertEquals(-LearnedReading.STEP, learned.adjustments(now)["hon" to "本"])
+        assertEquals(-LearnedReading.FIRST_ACTIVE_STEP, learned.adjustments(now)["hon" to "本"])
         // One piece: only the whole input.
         assertEquals(setOf("shu" to "書"), Learned().committed("shu", candidate("書", Triple(0, 3, "書")), now).readings.keys)
         // Negative: nothing typed, nothing learned.
@@ -53,9 +53,10 @@ class MixedLearningTest {
         repeat(5) { learned = learned.committed("shu", candidate("書"), now) }
         val reading = learned.readings.getValue("shu" to "書")
         assertEquals(5, reading.count)
-        assertEquals(-(LearnedReading.MAX_USES * LearnedReading.STEP).toInt(), reading.adjust(now))
-        // One half-life later half of it counts; long after, nothing does.
-        assertEquals(-(2.5 * LearnedReading.STEP).toInt(), reading.adjust(now + 30 * day))
+        assertEquals(-LearnedReading.MAX_ACTIVE_GAIN, reading.adjust(now))
+        // One half-life later it is meaningfully weaker; long after, nothing counts.
+        val after30 = reading.adjust(now + 30 * day)
+        assertTrue("expected decay after 30 days: $after30", after30 in -LearnedReading.MAX_ACTIVE_GAIN + 1..-5000)
         assertEquals(0, reading.adjust(now + 365 * day))
         // A use after the fade starts from what is left, not from the old count.
         assertEquals(1, learned.committed("shu", candidate("書"), now + 365 * day).readings.getValue("shu" to "書").count)
@@ -332,5 +333,51 @@ class MixedLearningTest {
         assertTrue(store.restoreExact(emptySnap, restoreStart))
         assertFalse(("old" to "旧") in store.current.readings)
         assertTrue(("fresh" to "新") in store.current.readings)
+    }
+
+    /** T10-L03: active vs default weights, single mispick protection, sustained reversal, rawPattern & kSharedZhJa. */
+    @Test
+    fun activeVsDefaultMispickProtectionAndPatternIsolation() { // T10-L03
+        val yu = candidate("语", Triple(0, 2, "语"))
+        val yi = candidate("与", Triple(0, 2, "与"))
+        // 10 default accepts stay tiny and never unlock recall.
+        var defOnly = Learned()
+        repeat(10) { i -> defOnly = defOnly.committed("yu", yu, now + i * 1000L, active = false) }
+        val defEntry = defOnly.readings.getValue("yu" to "语")
+        assertTrue(defEntry.defaultStrength <= LearnedReading.DEFAULT_CAP + 1e-9)
+        assertFalse(defEntry.isRecallable(now + 10_000L))
+        assertTrue(defEntry.adjust(now + 10_000L) in -500..-1)
+
+        // 3 active picks at different timestamps unlock recall and strong boost.
+        var learned = Learned()
+            .committed("yu", yu, now, active = true)
+            .committed("yu", yu, now + 3_600_000L, active = true)
+            .committed("yu", yu, now + day, active = true)
+        assertTrue(learned.readings.getValue("yu" to "语").isRecallable(now + day + 1000L))
+        val entries3 = learned.learnEntries(now + day + 1000L)
+        assertTrue((entries3["yu" to "语"]!!.flags and com.yuanzhe.kotomo.engine.Core.LearnEntry.FLAG_RECALLABLE) != 0)
+
+        // Single mispick of rival stays modest and cannot displace the 3-pick winner.
+        val afterMispick = learned.committed("yu", yi, now + day + 2000L, active = true)
+        val adjMis = afterMispick.adjustments(now + day + 2000L)
+        assertEquals(-LearnedReading.FIRST_ACTIVE_STEP, adjMis["yu" to "与"])
+        assertTrue("3-pick winner must stay ahead of 1 mispick", adjMis["yu" to "语"]!! < adjMis["yu" to "与"]!!)
+
+        // Sustained switching (4 active picks of rival) reverses the preference.
+        var switched = afterMispick
+        repeat(4) { i -> switched = switched.committed("yu", yi, now + day + (i + 3) * 1000L, active = true) }
+        val adjSw = switched.adjustments(now + day + 10_000L)
+        assertTrue("sustained switching must flip order", adjSw["yu" to "与"]!! < adjSw["yu" to "语"]!!)
+
+        // Explicit delimiter pattern `xi'an` records rawPattern and does not leak to plain `xian`.
+        val xian = candidate("西安", Triple(0, 5, "西安"))
+        val withApostrophe = Learned().committed("xi'an", xian, now, active = true)
+        assertEquals("xi'an", withApostrophe.readings.getValue("xian" to "西安").rawPattern)
+
+        // kSharedZhJa candidate is counted once (keyed by input + text, not target).
+        val shared = SnapshotCandidate("日本", Lang.CHINESE, 0, SnapshotCandidate.FLAG_SENTENCE or SnapshotCandidate.FLAG_SHARED_ZH_JA, listOf(Piece(0, 5, "日本", "", Lang.CHINESE, Origin.RIME, false)))
+        val sharedLearned = Learned().committed("nihon", shared, now, active = true)
+        assertEquals(1, sharedLearned.readings.size)
+        assertEquals(1.0, sharedLearned.readings.getValue("nihon" to "日本").activeStrength, 1e-9)
     }
 }

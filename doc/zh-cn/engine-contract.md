@@ -53,8 +53,10 @@
 
 0.2.2 中，`KotomoService.suggestMixed` 在输入串长度为 1 时读取光标前最多 32 个 UTF-16 单元，末尾有当前
 组合就去掉。`Session::Biased` 只使用推断出的语言，无法区分同语言的两个词。清空组合和提交前缀都保留会话里
-原有的前文。`Coordinator::Convert` 在各引擎返回数量受限的候选后、排序和去重前应用学习调整。列表之外的
-已学习读法要等后续阶段找到它才能参与排序。
+原有的前文。`Coordinator::Convert` 在阶段 0 截断前以 `O(log N + k)` 查询 `PersonalIndex::ForInput`，召回最多 4 条通过
+目标语言、跨语言开关、`raw_pattern` 与锁定检查的已验证整词（`kLearnRecallable` / `kLearnPinned`），
+并将其代价锚定到同语言最佳整句（避免线性名次罚分吞掉收益）；阶段 1 复用同一锚定代价，使阶段 0 与阶段 1
+顺序一致（`T10-L02`）。
 
 **隐私隔离（T12-C01、T12-C02）。** 应用统一计算 `mayPersonalize` 门控
 （`!sensitive && !incognito && !direct && !locked`，其中 `incognito` 包含按 App 禁学标志

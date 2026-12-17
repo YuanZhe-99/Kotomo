@@ -61,9 +61,11 @@ the composition and no candidates.
 In 0.2.2 `KotomoService.suggestMixed` samples up to 32 UTF-16 units before the cursor when the
 input length is one, removing the composing suffix if present. `Session::Biased` uses only the
 inferred language. It cannot distinguish two words in that language. `clear` and prefix commits
-leave the previous context in the session. `Coordinator::Convert` applies learned adjustments
-after the engines return their limited lists and before sorting and deduplication. A learned
-reading outside those lists must wait until a later stage finds it.
+leave the previous context in the session. `Coordinator::Convert` looks up `PersonalIndex::ForInput` in `O(log N + k)` before Stage-0
+truncation, recalls up to 4 verified whole-word entries (`kLearnRecallable` / `kLearnPinned`) that
+pass target, cross-language, `raw_pattern`, and lock checks, anchors their cost to the best
+same-language whole sentence (so linear rank penalties cannot bury them), and applies the same
+anchor in Stage 1 so Stage 0 and Stage 1 stay aligned (`T10-L02`).
 
 **Privacy isolation (T12-C01, T12-C02).** The app computes one `mayPersonalize` gate
 (`!sensitive && !incognito && !direct && !locked`, where `incognito` includes per-app opt-out

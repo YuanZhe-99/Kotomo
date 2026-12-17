@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -45,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1070,7 +1072,18 @@ private const val ONE_HANDED_STEP = 2
 internal fun LearnedPage() {
     val store = com.yuanzhe.kotomo.ime.MixedLearning.get(LocalContext.current)
     val learned by store.flow.collectAsState()
-    val readings = learned.readings.values.sortedByDescending { it.usedUtcMs }
+    val allReadings = remember(learned.readings) { learned.readings.values.sortedByDescending { it.usedUtcMs } }
+    var query by remember { mutableStateOf("") }
+    var rankFilter by remember { mutableStateOf<com.yuanzhe.kotomo.ime.LearnedRank?>(null) }
+    var shownLimit by remember { mutableIntStateOf(LEARNED_SHOWN) }
+    val filtered = remember(allReadings, query, rankFilter) {
+        val q = query.trim().lowercase()
+        allReadings.filter { r ->
+            (rankFilter == null || r.rank == rankFilter) &&
+                (q.isEmpty() || r.input.contains(q, ignoreCase = true) || r.text.contains(q, ignoreCase = true))
+        }
+    }
+    val readings = filtered.take(shownLimit)
     val context = LocalContext.current
     var result by remember { mutableStateOf<String?>(null) }
     val exported = stringResource(R.string.learned_exported)
@@ -1102,7 +1115,7 @@ internal fun LearnedPage() {
     }
     Section(null) {
         Inset {
-            Note(stringResource(if (readings.isEmpty()) R.string.learned_empty else R.string.learned_desc))
+            Note(stringResource(if (allReadings.isEmpty()) R.string.learned_empty else R.string.learned_desc))
             androidx.compose.foundation.layout.FlowRow {
                 TextButton(onClick = { save.launch(LEARNED_EXPORT_NAME) }) { Text(stringResource(R.string.learned_export)) }
                 TextButton(onClick = { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
@@ -1110,8 +1123,44 @@ internal fun LearnedPage() {
                 }
             }
             Note(result ?: stringResource(R.string.learned_export_note))
+            if (allReadings.isNotEmpty()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        shownLimit = LEARNED_SHOWN
+                    },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.learned_search_hint)) },
+                    modifier = Modifier.fillMaxWidth().padding(top = androidx.compose.ui.unit.Dp(8f)),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.Dp(8f)),
+                    modifier = Modifier.padding(top = androidx.compose.ui.unit.Dp(8f)),
+                ) {
+                    val chips = listOf(
+                        null to R.string.learned_filter_all,
+                        com.yuanzhe.kotomo.ime.LearnedRank.PINNED to R.string.learned_filter_pinned,
+                        com.yuanzhe.kotomo.ime.LearnedRank.DEMOTED to R.string.learned_filter_demoted,
+                        com.yuanzhe.kotomo.ime.LearnedRank.BLOCKED to R.string.learned_filter_blocked,
+                    )
+                    chips.forEach { (rank, label) ->
+                        FilterChip(
+                            selected = rankFilter == rank,
+                            onClick = {
+                                rankFilter = rank
+                                shownLimit = LEARNED_SHOWN
+                            },
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+                }
+            }
         }
-        readings.take(LEARNED_SHOWN).forEach { reading ->
+        if (allReadings.isNotEmpty() && filtered.isEmpty()) {
+            Inset { Note(stringResource(R.string.learned_no_matches)) }
+        }
+        readings.forEach { reading ->
             Inset {
                 Label("${reading.input} → ${reading.text}")
                 Note(
@@ -1137,6 +1186,13 @@ internal fun LearnedPage() {
                         }
                     }
                     TextButton(onClick = { store.update { it.without(reading) } }) { Text(stringResource(R.string.learned_delete)) }
+                }
+            }
+        }
+        if (filtered.size > readings.size) {
+            Inset {
+                OutlinedButton(onClick = { shownLimit += LEARNED_SHOWN }) {
+                    Text(stringResource(R.string.learned_show_more, readings.size, filtered.size))
                 }
             }
         }

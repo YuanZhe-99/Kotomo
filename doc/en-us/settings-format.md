@@ -260,19 +260,24 @@ restore with `keys.backspace_restores_commit` applies the saved `CommitDelta` (`
 any reading evicted at capacity while leaving post-commit manual rank changes or deletions intact.
 Ordinary deletion leaves learning in place.
 
-**Decay and scoring (`T10-L01`).** At a commit, `Learned.committedWithDelta` halves the stored
-fractional `strength` every 30 days elapsed (using `max(0, now - used_utc_ms)` so clock rollbacks
-never amplify history), adds 1, persists the fractional `strength`, and truncates only when turning
-it into an integer cost adjustment. Each remaining use saves 3000 cost units, up to three uses;
-below 0.2 uses the adjustment is zero. Rank lower adds 3000, Never offer filters a match and Keep
-first subtracts 20000.
+**Decay and scoring (`T10-L01`, `T10-L03`).** At a commit, `Learned.committedWithDelta` halves the
+stored fractional `active_strength` and `default_strength` every 30 days elapsed (using
+`max(0, now - used_utc_ms)` so clock rollbacks never amplify history). Explicit active picks add
+`1.0`; a single active pick yields a modest `−1200` adjustment, while repeated active picks
+(`≥ 1.5`) scale by `((a + 0.5) / (total + 1.0)) × ln(1 + a) × 7500` up to `−9500` so sustained
+switching flips order while a single mispick cannot. Default accepts add `0.25` capped at `0.75`
+(at most `−450`) and never unlock Stage-0 recall or cross-language override. Below `0.2` the
+adjustment is zero. Rank lower adds `3000`, Never offer filters a match (`32767`), and Keep first
+subtracts `20000`. Explicit delimiter patterns (such as `xi'an`) are stored in `raw_pattern` so they
+do not leak to plain `xian`.
 
-The store targets 2000 readings and evicts the weakest ones without a manual rank first. The
-no-learning rules cover sensitive fields, global and per-app incognito mode and the time before
-first unlock. See the [engine contract](engine-contract.md) for a gap in per-app enforcement.
-Privacy → Learned readings also offers Reset and Delete. Privacy → Clear learning data empties
-the file. By default it is plain JSON in private storage. [Backups and sync](backup.md) use
-the export format when the person includes learned readings.
+The store targets 2000 readings and evicts the weakest ones without a manual rank first. Privacy →
+Learned readings searches and filters (All / Pinned / Demoted / Blocked) across all stored readings
+and paginates in steps of 200 (`T10-L04`). The no-learning rules cover sensitive fields, global and
+per-app incognito mode and the time before first unlock. Privacy → Clear learning data empties the
+file and scrubs `learned` from the sealed undo backup. By default it is plain JSON in private
+storage. [Backups and sync](backup.md) use the export format when the person includes learned
+readings.
 
 **Merging, validation and undo (`T10-L04`, `T19-L01`–`T19-L03`).** `LearnedFormat.read` requires
 a positive `format_version` and a `readings` list (rejecting `{}` and files over 4 MB), enforces the

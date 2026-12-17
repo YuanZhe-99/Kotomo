@@ -40,7 +40,7 @@ class SequenceReplayTest {
             for (step in steps) {
                 when (step) {
                     is Step.Commit -> {
-                        val (next, delta) = state.committedWithDelta(step.raw, step.candidate, step.nowUtcMs)
+                        val (next, delta) = state.committedWithDelta(step.raw, step.candidate, step.nowUtcMs, active = step.active)
                         state = next
                         lastDelta = delta
                     }
@@ -110,6 +110,53 @@ class SequenceReplayTest {
             assertTrue("yu refine must expose 语", s1.candidates.any { it.text == "语" })
             core.clear(++gen)
             core.context(++gen, "")
+
+            // T10-L02 real-engine replay: yu -> 语 (A9-001) and shi -> 逝 (A9-003) enter Top 3 of
+            // both Stage 0 and Stage 1 after 3 active picks at different timestamps + restart.
+            val day = 86_400_000L
+            val t0 = 1_700_000_000_000L
+            for ((input, word) in listOf("yu" to "语", "shi" to "逝")) {
+                core.learnBatch(++gen, clearFirst = true, emptyList())
+                val base0 = checkNotNull(core.set(++gen, input))
+                val base1 = checkNotNull(core.refine(gen))
+                val baseRank1 = base1.candidates.indexOfFirst { it.text == word }
+                assertTrue("$input must expose $word in Stage 1", baseRank1 >= 0)
+                val targetCand = base1.candidates[baseRank1]
+                var state = Learned()
+                state = state.committed(input, targetCand, t0, active = true)
+                state = state.committed(input, targetCand, t0 + 3_600_000L, active = true)
+                state = state.committed(input, targetCand, t0 + day, active = true)
+                // Simulate app restart via v2 JSON write + read.
+                state = checkNotNull(LearnedFormat.read(LearnedFormat.write(state, t0 + day)))
+                val tCheck = t0 + day + 1_000L
+                core.clear(++gen)
+                core.learnBatch(++gen, clearFirst = true, state.learnEntries(tCheck).values.toList())
+                val after0 = checkNotNull(core.set(++gen, input))
+                val after1 = checkNotNull(core.refine(gen))
+                val r0 = after0.candidates.indexOfFirst { it.text == word }
+                val r1 = after1.candidates.indexOfFirst { it.text == word }
+                println("T10-L02 replay $input->$word: base_s0=${base0.candidates.indexOfFirst { it.text == word }} base_s1=${baseRank1 + 1} after3_s0=${r0 + 1} after3_s1=${r1 + 1}")
+                assertTrue("$input->$word must reach Stage-0 Top 3 after 3 picks (got ${r0 + 1})", r0 in 0..2)
+                assertTrue("$input->$word must reach Stage-1 Top 3 after 3 picks (got ${r1 + 1})", r1 in 0..2)
+                // Pinned -> #1 in both stages.
+                val pinned = state.ranked(state.readings.getValue(input to word), LearnedRank.PINNED, tCheck + 100L)
+                core.clear(++gen)
+                core.learnBatch(++gen, clearFirst = true, pinned.learnEntries(tCheck + 200L).values.toList())
+                val p0 = checkNotNull(core.set(++gen, input))
+                val p1 = checkNotNull(core.refine(gen))
+                assertEquals("$input->$word pinned must be #1 in Stage 0", 0, p0.candidates.indexOfFirst { it.text == word })
+                assertEquals("$input->$word pinned must be #1 in Stage 1", 0, p1.candidates.indexOfFirst { it.text == word })
+                // Blocked -> absent from both stages.
+                val blocked = pinned.ranked(pinned.readings.getValue(input to word), LearnedRank.BLOCKED, tCheck + 300L)
+                core.clear(++gen)
+                core.learnBatch(++gen, clearFirst = true, blocked.learnEntries(tCheck + 400L).values.toList())
+                val b0 = checkNotNull(core.set(++gen, input))
+                val b1 = checkNotNull(core.refine(gen))
+                assertTrue("$input->$word blocked must vanish in Stage 0", b0.candidates.none { it.text == word })
+                assertTrue("$input->$word blocked must vanish in Stage 1", b1.candidates.none { it.text == word })
+            }
+            core.clear(++gen)
+            core.learnBatch(++gen, clearFirst = true, emptyList())
         } finally {
             core?.close()
             Rime.shutdown()
