@@ -43,8 +43,8 @@ android {
         }
     }
 
-    // The English dictionary, cross-language lexicon, and Japanese dictionary are read straight
-    // from the APK, so they must stay uncompressed.
+    // The English dictionary, cross-language lexicon, Japanese dictionary, and static collocation
+    // index are read straight from the APK, so they must stay uncompressed.
     androidResources { noCompress += listOf("dict", "klx", "kdic", "kcol") }
 
     // Mozc is built by scripts/build-mozc.sh (x86_64 Linux or macOS), which puts the libraries and
@@ -205,8 +205,8 @@ abstract class LexiconTask : DefaultTask() {
     @TaskAction
     fun copy() {
         val file = compiled.get().asFile
-        check(file.isFile || !require.get()) { "no compiled lexicon at $file; see doc/en-us/lexicon-format.md" }
-        if (!file.isFile) logger.warn("crossLexicon: no compiled lexicon; Mixed mode will offer no cross-language words")
+        check(file.isFile || !require.get()) { "no compiled lexicon/index at $file; see doc/en-us/lexicon-format.md" }
+        if (!file.isFile) logger.warn("$name: missing $file; continuing without this asset")
         files.sync {
             if (file.isFile) from(file)
             into(outputDir)
@@ -224,7 +224,7 @@ val crossLexicon = tasks.register<LexiconTask>("crossLexicon") {
 
 val collocations = tasks.register<LexiconTask>("collocations") {
     compiled = rootProject.layout.projectDirectory.file("build/lexicon/collocations.kcol")
-    require = false
+    require = providers.environmentVariable("KOTOMO_REQUIRE_LEXICON").map { it == "1" }.orElse(false)
     outputDir = layout.buildDirectory.dir("generated/collocations")
     outputs.upToDateWhen { false }
 }
@@ -332,6 +332,9 @@ if (providers.environmentVariable("KOTOMO_CORPUS").orNull == "1") {
     tasks.withType<Test>().configureEach {
         systemProperty("java.library.path", libraries)
         systemProperty("kotomo.corpus.root", root.path)
+        if (System.getProperty("kotomo.corpus.update") == "1") {
+            systemProperty("kotomo.corpus.update", "1")
+        }
         // KOTOMO_PACKS=1 also converts the pinned dictionary sources (DictionaryPacksTest), which needs a larger heap.
         if (providers.environmentVariable("KOTOMO_PACKS").orNull == "1") {
             systemProperty("kotomo.packs", "1")
