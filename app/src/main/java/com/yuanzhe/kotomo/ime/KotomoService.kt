@@ -224,6 +224,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Engine thread: where the compiled cross-language lexicon lies in the APK, looked up once. */
     private var lexicon: MixedEngine.Lexicon? = null
     private var lexiconTried = false
+    /** Main thread: whether [candidates] currently shows idle next-word predictions (T10-N01). */
+    private var showingNextWords = false
     /** Static collocation index (`collocations.kcol`, opened once on the engine thread). */
     @Volatile private var collocations: Collocations? = null
     private var collocationsLoc: MixedEngine.Lexicon? = null
@@ -1750,7 +1752,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private fun commitJapaneseLiteral(text: String) {
         japaneseSpeaker?.stop()
         showKeyboard()
-        if (currentInputConnection?.commitText(text, 1) == true && mayPersonalize) {
+        val committed = currentInputConnection?.commitText(text, 1) == true
+        if (committed && mayPersonalize) {
             pendingSelfCursorDelta += text.length
             contextTracker.onCommit(text, recordPair = true, explicit = true)
         }
@@ -1758,6 +1761,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         taps.clear()
         clearJapanese()
         refresh(0)
+        if (committed) showNextWords(text)
     }
 
     /** Queries Mozc for the dictionary entry and part of speech of [surface]/[reading] (engine thread). */
@@ -2506,6 +2510,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         } else if (newSelStart != newSelEnd) {
             contextTracker.reset()
             pendingSelfCursorDelta = 0
+            if (showingNextWords && composing.isEmpty() && chinesePreedit.isEmpty()) clearNextWords()
         } else if (candidatesStart == -1 && candidatesEnd == -1 && oldSelEnd >= 0 && newSelEnd != oldSelEnd) {
             val delta = newSelEnd - oldSelEnd
             if (delta == pendingSelfCursorDelta) {
@@ -2516,6 +2521,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 // External cursor jump or edit: discard stale rolling window (T09-C01).
                 pendingSelfCursorDelta = 0
                 contextTracker.reset()
+                if (showingNextWords && composing.isEmpty() && chinesePreedit.isEmpty()) clearNextWords()
             }
         }
     }
@@ -2549,6 +2555,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
         val ic = currentInputConnection ?: return
         aiUndo = null
+        if (showingNextWords && composing.isEmpty() && chinesePreedit.isEmpty()) clearNextWords()
         // Any key closes a candidate's details (C4); a new list closes them too (CandidateBar.show).
         clearDetails()
         // With `keys.backspace_restores_commit` on, Backspace right after a Mixed commit takes it
@@ -2885,8 +2892,17 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             }
             state.preedit.isEmpty() && chinesePreedit.isNotEmpty() -> ic.commitText("", 1)
         }
-        // After a commit, the rest of an idiom it starts is offered (PLAN §10.8).
+        // After a commit, the rest of an idiom it starts is offered (PLAN §10.8), plus high-confidence
+        // next-word continuations from repeated in-field pairs and static collocations (T10-N01).
         val idiomRest = if (state.commit != null && state.preedit.isEmpty() && mode == Mode.CHINESE && settings.idioms) idioms.complete(state.commit) else emptyList()
+        val nextRest = if (state.commit != null && state.preedit.isEmpty() && mode == Mode.CHINESE && mayPersonalize && !direct && notice == null &&
+            !ContextTracker.endsSentence(contextTracker.current())
+        ) {
+            Collocations.suggestNextWords(collocations, contextTracker.topNextWords(4, 2), state.commit, Collocations.LANG_ZH, existing = idiomRest)
+        } else {
+            emptyList()
+        }
+        val postCommit = idiomRest + nextRest
         if (state.preedit.isNotEmpty()) {
             // API 37: the field learns the conversion candidates and that the composition shows the
             // reading, not a selected conversion (PLAN §8.2); segments that hold a chosen
@@ -2921,10 +2937,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             rawEntries
         }
         val entries = Regional.promote(rerankedEntries, regionalWords) { it >= 0 }
-        chineseCandidates = entries.map { it.first } + idiomRest
-        // Completions are not librime's: picking one commits it as it is (index −1).
-        rimeIndexes = entries.map { it.second } + idiomRest.map { -1 }
+        chineseCandidates = entries.map { it.first } + postCommit
+        // Completions and next-word predictions are not librime's: picking one commits it as it is (index −1).
+        rimeIndexes = entries.map { it.second } + postCommit.map { -1 }
         if (usesRime && newest) {
+            showingNextWords = nextRest.isNotEmpty()
             candidates = chineseCandidates
             candidateBar.show(candidates, downTime)
             shownCandidates.value = candidates
@@ -3201,7 +3218,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     if (rimeReady) Rime.clear()
                     main.post {
                         if (serial != fieldSerial || mode != askedMode) return@post
-                        currentInputConnection?.commitText(text, 1)
+                        val ok = currentInputConnection?.commitText(text, 1) == true
+                        if (ok && mayPersonalize) {
+                            pendingSelfCursorDelta += text.length
+                            contextTracker.onCommit(text, recordPair = text !in emojiShown, explicit = true)
+                        }
                         chinesePreedit = ""
                         chineseCandidates = emptyList()
                         rimeIndexes = emptyList()
@@ -3228,7 +3249,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
         val text = candidates.getOrNull(index) ?: return
         val ic = currentInputConnection ?: return
-        val committed = if (text in emojiShown) {
+        val wasComposing = composing.isNotEmpty()
+        val isEmoji = text in emojiShown
+        val committed = if (isEmoji) {
             ic.commitText(text, 1).also { previousWord = null }
         } else if (mode == Mode.ENGLISH) {
             ic.commitText("$text ", 1).also {
@@ -3239,15 +3262,16 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             ic.commitText(text, 1)
         }
         if (committed && mayPersonalize) {
-            val inserted = if (mode == Mode.ENGLISH && text !in emojiShown) "$text " else text
+            val inserted = if (mode == Mode.ENGLISH && !isEmoji) "$text " else text
             pendingSelfCursorDelta += inserted.length
-            contextTracker.onCommit(inserted, recordPair = text !in emojiShown, explicit = true)
+            contextTracker.onCommit(inserted, recordPair = !isEmoji, explicit = true)
         }
         composing.clear()
         taps.clear()
         clearJapanese()
         updateAutoCaps()
         refresh(0)
+        if (committed && wasComposing && !isEmoji && mode == Mode.JAPANESE) showNextWords(text)
     }
 
     /**
@@ -3402,6 +3426,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val activeMixed = mode == Mode.MIXED && !direct && mixedSnapshot?.input == raw && raw.isNotBlank()
         val readings = if (activeMixed) mixedReadings() else emptyList()
         val tags = if (activeMixed) mixedTags() else emptyList()
+        showingNextWords = false
         candidateBar.show(candidates, if ((usesRime || mode == Mode.MIXED) && !direct) 0 else downTime, readings, tags)
         shownCandidates.value = candidates
         shownTags.value = tags
@@ -3846,12 +3871,15 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     false
                 }
                 previousWord = null
-                refresh(0)
                 // Backspace as the very next key takes this commit back.
                 mixedUndo = if (committedOk && serial == fieldSerial && then.isEmpty() && text.isNotEmpty()) serial to text else null
                 if (committedOk && serial == fieldSerial && mayPersonalize && !options.incognito) {
                     pendingSelfCursorDelta += flushed.length
                     contextTracker.onCommit(flushed, recordPair = then.isEmpty(), explicit = active)
+                }
+                refresh(0)
+                if (committedOk && serial == fieldSerial && then.isEmpty() && text.isNotEmpty() && !options.incognito) {
+                    showNextWords(text)
                 }
                 recordMixedCommit(raw, candidate, serial, committedOk, options.incognito, active)
                 drainQueuedKeys()
@@ -4715,6 +4743,50 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private val mayPersonalize get() = !sensitive && !incognito && !direct && !locked
 
+    /**
+     * Offers up to 4 high-confidence next-word chips right after a confirmed commit while the
+     * composition is empty (T10-N01, PLAN §9.11). Space and Enter never auto-commit these chips.
+     */
+    private fun showNextWords(committed: String) {
+        if (!mayPersonalize || direct || composing.isNotEmpty() || chinesePreedit.isNotEmpty()) return
+        if (emojiSearch != null || aiUndo != null || notice != null) return
+        if (mode == Mode.ENGLISH || mode == Mode.PC) return
+        if (ContextTracker.endsSentence(contextTracker.current())) return
+        val langFilter = when (mode) {
+            Mode.CHINESE -> Collocations.LANG_ZH
+            Mode.JAPANESE -> Collocations.LANG_JA
+            else -> -1
+        }
+        val preds = Collocations.suggestNextWords(
+            collocations = collocations,
+            inField = contextTracker.topNextWords(limit = 4, minCount = 2),
+            lastCommitted = committed,
+            langFilter = langFilter,
+        )
+        if (preds.isEmpty()) return
+        candidates = preds
+        emojiShown = emptySet()
+        mixedSnapshot = null
+        mixedIndexes = preds.map { -1 }
+        if (::candidateBar.isInitialized) candidateBar.show(candidates, 0)
+        shownCandidates.value = candidates
+        shownTags.value = emptyList()
+        showingNextWords = true
+    }
+
+    /** Clears idle next-word prediction chips and restores the toolbar when no composition is open. */
+    private fun clearNextWords() {
+        showingNextWords = false
+        candidates = emptyList()
+        chineseCandidates = emptyList()
+        rimeIndexes = emptyList()
+        mixedIndexes = emptyList()
+        if (::candidateBar.isInitialized) candidateBar.show(emptyList(), 0)
+        shownCandidates.value = emptyList()
+        shownTags.value = emptyList()
+        updateQuickStrip()
+    }
+
     /** Clears per-field undo, cached Mixed snapshot, and native context/undo on the engine thread. */
     private fun resetFieldState() {
         mixedUndo = null
@@ -4722,6 +4794,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         previousWord = null
         contextTracker.reset()
         pendingSelfCursorDelta = 0
+        if (showingNextWords) clearNextWords()
         mixedHeld = false
         mixedSnapshot = null
         mixedIndexes = emptyList()

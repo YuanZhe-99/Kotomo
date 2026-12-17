@@ -1,5 +1,7 @@
 package com.yuanzhe.kotomo.ime
 
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,5 +85,98 @@ class ContextTrackerTest {
         assertEquals("", tracker.current())
         tracker.seed("读")
         assertEquals(0, tracker.inFieldCount("书"))
+    }
+
+    @Test
+    fun suggestNextWordsRespectsThresholdInFieldPriorityAndSentenceEnd() { // T10-N01
+        val coll = buildKcol(
+            "读" to listOf(
+                Triple("书", 231, Collocations.LANG_ZH),
+                Triple("物", 190, Collocations.LANG_ZH), // below default 200 threshold
+                Triple("本", 220, Collocations.LANG_JA), // wrong language for ZH filter
+            ),
+            "図書" to listOf(
+                Triple("館", 238, Collocations.LANG_JA),
+            ),
+        )
+        val tracker = ContextTracker()
+        repeat(2) {
+            tracker.onCommit("。")
+            tracker.onCommit("读")
+            tracker.onCommit("报告")
+        }
+        tracker.onCommit("。")
+        tracker.onCommit("读")
+        // In-field repeated pair ranks ahead of static collocation; weak (190) and JA-only filtered out.
+        assertEquals(
+            listOf("报告", "书"),
+            Collocations.suggestNextWords(coll, tracker.topNextWords(), "读", Collocations.LANG_ZH),
+        )
+        // Mixed mode (langFilter = -1) includes high-confidence JA too.
+        assertEquals(
+            listOf("报告", "书", "本"),
+            Collocations.suggestNextWords(coll, tracker.topNextWords(), "读", -1),
+        )
+        // Existing idiom completion is not duplicated; self-repeat and punctuation skipped.
+        assertEquals(
+            listOf("书"),
+            Collocations.suggestNextWords(coll, listOf("报告", "读", "，"), "读", Collocations.LANG_ZH, existing = listOf("报告")),
+        )
+        // Multi-char prefix "阅读" does not leak single-char tail "读".
+        assertEquals(
+            emptyList<String>(),
+            Collocations.suggestNextWords(coll, emptyList(), "阅读", Collocations.LANG_ZH),
+        )
+        // Japanese exact multi-char prefix works.
+        assertEquals(
+            listOf("館"),
+            Collocations.suggestNextWords(coll, emptyList(), "図書", Collocations.LANG_JA),
+        )
+        // Sentence end and reset yield nothing.
+        assertEquals(emptyList<String>(), Collocations.suggestNextWords(coll, listOf("报告"), "读。", -1))
+        tracker.reset()
+        assertEquals(emptyList<String>(), tracker.topNextWords())
+    }
+
+    private fun buildKcol(vararg groups: Pair<String, List<Triple<String, Int, Int>>>): Collocations {
+        val sorted = groups.map { it.first.toByteArray(Charsets.UTF_8) to it.second }
+            .sortedWith { a, b -> compareUnsigned(a.first, b.first) }
+        val strings = java.io.ByteArrayOutputStream()
+        val prefixes = ArrayList<IntArray>()
+        val entries = ArrayList<IntArray>()
+        for ((pBytes, list) in sorted) {
+            val pOff = strings.size()
+            strings.write(pBytes)
+            val first = entries.size
+            for ((text, weight, lang) in list.sortedByDescending { it.second }) {
+                val tBytes = text.toByteArray(Charsets.UTF_8)
+                val tOff = strings.size()
+                strings.write(tBytes)
+                entries += intArrayOf(tOff, tBytes.size, weight, lang)
+            }
+            prefixes += intArrayOf(pOff, pBytes.size, list.size, first)
+        }
+        val sBytes = strings.toByteArray()
+        val total = 20 + prefixes.size * 12 + entries.size * 8 + sBytes.size
+        val buf = ByteBuffer.allocate(total).order(ByteOrder.LITTLE_ENDIAN)
+        buf.put('K'.code.toByte()).put('C'.code.toByte()).put('O'.code.toByte()).put('L'.code.toByte())
+        buf.putShort(1).putShort(0)
+        buf.putInt(prefixes.size).putInt(entries.size).putInt(sBytes.size)
+        for (p in prefixes) {
+            buf.putInt(p[0]).putShort(p[1].toShort()).putShort(p[2].toShort()).putInt(p[3])
+        }
+        for (e in entries) {
+            buf.putInt(e[0]).putShort(e[1].toShort()).put(e[2].toByte()).put(e[3].toByte())
+        }
+        buf.put(sBytes).flip()
+        return checkNotNull(Collocations.fromBuffer(buf))
+    }
+
+    private fun compareUnsigned(a: ByteArray, b: ByteArray): Int {
+        for (i in 0 until minOf(a.size, b.size)) {
+            val d = (a[i].toInt() and 0xff) - (b[i].toInt() and 0xff)
+            if (d != 0) return d
+        }
+        return a.size - b.size
     }
 }

@@ -192,5 +192,42 @@ internal class Collocations private constructor(
             for (i in window until tail.size) out += tail[i]
             return out
         }
+
+        /**
+         * Collects up to [limit] high-confidence next-word continuations right after a confirmed
+         * commit (T10-N01, PLAN §9.11): repeated ephemeral [inField] pairs first, then static
+         * [collocations] matching [lastCommitted] with weight at least [minWeight], skipping
+         * blanks, punctuation-only strings, self-repeats, and items already in [existing].
+         */
+        fun suggestNextWords(
+            collocations: Collocations?,
+            inField: List<String>,
+            lastCommitted: String,
+            langFilter: Int,
+            existing: List<String> = emptyList(),
+            limit: Int = 4,
+            minWeight: Int = 200,
+        ): List<String> {
+            val key = lastCommitted.trim()
+            if (limit <= 0 || key.isEmpty() || ContextTracker.endsSentence(key)) return emptyList()
+            val out = ArrayList<String>(limit)
+            val seen = HashSet<String>(existing.size + limit)
+            for (e in existing) seen += e
+            fun add(word: String): Boolean {
+                val w = word.trim()
+                if (w.isEmpty() || w == key || w in seen) return false
+                if (w.all { it.isWhitespace() || it in ".。!！?？,，、;；:：()（）[]{}\"'" }) return false
+                seen += w
+                out += w
+                return out.size >= limit
+            }
+            for (w in inField) if (add(w)) return out
+            if (collocations != null && key.length in 1..4) {
+                for (m in collocations.topAfter(key, limit = limit * 2, minWeight = minWeight, langFilter = langFilter)) {
+                    if (add(m.text)) return out
+                }
+            }
+            return out
+        }
     }
 }
