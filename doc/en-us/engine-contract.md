@@ -94,9 +94,11 @@ candidates must reach the run's end; when Chinese is a target language, leading 
 complete pinyin syllables (without locks, outside the 16-letter Stage 0 fast path) also add
 syllable-aligned prefix candidates (`flags` bit 3 clear, covering 2–3 syllable non-composed phrases
 and 1st-syllable characters). A prefix never cuts inside a syllable (`shijian` never yields 实际).
-The starting cost puts prefixes after the best whole candidates, but a learned or pinned prefix
-can overtake them in 0.2.2. Explicit selection commits the prefix and keeps the remainder
-composing. Committing with punctuation can discard the remainder in `KotomoService.commitMixed`.
+The starting cost puts prefixes after the best whole candidates, and after personal adjustments are
+applied every prefix candidate is clamped to at least the best whole-input candidate's cost plus
+`chinese_prefix_margin` so a learned or pinned prefix cannot overtake a whole sentence (`T09-P01`). Explicit
+selection commits the prefix and keeps the remainder composing. Committing with punctuation when
+only a prefix matched appends the unconsumed remainder before the punctuation so no letters are lost.
 The remainder can request refinement through `more`. A span lookup always clears `more`. With an
 English multi-word candidate, `commit prefix` concatenates piece texts and loses the spaces
 inserted by `FinishEnglish`. While one composition is typed the engine caches answers for spans

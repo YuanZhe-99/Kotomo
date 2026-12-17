@@ -507,5 +507,30 @@ int main() {
     Check(bad_stage.commit.empty() && bad_stage.input == "yu", "T09-C01-missing-stage-refused");
   }
 
+  // T09-P01: a pinned/strongly learned single-syllable prefix (`ni` -> 你) stays first on `ni`,
+  // never overtakes the whole sentence `你好` on `nihao`, and can still be explicitly selected.
+  {
+    Session pinned(engines, *lexicon);
+    for (const int16_t adjust : {static_cast<int16_t>(-9000), static_cast<int16_t>(-20000)}) {
+      pinned.Handle({.generation = ++generation, .command = Command::kLearn,
+                     .text = "ni", .chosen = "你", .adjust = adjust});
+      const Snapshot exact = pinned.Handle({.generation = ++generation, .command = Command::kSet, .text = "ni"});
+      Check(!exact.candidates.empty() && exact.candidates[0].text == "你" &&
+                (exact.candidates[0].flags & kSentence),
+            "T09-P01-pinned-exact-first");
+      const Snapshot longer = pinned.Handle({.generation = ++generation, .command = Command::kSet, .text = "nihao"});
+      Check(!longer.candidates.empty() && longer.candidates[0].text == "你好" &&
+                (longer.candidates[0].flags & kSentence),
+            "T09-P01-prefix-does-not-overtake-whole");
+      const int prefix_at = Place(longer, "你");
+      Check(prefix_at > 0 && !(longer.candidates[prefix_at].flags & kSentence),
+            "T09-P01-prefix-still-offered");
+      const Snapshot picked = pinned.Handle({.generation = ++generation, .command = Command::kSelect,
+                                             .shown = longer.generation, .shown_stage = longer.stage,
+                                             .index = static_cast<uint16_t>(prefix_at)});
+      Check(picked.commit == "你" && picked.input == "hao", "T09-P01-explicit-prefix-keeps-remainder");
+    }
+  }
+
   return kotomo::mixed::test::Result();
 }

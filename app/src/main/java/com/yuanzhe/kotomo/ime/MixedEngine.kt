@@ -336,7 +336,7 @@ internal class MixedEngine {
             held = next.input
             return Commit(next.commit, matched, next, rejected = false)
         }
-        val chosen = index ?: 0
+        val chosen = index ?: snapshot.candidates.indexOfFirst { it.sentence }.takeIf { it >= 0 } ?: 0
         val candidate = snapshot.candidates.getOrNull(chosen)
         val next = if (candidate != null) {
             c.select(++generation, snapshot.generation, chosen, snapshot.stage)

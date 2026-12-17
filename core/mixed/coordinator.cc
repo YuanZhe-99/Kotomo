@@ -1,6 +1,7 @@
 #include "coordinator.h"
 
 #include <algorithm>
+#include <limits>
 #include <unordered_map>
 
 #include "decode.h"
@@ -132,8 +133,24 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
       return false;
     });
   }
+  // T09-P01: a learned or pinned prefix must never overtake a whole-input candidate.
+  int32_t best_whole = std::numeric_limits<int32_t>::max();
+  for (const Candidate& candidate : found) {
+    if (candidate.flags & kSentence) best_whole = std::min(best_whole, candidate.cost);
+  }
   std::stable_sort(found.begin(), found.end(),
                    [](const Candidate& a, const Candidate& b) { return a.cost < b.cost; });
+  if (best_whole < std::numeric_limits<int32_t>::max()) {
+    const int32_t margin = options_.costs.chinese_prefix_margin;
+    const int32_t floor = best_whole > std::numeric_limits<int32_t>::max() - margin
+                              ? std::numeric_limits<int32_t>::max()
+                              : best_whole + margin;
+    for (Candidate& candidate : found) {
+      if (!(candidate.flags & kSentence) && candidate.cost < floor) candidate.cost = floor;
+    }
+    std::stable_sort(found.begin(), found.end(),
+                     [](const Candidate& a, const Candidate& b) { return a.cost < b.cost; });
+  }
   std::unordered_map<std::string, size_t> seen;
   for (Candidate& candidate : found) {
     const auto existing = seen.find(candidate.text);

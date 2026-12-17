@@ -3595,7 +3595,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun defaultMixedCandidate(): MixedDefault {
         val snap = mixedSnapshot?.takeIf { it.input == composing.toString() } ?: return MixedDefault(null, null, null, null)
-        val pos = mixedIndexes.indexOfFirst { it >= 0 }
+        // Prefer the first displayed whole-input candidate so default commit never drops a tail (T09-P01).
+        val pos = mixedIndexes.indexOfFirst { i -> i >= 0 && snap.candidates.getOrNull(i)?.sentence == true }
+            .takeIf { it >= 0 }
+            ?: mixedIndexes.indexOfFirst { it >= 0 }
         if (pos < 0) return MixedDefault(null, null, null, null)
         val at = mixedIndexes[pos]
         val text = candidates.getOrNull(pos) ?: return MixedDefault(null, null, null, null)
@@ -3643,6 +3646,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             )
             val nextTarget = result.next?.let { nextSnap ->
                 if (nextSnap.input.isNotEmpty()) mixedTargetOnEngine(nextSnap, nextSnap.input, options.incognito) else null
+            }
+            if (!result.rejected && then.isNotEmpty() && result.next?.input?.isNotEmpty() == true) {
+                // Punctuation flushed a prefix alongside its unconsumed remainder; clear native state (T09-P01).
+                runCatching { mixed.type("", emptyList(), options) }
             }
             main.post {
                 mixedAwaiting = false
@@ -3716,7 +3723,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     drainQueuedKeys()
                     return@post
                 }
-                if (serial == fieldSerial) currentInputConnection?.commitText(text + then, 1) else queuedKeys.clear()
+                val flushed = if (then.isNotEmpty() && remainder.isNotEmpty()) text + remainder + then else text + then
+                if (serial == fieldSerial) currentInputConnection?.commitText(flushed, 1) else queuedKeys.clear()
                 previousWord = null
                 refresh(0)
                 // Backspace as the very next key takes this commit back.
