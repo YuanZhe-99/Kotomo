@@ -34,24 +34,25 @@ class SequenceReplayTest {
     class LearningReplayer {
         var state = Learned()
             private set
-        private var lastBefore: Learned? = null
+        private var lastDelta: Learned.CommitDelta? = null
 
         fun run(steps: List<Step>) {
             for (step in steps) {
                 when (step) {
                     is Step.Commit -> {
-                        lastBefore = state
-                        state = state.committed(step.raw, step.candidate, step.nowUtcMs)
+                        val (next, delta) = state.committedWithDelta(step.raw, step.candidate, step.nowUtcMs)
+                        state = next
+                        lastDelta = delta
                     }
                     is Step.Undo -> {
-                        lastBefore?.let { state = state.uncommitted(step.raw, step.candidate, it) }
-                        lastBefore = null
+                        lastDelta?.let { state = state.uncommitted(it, it.nowUtcMs) }
+                        lastDelta = null
                     }
-                    is Step.FieldSwitch -> lastBefore = null
+                    is Step.FieldSwitch -> lastDelta = null
                     Step.Restart -> {
                         val serialized = LearnedFormat.write(state, 1_000_000L)
                         state = checkNotNull(LearnedFormat.read(serialized)) { "replayer failed to reload learned file" }
-                        lastBefore = null
+                        lastDelta = null
                     }
                     is Step.Context -> Unit
                 }

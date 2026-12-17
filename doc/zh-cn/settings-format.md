@@ -218,19 +218,20 @@ Android 能加载的 TrueType 或 OpenType 文件）。
 | `readings` | list | 每条学到的读法一个对象 |
 | 读法：`input` | string | 只保留 ASCII 字母，转为小写，去掉空格和撇号 |
 | 读法：`text` | string | 它们提交成的文字 |
-| 读法：`count` | int | 衰减后加上本次使用得到的整数，上限 1000 |
+| 读法：`count` | int | 衰减后加上本次使用四舍五入得到的整数，上限 1000 |
+| 读法：`strength` | double | 保留小数精度的衰减使用强度（半衰期 30 天，按 UTC 毫秒计算；`T10-L01`） |
 | 读法：`used_utc_ms` | long | 最后一次选中的时间，UTC 毫秒 |
 | 读法：`rank` | string | 缺省，或用户的决定：`demoted`、`blocked`、`pinned` |
 
-`KotomoService.commitMixed` 记录匹配到的候选与它消耗的输入，还记录各片段的读法并去重。从候选栏选择
-前缀只学前缀。0.2.2 中，片段面板单独走 `commitMixedPrefix`，跳过这次学习。开启
-`keys.backspace_restores_commit` 后，成功恢复组合会一并撤回学习。普通删除保留学习记录。
+`KotomoService.commitMixed`（整句与前缀）和片段面板的 `commitMixedPrefix` 均在当前可学习输入框的
+`InputConnection.commitText` 成功时统一调用 `recordMixedCommit`（`T09-L01`）。前缀只学已消耗的片段。
+开启 `keys.backspace_restores_commit` 后，成功恢复组合会按保存的 `CommitDelta` 回滚（`T09-L02`），
+恢复因满额被淘汰的条目，同时保留提交之后的手动排序修改或删除。普通删除保留学习记录。
 
-**0.2.2 的计数缺陷。** 提交时，`Learned.committed` 将旧计数按每 30 天减半的速度衰减，加一后截成整数。
-旧计数为 1 时，哪怕只过了 1 毫秒，加一后也略小于 2，截断后又变成 1。每隔一秒选一次，选五次仍记为一次。
-计算调整值时，每个剩余有效次数降低 3000 个代价单位，最多计三次，低于 0.2 次时调整为零。降低排序增加
-3000，不再提供会过滤匹配项，固定首选减去 20000。这些规则只作用于已经找到的候选，因此固定首选的词也可能
-进不了首批列表（见[引擎契约](engine-contract.md)和 [PLAN §9.11](../../PLAN.md#911-前文与个人选词)）。
+**衰减与打分（`T10-L01`）。** 提交时，`Learned.committedWithDelta` 按每 30 天减半的速度衰减保存的小数
+`strength`（使用 `max(0, now - used_utc_ms)`，时钟回拨不放大旧证据），加 1 并持久化小数，仅在输出代价
+调整值时取整。每个剩余有效次数降低 3000 个代价单位，最多计三次，低于 0.2 次时调整为零。降低排序增加 3000，
+不再提供会过滤匹配项，固定首选减去 20000。
 
 文件以 2000 条为容量目标，优先淘汰未手动排序且最弱的读法。禁止学习的范围包括敏感输入框、全局和按 App
 开启的无痕模式、首次解锁前。按 App 禁用学习的执行缺口见[引擎契约](engine-contract.md)。隐私 → 已学习的读法

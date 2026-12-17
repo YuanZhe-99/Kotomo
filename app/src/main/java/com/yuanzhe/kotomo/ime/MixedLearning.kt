@@ -84,28 +84,52 @@ data class LearnedReading(
  */
 data class Learned(val readings: Map<Pair<String, String>, LearnedReading> = emptyMap(), val extra: Map<String, Any?> = emptyMap()) {
     /**
+     * Captures the exact delta produced by one commit so undo rolls back only what that commit
+     * changed, restores evicted entries at capacity, and never clobbers post-commit manual edits or
+     * deletes (T09-L02).
+     */
+    data class CommitDelta(
+        val nowUtcMs: Long,
+        val previous: Map<Pair<String, String>, LearnedReading?>,
+        val added: Map<Pair<String, String>, LearnedReading>,
+        val evicted: List<LearnedReading>,
+    )
+
+    /**
      * Records that [candidate] was committed for the composition [raw] at [nowUtcMs]: the whole
      * input's reading and, when the candidate has several pieces, each piece's reading.
-     * Returns: the new state; the same state when there is nothing to learn (no letters).
+     * Returns: the new state and the [CommitDelta] for [uncommitted], or `(this, null)` when there
+     * is nothing to learn.
      * Notes: at most [MAX_READINGS] are kept; the weakest readings the person did not rank go first.
      */
-    fun committed(raw: String, candidate: SnapshotCandidate, nowUtcMs: Long): Learned {
+    fun committedWithDelta(raw: String, candidate: SnapshotCandidate, nowUtcMs: Long): Pair<Learned, CommitDelta?> {
         val keys = keys(raw, candidate)
-        if (keys.isEmpty()) return this
+        if (keys.isEmpty()) return this to null
         val next = readings.toMutableMap()
+        val previous = LinkedHashMap<Pair<String, String>, LearnedReading?>(keys.size)
+        val added = LinkedHashMap<Pair<String, String>, LearnedReading>(keys.size)
         for (key in keys) {
-            val old = next[key] ?: LearnedReading(key.first, key.second)
+            val old = next[key]
+            previous[key] = old
+            val base = old ?: LearnedReading(key.first, key.second)
             // Faded uses keep fractional precision so picks separated by milliseconds/days accumulate (T10-L01).
-            val kept = old.strength(nowUtcMs).coerceAtMost(old.strengthValue)
+            val kept = base.strength(nowUtcMs).coerceAtMost(base.strengthValue)
             val nextStrength = (kept + 1.0).coerceAtMost(MAX_COUNT.toDouble())
-            next[key] = old.copy(
+            val updated = base.copy(
                 count = nextStrength.roundToInt().coerceIn(1, MAX_COUNT),
-                usedUtcMs = maxOf(old.usedUtcMs, nowUtcMs),
+                usedUtcMs = maxOf(base.usedUtcMs, nowUtcMs),
                 strengthValue = nextStrength,
             )
+            next[key] = updated
+            added[key] = updated
         }
-        return copy(readings = capped(next, nowUtcMs))
+        val evicted = trimToCap(next, nowUtcMs)
+        return copy(readings = next) to CommitDelta(nowUtcMs, previous, added, evicted)
     }
+
+    /** Convenience wrapper over [committedWithDelta] returning only the updated state. */
+    fun committed(raw: String, candidate: SnapshotCandidate, nowUtcMs: Long): Learned =
+        committedWithDelta(raw, candidate, nowUtcMs).first
 
     /**
      * Adds the readings of an imported file ([other]) at [nowUtcMs]: a reading this device does
@@ -124,20 +148,43 @@ data class Learned(val readings: Map<Pair<String, String>, LearnedReading> = emp
 
     /** Drops the weakest readings the person did not rank until at most [MAX_READINGS] are left. */
     private fun capped(next: MutableMap<Pair<String, String>, LearnedReading>, nowUtcMs: Long): Map<Pair<String, String>, LearnedReading> {
-        if (next.size > MAX_READINGS) {
-            next.values.filter { it.rank == LearnedRank.NORMAL }.sortedBy { it.strength(nowUtcMs) }
-                .take(next.size - MAX_READINGS).forEach { next -= it.input to it.text }
-        }
+        trimToCap(next, nowUtcMs)
         return next
     }
 
+    /** Removes and returns the weakest unranked readings exceeding [MAX_READINGS]. */
+    private fun trimToCap(next: MutableMap<Pair<String, String>, LearnedReading>, nowUtcMs: Long): List<LearnedReading> {
+        if (next.size <= MAX_READINGS) return emptyList()
+        val dropped = next.values.filter { it.rank == LearnedRank.NORMAL }
+            .sortedBy { it.strength(nowUtcMs) }
+            .take(next.size - MAX_READINGS)
+        dropped.forEach { next -= it.input to it.text }
+        return dropped
+    }
+
     /**
-     * Takes a commit back (backspace right after it): the readings [committed] changed for
-     * [raw] and [candidate] return to what they were in [before], the rest stays as it is now.
+     * Takes a commit back using its [CommitDelta] (T09-L02): restores each affected key only if it
+     * has not been deleted, manually re-ranked, or superseded by a later commit, and restores
+     * readings evicted by that commit when space is freed.
      */
-    fun uncommitted(raw: String, candidate: SnapshotCandidate, before: Learned): Learned {
-        val keys = keys(raw, candidate)
-        return copy(readings = readings - keys + before.readings.filterKeys { it in keys })
+    fun uncommitted(delta: CommitDelta, @Suppress("UNUSED_PARAMETER") nowUtcMs: Long = delta.nowUtcMs): Learned {
+        val next = readings.toMutableMap()
+        var revertedAny = false
+        for ((key, addedReading) in delta.added) {
+            val current = next[key] ?: continue // deleted or cleared after commit: never resurrect
+            if (current.rank != addedReading.rank) continue // manual rank change after commit stays
+            if (current.usedUtcMs > addedReading.usedUtcMs) continue // superseded by a later commit
+            val prev = delta.previous[key]
+            if (prev == null) next.remove(key) else next[key] = prev
+            revertedAny = true
+        }
+        if (revertedAny) {
+            for (ev in delta.evicted) {
+                val key = ev.input to ev.text
+                if (key !in next && next.size < MAX_READINGS) next[key] = ev
+            }
+        }
+        return if (revertedAny) copy(readings = next) else this
     }
 
     /** Returns the state with [reading]'s rank set to [rank]. */
@@ -314,6 +361,10 @@ class MixedLearning internal constructor(private val file: File, private val sea
     private val state = MutableStateFlow(load())
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "kotomo-learned").apply { isDaemon = true } }
 
+    /** Monotonic counter incremented on clear/restore so pending commit undos cannot outlive them. */
+    @Volatile var epoch: Long = 0L
+        private set
+
     /** Emits the readings after every change (the settings page and the keyboard follow it). */
     val flow: StateFlow<Learned> get() = state
 
@@ -322,12 +373,25 @@ class MixedLearning internal constructor(private val file: File, private val sea
 
     /** Applies [transform] and queues a write of the file when it changed something. */
     fun update(transform: (Learned) -> Learned) {
+        updateWithResult { old -> transform(old) to Unit }
+    }
+
+    /** Applies [transform] returning the new state and an auxiliary result, queueing a write on change. */
+    fun <R> updateWithResult(transform: (Learned) -> Pair<Learned, R>): R {
         var changed: Learned? = null
-        state.update { old -> transform(old).also { if (it != old) changed = it } }
+        @Suppress("UNCHECKED_CAST")
+        var result: R = Unit as R
+        state.update { old ->
+            val (next, out) = transform(old)
+            result = out
+            if (next != old) changed = next
+            next
+        }
         changed?.let { snapshot ->
             val now = System.currentTimeMillis()
             writer.execute { save(snapshot, now) }
         }
+        return result
     }
 
     /**
@@ -401,7 +465,10 @@ class MixedLearning internal constructor(private val file: File, private val sea
     }
 
     /** Forgets every reading, keeping only the file's unknown members. */
-    fun clear() = update { it.copy(readings = emptyMap()) }
+    fun clear() {
+        epoch++
+        update { it.copy(readings = emptyMap()) }
+    }
 
     companion object {
         private const val FILE = "keyboard/learned.json"

@@ -74,10 +74,11 @@ class MixedLearningTest {
     @Test
     fun undoTakesBackOnlyWhatTheCommitTaught() {
         val before = Learned().committed("hon", candidate("本"), now)
-        val after = before.committed("hon wo yomu", sentence, now)
+        val (after, delta) = before.committedWithDelta("hon wo yomu", sentence, now)
+        assertNotNull(delta)
         // Meanwhile the person ranked another reading in the settings.
         val other = LearnedReading("ai", "愛", 1, now)
-        val undone = after.ranked(other, LearnedRank.PINNED).uncommitted("hon wo yomu", sentence, before)
+        val undone = after.ranked(other, LearnedRank.PINNED).uncommitted(delta!!, now)
         assertEquals(setOf("hon" to "本", "ai" to "愛"), undone.readings.keys)
         assertEquals(1, undone.readings.getValue("hon" to "本").count)
     }
@@ -222,5 +223,46 @@ class MixedLearningTest {
             assertEquals(lastT, rolled.usedUtcMs)
             assertEquals(finalReading.strengthValue + 1.0, rolled.strengthValue, 1e-9)
         }
+    }
+
+    /** T09-L02: delta undo restores evicted entries at 2000 cap and preserves post-commit edits/deletes. */
+    @Test
+    fun deltaUndoRestoresEvictedAndPreservesPostCommitManualEdits() { // T09-L02
+        val initial = LinkedHashMap<Pair<String, String>, LearnedReading>(Learned.MAX_READINGS)
+        for (i in 0 until Learned.MAX_READINGS) {
+            val key = "w$i" to "詞$i"
+            // i == 0 is the oldest/weakest reading and gets evicted when a new entry arrives.
+            initial[key] = LearnedReading("w$i", "詞$i", count = 1, usedUtcMs = now - (Learned.MAX_READINGS - i) * 1000L)
+        }
+        val full = Learned(initial)
+        assertEquals(Learned.MAX_READINGS, full.readings.size)
+        val (afterAdd, deltaAdd) = full.committedWithDelta("shu", candidate("書"), now)
+        assertEquals(Learned.MAX_READINGS, afterAdd.readings.size)
+        assertEquals(1, deltaAdd!!.evicted.size)
+        assertFalse(("w0" to "詞0") in afterAdd.readings)
+        // Undoing removes "shu" -> 書 and restores the evicted weakest entry back to 2000 total.
+        val undone = afterAdd.uncommitted(deltaAdd, now)
+        assertEquals(Learned.MAX_READINGS, undone.readings.size)
+        assertTrue(("w0" to "詞0") in undone.readings)
+        assertFalse(("shu" to "書") in undone.readings)
+
+        // Post-commit block is preserved instead of reverting to NORMAL.
+        val blocked = afterAdd.ranked(afterAdd.readings.getValue("shu" to "書"), LearnedRank.BLOCKED)
+        val afterBlockUndo = blocked.uncommitted(deltaAdd, now)
+        assertEquals(LearnedRank.BLOCKED, afterBlockUndo.readings.getValue("shu" to "書").rank)
+
+        // Post-commit delete is not resurrected by undo.
+        val deleted = afterAdd.without(afterAdd.readings.getValue("shu" to "書"))
+        val afterDeleteUndo = deleted.uncommitted(deltaAdd, now)
+        assertFalse(("shu" to "書") in afterDeleteUndo.readings)
+    }
+
+    /** T09-L01: partial prefix commit records only the consumed span and delta-undoes cleanly. */
+    @Test
+    fun prefixCommitDeltaUndoRestoresPreviousState() { // T09-L01
+        val prefix = candidate("図書館", Triple(0, 9, "図書館"), sentence = false)
+        val (after, delta) = Learned().committedWithDelta("tushuguan book", prefix, now)
+        assertEquals(setOf("tushuguan" to "図書館"), after.readings.keys)
+        assertTrue(after.uncommitted(delta!!, now).readings.isEmpty())
     }
 }

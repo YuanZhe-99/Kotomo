@@ -242,22 +242,24 @@ members are kept, a newer format version is never lowered, a damaged file is mov
 | `readings` | list | one object per learned reading |
 | reading: `input` | string | ASCII letters only, folded to lower case, with spaces and apostrophes removed |
 | reading: `text` | string | what they were committed as |
-| reading: `count` | int | integer remaining after decay and the latest use, capped at 1000 |
+| reading: `count` | int | rounded integer remaining after decay and the latest use, capped at 1000 |
+| reading: `strength` | double | fractional decayed usage strength (half-life 30 days, UTC milliseconds; `T10-L01`) |
 | reading: `used_utc_ms` | long | when it was last chosen, UTC milliseconds |
 | reading: `rank` | string | absent, or what the person decided: `demoted`, `blocked`, `pinned` |
 
-`KotomoService.commitMixed` records the matched candidate for the input it consumed and each
-distinct piece reading. A prefix picked from the bar teaches only the prefix. The segment panel's
-separate `commitMixedPrefix` path skips this update in 0.2.2. A successful restore with
-`keys.backspace_restores_commit` also undoes the learning. Ordinary deletion leaves it in place.
+Both `KotomoService.commitMixed` (whole and prefix commits) and the segment panel's
+`commitMixedPrefix` call `recordMixedCommit` only when `InputConnection.commitText` succeeds in the
+active personalizable field (`T09-L01`). A prefix teaches only the consumed span. A successful
+restore with `keys.backspace_restores_commit` applies the saved `CommitDelta` (`T09-L02`), restoring
+any reading evicted at capacity while leaving post-commit manual rank changes or deletions intact.
+Ordinary deletion leaves learning in place.
 
-**Counting defect in 0.2.2.** At a commit, `Learned.committed` halves the old count for every
-30 days elapsed, adds one and truncates to an integer. Starting at one, even a millisecond later
-the result is just below two and goes back to one. Five picks a second apart still give one.
-When computing the adjustment, each remaining use saves 3000 cost units, up to three uses.
-Below 0.2 uses the adjustment is zero. Rank lower adds 3000, Never offer filters a match and Keep
-first subtracts 20000. These rules act on candidates already found, so even Keep first can miss
-the initial list ([engine contract](engine-contract.md), [PLAN §9.11](../../PLAN.md#911-前文与个人选词)).
+**Decay and scoring (`T10-L01`).** At a commit, `Learned.committedWithDelta` halves the stored
+fractional `strength` every 30 days elapsed (using `max(0, now - used_utc_ms)` so clock rollbacks
+never amplify history), adds 1, persists the fractional `strength`, and truncates only when turning
+it into an integer cost adjustment. Each remaining use saves 3000 cost units, up to three uses;
+below 0.2 uses the adjustment is zero. Rank lower adds 3000, Never offer filters a match and Keep
+first subtracts 20000.
 
 The store targets 2000 readings and evicts the weakest ones without a manual rank first. The
 no-learning rules cover sensitive fields, global and per-app incognito mode and the time before

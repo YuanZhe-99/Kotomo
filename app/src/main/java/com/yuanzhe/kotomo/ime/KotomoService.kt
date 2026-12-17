@@ -243,8 +243,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** The generation of the newest Mixed conversion asked for; the engine thread reads it to drop a stale later stage. */
     @Volatile private var mixedLatest = 0
 
-    /** What the last Mixed commit taught (its input, its candidate, the readings before), for [undoMixed]. */
-    private var mixedLearned: Triple<String, com.yuanzhe.kotomo.engine.SnapshotCandidate, Learned>? = null
+    /** What the last Mixed commit taught (field serial, store epoch, delta), for [undoMixed] (T09-L02). */
+    private var mixedLearned: Triple<Int, Long, Learned.CommitDelta>? = null
     private var mixedHeld = false
     /** The candidate the space key chose ([SpaceKey.NEXT]): the field shows it and Enter commits it. */
     private var spaceFocus: Int? = null
@@ -3591,9 +3591,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     repeat(snapshot.input.length) { taps += null }
                     ic.setComposingText(composing, 1)
                     ic.endBatchEdit()
-                    // The commit taught nothing after all.
-                    mixedLearned?.let { (raw, candidate, before) ->
-                        MixedLearning.get(this).update { it.uncommitted(raw, candidate, before) }
+                    // The commit taught nothing after all (only if same field and no clear/restore intervened).
+                    mixedLearned?.let { (learnedSerial, savedEpoch, delta) ->
+                        val store = MixedLearning.get(this)
+                        if (learnedSerial == fieldSerial && store.epoch == savedEpoch) {
+                            store.update { it.uncommitted(delta, System.currentTimeMillis()) }
+                        }
                     }
                     mixedLearned = null
                     mixedHeld = true
@@ -3712,9 +3715,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 }
                 val remainder = next?.input.orEmpty()
                 if (serial == fieldSerial && then.isEmpty() && remainder.isNotEmpty()) {
+                    var committedOk = false
                     currentInputConnection?.let { ic ->
                         ic.beginBatchEdit()
-                        ic.commitText(text, 1)
+                        committedOk = ic.commitText(text, 1)
                         val kept = touches.takeLast(remainder.length)
                         composing.setLength(0)
                         composing.append(remainder)
@@ -3730,14 +3734,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     mixedLatest = gen
                     takes(gen, 1)
                     showMixed(next, remainder, SystemClock.uptimeMillis(), nextTarget)
-                    mixedUndo = text.takeIf { it.isNotEmpty() }?.let { serial to it }
-                    mixedLearned = null
-                    if (candidate != null && mayPersonalize && !options.incognito) {
-                        val store = MixedLearning.get(this)
-                        val before = store.current
-                        store.update { it.committed(raw, candidate, System.currentTimeMillis()) }
-                        mixedLearned = Triple(raw, candidate, before)
-                    }
+                    mixedUndo = if (committedOk && text.isNotEmpty()) serial to text else null
+                    recordMixedCommit(raw, candidate, serial, committedOk, options.incognito)
                     if (next?.more == true) {
                         engine.post {
                             if (gen != mixedLatest) return@post
@@ -3754,23 +3752,37 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     return@post
                 }
                 val flushed = if (then.isNotEmpty() && remainder.isNotEmpty()) text + remainder + then else text + then
-                if (serial == fieldSerial) currentInputConnection?.commitText(flushed, 1) else queuedKeys.clear()
+                val committedOk = if (serial == fieldSerial) currentInputConnection?.commitText(flushed, 1) == true else {
+                    queuedKeys.clear()
+                    false
+                }
                 previousWord = null
                 refresh(0)
                 // Backspace as the very next key takes this commit back.
-                mixedUndo = if (serial == fieldSerial && then.isEmpty() && text.isNotEmpty()) serial to text else null
-                // Learn the reading, except where the field may leave no trace (PLAN §14): a
-                // sensitive field, one that asks for no learning, incognito, before the first unlock.
-                mixedLearned = null
-                if (candidate != null && serial == fieldSerial && mayPersonalize && !options.incognito) {
-                    val store = MixedLearning.get(this)
-                    val before = store.current
-                    store.update { it.committed(raw, candidate, System.currentTimeMillis()) }
-                    mixedLearned = Triple(raw, candidate, before)
-                }
+                mixedUndo = if (committedOk && serial == fieldSerial && then.isEmpty() && text.isNotEmpty()) serial to text else null
+                recordMixedCommit(raw, candidate, serial, committedOk, options.incognito)
                 drainQueuedKeys()
             }
         }
+    }
+
+    /**
+     * Records a successful Mixed commit (whole or prefix) when personalization is allowed for the
+     * active field, saving its [Learned.CommitDelta] for [undoMixed] (T09-L01, T09-L02).
+     */
+    private fun recordMixedCommit(
+        raw: String,
+        candidate: com.yuanzhe.kotomo.engine.SnapshotCandidate?,
+        serial: Int,
+        committedOk: Boolean,
+        optionsIncognito: Boolean,
+    ) {
+        mixedLearned = null
+        if (!committedOk || candidate == null || serial != fieldSerial || !mayPersonalize || optionsIncognito) return
+        val store = MixedLearning.get(this)
+        val savedEpoch = store.epoch
+        val delta = store.updateWithResult { it.committedWithDelta(raw, candidate, System.currentTimeMillis()) }
+        if (delta != null) mixedLearned = Triple(serial, savedEpoch, delta)
     }
 
     /**
@@ -4378,13 +4390,16 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun commitMixedPrefix() {
         val first = mixedIndexes.firstOrNull { it >= 0 } ?: 0
+        val baseCand = mixedSnapshot?.candidates?.getOrNull(first)
         val piece = mixedPieces().getOrNull(mixedFocus ?: return) ?: return
+        val serial = fieldSerial
+        val incog = mixedOptions().incognito
         mixedFocus = null
-        askMixed({ raw, touches, options -> mixed.commitPrefix(raw, touches, options, piece.end, first) }) { snapshot, _ ->
+        askMixed({ raw, touches, options -> mixed.commitPrefix(raw, touches, options, piece.end, first) }) { snapshot, raw ->
             if (snapshot.commit.isNotEmpty()) {
                 val ic = currentInputConnection ?: return@askMixed null
                 ic.beginBatchEdit() // one edit, as in undoMixed
-                ic.commitText(snapshot.commit, 1)
+                val committedOk = ic.commitText(snapshot.commit, 1)
                 val rest = snapshot.input
                 val kept = taps.takeLast(rest.length)
                 composing.setLength(0)
@@ -4395,6 +4410,18 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 ic.setComposingText(composing, 1)
                 ic.endBatchEdit()
                 previousWord = null
+                mixedUndo = if (committedOk && serial == fieldSerial) serial to snapshot.commit else null
+                val prefixCand = baseCand?.let { c ->
+                    val committedText = snapshot.commit.trimEnd()
+                    if (committedText.isEmpty()) null else com.yuanzhe.kotomo.engine.SnapshotCandidate(
+                        text = committedText,
+                        target = c.target,
+                        cost = c.cost,
+                        flags = c.flags and com.yuanzhe.kotomo.engine.SnapshotCandidate.FLAG_SENTENCE.inv(),
+                        pieces = c.pieces.filter { it.end <= piece.end },
+                    )
+                }
+                recordMixedCommit(raw, prefixCand, serial, committedOk, incog)
             }
             composing.toString()
         }
