@@ -55,3 +55,27 @@ build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexico
 
 布局或字段含义的任何改动，都在同一组变更中同时提高编译器与读取方的版本；这个文件随应用重新构建，所以不存在
 迁移。
+
+## 静态搭配索引（`collocations.kcol`）
+
+`tool/BuildCollocations.java` 编译第二份只读二进制资产 `collocations.kcol`（**格式第 1 版**，魔数 `"KCOL"`），
+用于结合前文的同音词区分、复合词重排与高置信度空闲下一词联想（`PLAN.md` §9.11，`T10-C01`、`T10-C04`、`T10-N01`）：
+
+```bash
+java -Xmx1g tool/BuildCollocations.java build/lexicon/collocations.kcol
+```
+
+中文搭配由 `third_party/rime-essay/essay.txt`（经 OpenCC `TSCharacters.txt` 对齐繁简两种字形）按平滑点互信息（PMI）
+计算，避免高频泛用字单凭自身词频占优；日文搭配由 Mozc `dictionary00–09.txt`（`.deps/mozc/`）中的 3–4 字全汉字复合词按词代价推导。
+每个前缀按 `（语言，后词字数）` 独立分桶截断，使多字词不会挤占单字搭配、繁体词也不会在共用汉字上挤占日文词条。与 `cross.klx`
+一样，该文件在 APK 中不压缩存放（`noCompress += "kcol"`），在设置 `KOTOMO_REQUIRE_LEXICON=1` 时缺失即报错，从不提交，并沿用各输入数据源的许可证（`third-party.md`）。
+
+| 段 | 内容 |
+|---|---|
+| 头部，20 字节 | `KCOL`；u16 版本（1）；u16 零；u32 前缀数；u32 条目数；u32 字符串池字节大小 |
+| 前缀，每条 12 字节 | u32 在字符串池中的偏移；u16 字节长度；u16 条目数；u32 该前缀首条目的序号。按 UTF-8 字节序排列以支持 `O(log P)` 二分查找 |
+| 条目，每条 8 字节 | u32 在字符串池中的偏移；u16 字节长度；u8 权重（1–255）；u8 语言（0 中文，1 日文）。同一前缀内按权重降序排列 |
+| 字符串池 | 去重后的原始 UTF-8 字节，按 `(偏移, 长度)` 引用 |
+
+C++ 协调层的 `core/mixed/collocations.h`（按页对齐偏移 `mmap` 映射）与应用侧的 `ime/Collocations.kt`（基于绝对偏移的无锁
+`ByteBuffer` 读取，用于单语重排与空闲下一词建议）在读取时均完整校验魔数、版本、段总长与每处字符串边界；文件损坏或版本不符时安全返回空结果。

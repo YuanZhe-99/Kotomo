@@ -39,16 +39,18 @@ tests/conversion/run.sh                 # conversion corpus and the host fuzzy-p
 KOTOMO_PACKS=1 tests/conversion/run.sh  # also converts every downloadable dictionary from the pinned files in .deps/ (DictionaryPacksTest)
 cmake -S core/mixed -B build/host/mixed -G Ninja && cmake --build build/host/mixed && ctest --test-dir build/host/mixed   # the coordinator: unit tests on fake engines, libkotomo_core.so for the host JVM, the lexicon compiler, the corpus runner
 build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexicon/en-ja.tsv build/lexicon/cross.klx   # the compiled cross-language lexicon the APK packs (lexicon-format.md)
+java -Xmx1g tool/BuildCollocations.java build/lexicon/collocations.kcol   # static ZH/JA collocation index packed uncompressed
 build/host/mixed/kotomo_mixed_corpus . --convert "chidai ni kai ni ikou"   # one composition through the coordinator and the three host engines, with costs and pieces
 ./gradlew --no-daemon check             # when Gradle finds no SDK packages: a sandboxed daemon of another agent was reused
 ```
 
 A build from a fresh clone runs, in order: `git submodule update --init --recursive`,
 `scripts/fetch-boost.sh`, `scripts/prebuild-rime.sh`, the Android `scripts/build-mozc.sh` line,
-`java -Xmx4g lexicon/CrossLexicon.java` and the two `core/mixed` lines that build and run
-`kotomo_lexicon_compile`, then Gradle with `KOTOMO_REQUIRE_MOZC=1`, `KOTOMO_REQUIRE_RIME_PREBUILT=1`
+`java -Xmx4g lexicon/CrossLexicon.java`, the two `core/mixed` lines that build and run
+`kotomo_lexicon_compile`, and `java -Xmx1g tool/BuildCollocations.java build/lexicon/collocations.kcol`,
+then Gradle with `KOTOMO_REQUIRE_MOZC=1`, `KOTOMO_REQUIRE_RIME_PREBUILT=1`
 and `KOTOMO_REQUIRE_LEXICON=1`, so an APK never ships without Japanese, without compiled Chinese
-data or without the cross-language lexicon. `scripts/fetch-mozc.sh` downloads the same
+data, without the cross-language lexicon or without the static collocation index. `scripts/fetch-mozc.sh` downloads the same
 libraries from a GitHub Actions run instead; the run it pins was deleted with the repository, and it
 works again only once `build-lock.json` names a run of the new CI whose artifact has not expired.
 
@@ -78,17 +80,20 @@ unset or point it at a full JDK for `build-mozc.sh`. `run.sh` also runs
 `FuzzyRimeTest` (T08: the private schema, the staged swap, going back to the prebuilt data). and the dictionary tests `DictionaryRimeTest` and `DictionaryPacksTest`; with `KOTOMO_PACKS=1` the latter converts every downloadable dictionary from the files `build-lock.json` pins (they must be in `.deps/`) with the app's own converters and prints counts, time and memory. `DictionaryDownloadTest` (instrumentation) downloads from the real sources and is skipped, not passed, when they cannot be reached. `PLAN.md` §17 lists the interfaces the plan
 asks for that do not exist yet.
 
-**Coverage of the 0.2.2 baselines.** The app baseline covers 313 rows. Of 175 Mixed rows,
-138 have a result in the standalone coordinator baseline. The 37 others cover fuzzy pinyin or
-app-side emoji behavior. The JVM passes `context` only to English. Neither Mixed runner exercises
-the preceding text or a sequence of choices. Both runners flag a regression only when an existing
-PASS becomes a FAIL. A failing new case therefore needs an explicit assertion before it can
-protect ranking ([PLAN §9.11](../../PLAN.md#911-前文与个人选词)).
+**Corpus checks and multi-step replay (`T10-G01`).** Both the JVM route (`ConversionCorpusTest`,
+313 rows) and the standalone coordinator route (`kotomo_mixed_corpus`, 138 Mixed rows and 89
+single-language rows; 86 rows requiring app-side fuzzy deployments, double pinyin, regional scripts,
+9-key or emoji assembly are listed with explicit skip reasons) pass preceding `context` (preserving
+trailing spaces), record both Stage-0 and Stage-1 ranks, report Top-1, Top-3, Stage-0 hit/Top-3, MRR
+and Stage-0 → Stage-1 flip counts, and fail on five strict conditions (`CorpusEvaluator`): an
+existing `PASS` regressing, a newly added line failing (`known_fail` is reserved for baseline
+`FAIL`s), baseline rows missing from the corpus, zero executed rows, or a missing baseline file.
+`SequenceReplayTest` replays multi-step learning, decay across restarts, Stage-0 personal recall and
+paired preceding-context homophone/language-bias checks against the real host engines ([PLAN §9.11](../../PLAN.md#911-前文与个人选词)).
 
-On Windows with JDK 21, `SettingsRawTest.rawExportRestoresEveryValue` failed on the second
-DataStore write in both the full and isolated debug JVM runs on 2026-12-12. The exception comes
-from `FileMoves.android.kt` in DataStore 1.3.0. The fallback uses `File.renameTo`, which failed
-when the destination existed in a separate Windows check. API 26 and later use another branch.
+On Windows with JDK 21, `SettingsRawTest` uses `ReplacingFilePreferencesStorage` (`T19-S01`) so
+JVM unit tests exercise real settings export/import assertions without tripping DataStore 1.3.0's
+pre-API-26 `File.renameTo` fallback when the target file already exists on Windows.
 
 ## Emulator
 
@@ -129,7 +134,7 @@ pull request, every `v*` tag and by hand (`workflow_dispatch`). Its jobs:
 | --- | --- |
 | `docs` | `java tool/CheckDocs.java` |
 | `mozc` | `.github/workflows/mozc.yml`: `scripts/build-mozc.sh --abi host --abi arm64-v8a --abi x86_64`, the glue tests included; its output is compared with `build-lock.json` and kept as the run's `kotomo-mozc` artifact |
-| `data` | `scripts/fetch-boost.sh`, `scripts/prebuild-rime.sh`, `BuildEnglishDict.java`, `EmojiData.java`, `CrossLexicon.java`, `CheckSamples.java` and `kotomo_lexicon_compile`, kept as the `kotomo-data` artifact |
+| `data` | `scripts/fetch-boost.sh`, `scripts/prebuild-rime.sh`, `BuildEnglishDict.java`, `EmojiData.java`, `CrossLexicon.java`, `CheckSamples.java`, `kotomo_lexicon_compile` and `BuildCollocations.java`, kept as the `kotomo-data` artifact |
 | `host` | the librime host tests (`ctest`), the English host test (`run-host.sh`), then `tests/conversion/run.sh` with the coordinator's unit tests; one line that regressed against either baseline fails the job |
 | `android` | `./gradlew check assembleDebug assembleRelease` with `KOTOMO_REQUIRE_MOZC=1`, `KOTOMO_REQUIRE_RIME_PREBUILT=1` and `KOTOMO_REQUIRE_LEXICON=1`; one APK artifact per ABI |
 | `release` | on a `v*` tag: the signed release APKs on a GitHub release |

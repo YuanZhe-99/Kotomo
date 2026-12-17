@@ -8,7 +8,7 @@ hold all three and converts as a whole sentence: `chidai ni kai ni ikou` becomes
 (池袋 typed by its Chinese reading), and `zailiucard` becomes 在留カード. Chinese pinyin and English
 words can also produce Japanese kanji and katakana directly.
 
-> **Status:** beta (`v0.2.1` on
+> **Status:** beta (`v0.2.2` on
 > [GitHub Releases](https://github.com/YuanZhe-99/Kotomo/releases)). Built and tested on Linux/Windows
 > hosts and Android emulator, with optional on-device translation (ML Kit) and writing help
 > (Gemini Nano: proofreading, rewriting) tested and working on Galaxy Z Fold8; on-device
@@ -29,11 +29,12 @@ words can also produce Japanese kanji and katakana directly.
 | Feature | Status |
 |---|---|
 | Chinese (pinyin, whole sentences, 11 fuzzy-pinyin rules, double pinyin, 9-key, quick input, stroke lookup), English (correction, next-word prediction, touch-point key correction), and Japanese (romaji, 12-key flick, kana–kanji conversion, 12 fuzzy rules) modes, all offline | implemented (tested on host & emulator; device checklist pending) |
-| Mixed mode: Chinese pinyin, English, and Japanese romaji in one continuous string, converted as a whole sentence, with per-segment editing, language badges, and partial prefix commits | implemented |
+| Mixed mode: Chinese pinyin, English, and Japanese romaji in one continuous string, converted as a whole sentence, with dynamic context-aware language bias, per-segment editing, language badges, and partial prefix commits | implemented |
+| Context-aware ranking & next-word suggestions: static ZH/JA collocation index (`collocations.kcol`), English dictionary bigrams, ephemeral in-field pairings, and high-confidence idle next-word predictions | implemented |
 | Cross-language conversion: Chinese pinyin → Japanese kanji words; English → katakana and kanji words | implemented (`cross.klx` compiled lexicon) |
 | Built-in Japanese dictionary (`jp_dict.kdic`) & layered reference dictionaries: pitch accent contours, multi-reading switching, offline `ja-JP` pronunciation, bilingual ZH/EN senses, optional verified JMdict downloads & Yomitan `.zip`/`.kdic` imports, local vocabulary bookmarks (`vocab.json`), 2D conjugation & keigo (`Beta`), and JLPT N5–N1 grammar patterns (`Beta`) directly from Japanese & Mixed candidates | implemented |
 | Simplified and Traditional Chinese output (OpenCC standard, Taiwan, Hong Kong with regional vocabulary) and Shared `中日` kanji script switching | implemented |
-| Ranking, touch-position correction, and Mixed-mode personal learning that can be reviewed, pinned, demoted, encrypted, exported/imported, and cleared | implemented |
+| Ranking, touch-position correction, and Mixed-mode personal learning (`LearnedFormat` v2, active vs. default pick scoring, Stage-0 `PersonalIndex` recall, full-list search & filters, Keystore encryption, export/import, and synchronous clear) | implemented |
 | User, downloadable (`rime-ice`, `THUOCL`, `fcitx5-pinyin-zhwiki`), and LLM-promptable dictionaries; password encryption; three-language emoji suggestions and style packs | implemented |
 | Gboard-style layouts, split/tablet/foldable/one-handed/floating/PC layouts, customizable key & candidate tap haptics, customizable short-press and long-press Enter while composing, themes, and encrypted clipboard history (text & images + verification codes) | implemented |
 | Optional on-device translation (ML Kit) and writing help / Japanese word explanation (Gemini Nano: proofreading, rewriting, prompt explanation) | implemented; proofreading, rewriting & translation tested on Galaxy Z Fold8 (Prompt API word explanation device verification pending) |

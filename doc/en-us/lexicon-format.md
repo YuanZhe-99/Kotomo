@@ -63,3 +63,34 @@ finds nothing; it never reads outside the map. A reader refuses any other versio
 
 Any change to the layout or to the meaning of a field raises the version in the compiler and the
 reader in one change set; the file is rebuilt with the app, so no migration exists.
+
+## Static collocation index (`collocations.kcol`)
+
+`tool/BuildCollocations.java` compiles a second read-only binary asset, `collocations.kcol` (**format
+version 1**, magic `"KCOL"`), for context-aware homophone disambiguation, compound ranking and
+high-confidence idle next-word prediction (`PLAN.md` §9.11, `T10-C01`, `T10-C04`, `T10-N01`):
+
+```bash
+java -Xmx1g tool/BuildCollocations.java build/lexicon/collocations.kcol
+```
+
+Chinese pairings are derived from `third_party/rime-essay/essay.txt` (aligned to both Traditional and
+Simplified forms through OpenCC's `TSCharacters.txt`) using smoothed pointwise mutual information so
+generic high-frequency suffixes do not dominate; Japanese pairings are derived from 3–4 character
+all-Han compounds in Mozc's `dictionary00–09.txt` (`.deps/mozc/`). Each prefix trims its entries in
+independent `(language, next-length)` buckets so multi-character compounds never crowd out
+single-character collocations and Chinese entries never crowd out Japanese ones on shared kanji. Like
+`cross.klx`, the file is packed uncompressed into the APK (`noCompress += "kcol"`), required when
+`KOTOMO_REQUIRE_LEXICON=1`, never committed, and carries the licenses of its inputs (`third-party.md`).
+
+| Section | Content |
+|---|---|
+| header, 20 bytes | `KCOL`; u16 version (1); u16 zero; u32 prefix count; u32 entry count; u32 byte size of the string pool |
+| prefixes, 12 bytes each | u32 offset in the string pool; u16 byte length; u16 entry count; u32 index of the prefix's first entry. Sorted bytewise by UTF-8 prefix for `O(log P)` binary search |
+| entries, 8 bytes each | u32 offset in the string pool; u16 byte length; u8 weight (1–255); u8 language (0 Chinese, 1 Japanese). Sorted by descending weight per prefix |
+| string pool | deduplicated raw UTF-8 bytes referenced by `(offset, length)` |
+
+Both readers — `core/mixed/collocations.h` (page-aligned `mmap` inside `libkotomo_core.so`) and
+`ime/Collocations.kt` (lock-free positional `ByteBuffer` reads on the app side for single-language
+reranking and idle next-word suggestions) — validate the header, version, section bounds and every
+string range before reading, returning empty results on any damaged or mismatched file.
