@@ -182,6 +182,8 @@ class SequenceReplayTest {
                 assertEquals("T10-C01 sentence-end matches empty", shuEmpty.candidates.take(5).map { it.text }, shuStop.candidates.take(5).map { it.text })
 
                 // Held-out Chinese collocation pairs (not in T10-C01 spec).
+                val shuiEmpty = askFull("", "shui")
+                val fanEmpty = askFull("", "fan")
                 val shuiDrink = askFull("我想喝", "shui")
                 val fanEat = askFull("一起吃", "fan")
                 assertEquals("held-out drink+shui -> 水 #1", 0, rankOf(shuiDrink, "水"))
@@ -223,7 +225,19 @@ class SequenceReplayTest {
                 assertEquals("T10-C01 zh-mode plant+shu -> 树 #1", "树", zhPlant.first())
                 assertEquals("T10-C01 zh-mode read+shu -> 书 #1", "书", zhRead.first())
                 Rime.clear()
-                println("T10-C01..C04 real-engine replay: ALL PASS (plant+shu=${shuPlant.candidates[0].text}, en+ai=${aiEn.candidates[0].text}, ja+ai_愛_rank=${rankOf(aiJa, "愛") + 1} vs ${rankOf(aiEmpty, "愛") + 1}, 新聞+kisha=${kisha.candidates[0].text})")
+                val kishaEmpty = askFull("", "kisha")
+                println(
+                    "T10-C01..C04 real-engine replay: ALL PASS (" +
+                        "read+shu 书 ${rankOf(shuEmpty, "书") + 1}->${rankOf(shuRead, "书") + 1}, " +
+                        "plant+shu 树 ${rankOf(shuEmpty, "树") + 1}->${rankOf(shuPlant, "树") + 1}, " +
+                        "drink+shui 水 ${rankOf(shuiEmpty, "水") + 1}->${rankOf(shuiDrink, "水") + 1}, " +
+                        "eat+fan 饭 ${rankOf(fanEmpty, "饭") + 1}->${rankOf(fanEat, "饭") + 1}, " +
+                        "zh+ai 爱 ${rankOf(aiEmpty, "爱") + 1}->${rankOf(aiZh, "爱") + 1}, " +
+                        "en+ai AI ${rankOf(aiEmpty, "AI") + 1}->${rankOf(aiEn, "AI") + 1}, " +
+                        "ja+ai 愛 ${rankOf(aiEmpty, "愛") + 1}->${rankOf(aiJa, "愛") + 1}, " +
+                        "新聞+kisha 記者 ${rankOf(kishaEmpty, "記者") + 1}->${rankOf(kisha, "記者") + 1}, " +
+                        "zh_mode plant+shu 树 ${rimeShu.indexOf("树") + 1}->${zhPlant.indexOf("树") + 1})",
+                )
             }
         } finally {
             core?.close()
