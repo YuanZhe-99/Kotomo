@@ -113,6 +113,9 @@ jobs:
           cmake --build build/host/mixed --target kotomo_lexicon_compile
           build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexicon/en-ja.tsv build/lexicon/cross.klx
 
+      - name: Static collocation index
+        run: java -Xmx1g tool/BuildCollocations.java build/lexicon/collocations.kcol
+
       # Saved even when a later step failed, so the files that did match their pins are kept.
       - uses: actions/cache/save@v6
         if: always() && steps.deps.outputs.key != '' && steps.restore.outputs.cache-hit != 'true'

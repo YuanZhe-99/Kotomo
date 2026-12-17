@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "cached_engines.h"
+#include "collocations.h"
 #include "coordinator.h"
 #include "request.h"
 
@@ -26,8 +27,9 @@ namespace kotomo::mixed {
 /// feed key correction and the text before the cursor a small language bias (PLAN.md §9.7).
 class Session {
  public:
-  /// Inputs: `engines` and `lexicon` must outlive the session.
-  Session(Engines& engines, const CrossLexicon& lexicon) : engines_(engines), lexicon_(lexicon) {}
+  /// Inputs: `engines`, `lexicon` (and optional `collocations`) must outlive the session.
+  Session(Engines& engines, const CrossLexicon& lexicon, const Collocations* collocations = nullptr)
+      : engines_(engines), lexicon_(lexicon), collocations_(collocations) {}
   Session(const Session&) = delete;
   Session& operator=(const Session&) = delete;
 
@@ -67,6 +69,7 @@ class Session {
   /// a key more asks only about the spans that end at the new letter.
   mutable CachedEngines engines_;
   const CrossLexicon& lexicon_;
+  const Collocations* collocations_;
   Options options_;
   std::string composition_;
   std::vector<std::pair<int16_t, int16_t>> touches_;  // one per character of the composition

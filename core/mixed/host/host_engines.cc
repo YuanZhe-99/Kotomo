@@ -77,6 +77,10 @@ class HostEngines : public Engines {
     return forms;
   }
 
+  int EnglishBigram(std::string_view prev, std::string_view word) override {
+    return kotomo::english::Bigram(english_.get(), prev, word);
+  }
+
  private:
   const KotomoRimeApi* rime_ = KotomoRimeGetApi();
   Policy::StructurePolicyPtr english_;

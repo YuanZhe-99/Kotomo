@@ -102,6 +102,9 @@ class Engines {
   ///   probable first, each marked when the dictionary calls it possibly offensive; empty when
   ///   it is not a word.
   virtual std::vector<EnglishForm> English(std::string_view word) = 0;
+
+  /// Returns conditional bigram probability (0..255, 0 if absent) of `word` after `prev` (API v2).
+  virtual int EnglishBigram(std::string_view /*prev*/, std::string_view /*word*/) { return 0; }
 };
 
 }  // namespace kotomo::mixed

@@ -75,43 +75,114 @@ std::optional<std::pair<char, int>> Neighbour(char typed, int x, int y) {
   return std::pair{other, std::max(best - own, 0)};
 }
 
-/// Names the language the text before the cursor is written in (PLAN.md §9.7, layer 4).
-/// Returns: Japanese when its last letter is kana, or a Han character with kana before it;
-///   Chinese for a Han character without; English for a Latin letter; nullopt when it ends in
-///   anything else or is empty.
-std::optional<Lang> ContextLanguage(std::string_view context) {
-  // Decode backwards; malformed bytes end the scan (the app sends valid UTF-8).
-  std::optional<Lang> last;
-  for (size_t end = context.size(), seen = 0; end > 0 && seen < 32; ++seen) {
-    size_t begin = end - 1;
-    while (begin > 0 && (static_cast<unsigned char>(context[begin]) & 0xc0) == 0x80) --begin;
-    const unsigned char lead = static_cast<unsigned char>(context[begin]);
-    uint32_t c = lead < 0x80 ? lead : lead < 0xe0 ? lead & 0x1f : lead < 0xf0 ? lead & 0x0f : lead & 0x07;
-    for (size_t i = begin + 1; i < end; ++i) c = (c << 6) | (static_cast<unsigned char>(context[i]) & 0x3f);
-    end = begin;
-    const bool kana = c >= 0x3040 && c <= 0x30ff;
-    const bool han = c >= 0x4e00 && c <= 0x9fff;
-    const bool latin = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-    if (!last) {
-      if (kana) return Lang::kJapanese;
-      if (latin) return Lang::kEnglish;
-      if (!han) return std::nullopt;
-      last = Lang::kChinese;
-    } else if (kana) {
-      return Lang::kJapanese;
+/// Estimates a decayed token-level language bias from the text before the cursor (PLAN.md §9.11,
+/// T10-C02, T10-C03). Spaces preserve tendency, commas attenuate it, sentence-end punctuation and
+/// newlines reset it, and short all-uppercase acronyms/single letters are down-weighted so an
+/// inline acronym inside Chinese does not lock the language to English.
+void AnalyzeContextBias(std::string_view context, Level level, int32_t out_bias[3]) {
+  out_bias[0] = out_bias[1] = out_bias[2] = 0;
+  if (context.empty()) return;
+  constexpr double kDecay = 0.65;
+  constexpr double kCommaDecay = 0.45;
+  constexpr double kPrior = 0.6;
+  constexpr double kMaxScale = 9000.0;
+  constexpr int32_t kCap = 2600;
+  double e[3] = {0.0, 0.0, 0.0};
+  double total_w = 0.0;
+  bool seen_kana_in_clause = false;
+  auto push = [&](double w0, double w1, double w2, double w) {
+    for (int i = 0; i < 3; ++i) e[i] *= kDecay;
+    total_w *= kDecay;
+    e[0] += w0 * w;
+    e[1] += w1 * w;
+    e[2] += w2 * w;
+    total_w += w;
+  };
+  size_t i = 0;
+  while (i < context.size()) {
+    const unsigned char lead = static_cast<unsigned char>(context[i]);
+    if (lead == ' ' || lead == '\t') {
+      ++i;  // spaces preserve current clause tendency ("We use ")
+      continue;
+    }
+    if ((lead >= 'a' && lead <= 'z') || (lead >= 'A' && lead <= 'Z')) {
+      const size_t start = i;
+      size_t upper = 0;
+      while (i < context.size()) {
+        const char ch = context[i];
+        if (ch >= 'A' && ch <= 'Z') {
+          ++upper;
+          ++i;
+        } else if ((ch >= 'a' && ch <= 'z') || ch == '\'') {
+          ++i;
+        } else {
+          break;
+        }
+      }
+      const size_t len = i - start;
+      const bool acronym = (len >= 2 && len <= 4 && upper == len) || len == 1;
+      if (acronym) push(0.0, 0.0, 1.0, 0.25);
+      else push(0.0, 0.0, 1.0, 1.0);
+      continue;
+    }
+    if (lead >= '0' && lead <= '9') {
+      while (i < context.size() && context[i] >= '0' && context[i] <= '9') ++i;
+      for (int k = 0; k < 3; ++k) e[k] *= 0.85;
+      total_w *= 0.85;
+      continue;
+    }
+    // Decode one UTF-8 code point.
+    size_t len = 1;
+    uint32_t cp = lead;
+    if ((lead & 0xe0) == 0xc0 && i + 1 < context.size()) {
+      len = 2;
+      cp = ((lead & 0x1f) << 6) | (static_cast<unsigned char>(context[i + 1]) & 0x3f);
+    } else if ((lead & 0xf0) == 0xe0 && i + 2 < context.size()) {
+      len = 3;
+      cp = ((lead & 0x0f) << 12) | ((static_cast<unsigned char>(context[i + 1]) & 0x3f) << 6) |
+           (static_cast<unsigned char>(context[i + 2]) & 0x3f);
+    } else if ((lead & 0xf8) == 0xf0 && i + 3 < context.size()) {
+      len = 4;
+      cp = ((lead & 0x07) << 18) | ((static_cast<unsigned char>(context[i + 1]) & 0x3f) << 12) |
+           ((static_cast<unsigned char>(context[i + 2]) & 0x3f) << 6) |
+           (static_cast<unsigned char>(context[i + 3]) & 0x3f);
+    }
+    i += len;
+    if (cp == '.' || cp == '!' || cp == '?' || cp == '\n' || cp == '\r' ||
+        cp == 0x3002 /* 。 */ || cp == 0xff01 /* ！ */ || cp == 0xff1f /* ？ */) {
+      e[0] = e[1] = e[2] = 0.0;
+      total_w = 0.0;
+      seen_kana_in_clause = false;
+    } else if (cp == ',' || cp == ';' || cp == ':' || cp == 0xff0c /* ， */ ||
+               cp == 0x3001 /* 、 */ || cp == 0xff1b /* ； */ || cp == 0xff1a /* ： */) {
+      for (int k = 0; k < 3; ++k) e[k] *= kCommaDecay;
+      total_w *= kCommaDecay;
+    } else if ((cp >= 0x3040 && cp <= 0x30ff) || (cp >= 0x31f0 && cp <= 0x31ff)) {
+      seen_kana_in_clause = true;
+      push(0.0, 1.0, 0.0, 1.0);
+    } else if ((cp >= 0x4e00 && cp <= 0x9fff) || (cp >= 0x3400 && cp <= 0x4dbf)) {
+      if (seen_kana_in_clause) push(0.35, 0.65, 0.0, 0.9);
+      else push(0.75, 0.25, 0.0, 0.9);
     }
   }
-  return last;
+  if (total_w < 0.05) return;
+  const double denom = e[0] + e[1] + e[2] + 3.0 * kPrior;
+  const double level_scale = level == Level::kConservative ? 0.35 : 1.0;
+  for (int k = 0; k < 3; ++k) {
+    const double share = (e[k] + kPrior) / denom;
+    // Subtracted from cost (negative favors language k).
+    const int32_t raw = -static_cast<int32_t>(std::lround(kMaxScale * level_scale * (share - 1.0 / 3.0)));
+    out_bias[k] = std::clamp(raw, -kCap, kCap);
+  }
 }
 
 }  // namespace
 
 Options Session::Biased() const {
   Options options = options_;
-  if (options_.incognito) return options;
-  if (const auto lang = ContextLanguage(context_)) {
-    options.bias[static_cast<int>(*lang)] -= options.costs.context;
-  }
+  if (options_.incognito || context_.empty()) return options;
+  AnalyzeContextBias(context_, options_.level, options.context_bias);
+  options.context_text = context_;
   return options;
 }
 
@@ -145,7 +216,7 @@ void Session::AddKeyCorrections(const Options& options, Snapshot* snapshot) cons
   for (const NearKey& key : near) {
     std::string variant = composition_;
     variant[key.at] = key.key;
-    Snapshot other = Coordinator(engines_, lexicon_, options, nullptr).Convert(variant, snapshot->generation, locks_);
+    Snapshot other = Coordinator(engines_, lexicon_, options, nullptr, collocations_).Convert(variant, snapshot->generation, locks_);
     if (other.candidates.empty()) continue;
     Candidate& best = other.candidates.front();
     const int32_t adj = orig_adjust(best.text);
@@ -448,7 +519,7 @@ Snapshot Session::Handle(const Request& request) {
   const Options options = Biased();
   if (alternatives) {
     // The span alone, in every language the options allow; its pieces are placed in the input.
-    snapshot = Coordinator(engines_, lexicon_, options, &learned_)
+    snapshot = Coordinator(engines_, lexicon_, options, &learned_, collocations_)
                    .Convert(std::string_view(composition_).substr(request.begin, request.end - request.begin),
                             request.generation);
     for (Candidate& candidate : snapshot.candidates) {
@@ -467,14 +538,14 @@ Snapshot Session::Handle(const Request& request) {
     // finished once, and no key corrections; kRefine brings the rest.
     Options quick = options;
     quick.paths = 1;
-    snapshot = Coordinator(engines_, lexicon_, quick, &learned_).Convert(composition_, request.generation, locks_);
+    snapshot = Coordinator(engines_, lexicon_, quick, &learned_, collocations_).Convert(composition_, request.generation, locks_);
     snapshot.more = !snapshot.candidates.empty();
   } else {
     // A refinement is the later stage of the generation it was asked for, and lists everything;
     // any other answer says so (Snapshot::more) when it was cut short.
     const bool refine = request.command == Command::kRefine;
     const Options listed = refine ? options.Full() : options;
-    snapshot = Coordinator(engines_, lexicon_, listed, &learned_).Convert(composition_, request.generation, locks_);
+    snapshot = Coordinator(engines_, lexicon_, listed, &learned_, collocations_).Convert(composition_, request.generation, locks_);
     AddKeyCorrections(options, &snapshot);
     if (snapshot.candidates.size() > listed.candidates) snapshot.candidates.resize(listed.candidates);
     if (refine) {

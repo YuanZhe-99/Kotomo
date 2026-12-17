@@ -45,6 +45,7 @@ class ApiEngines : public Engines {
   std::optional<std::vector<JapaneseSegment>> Japanese(const std::vector<JapaneseSpan>& spans,
                                                        bool incognito) override;
   std::vector<EnglishForm> English(std::string_view word) override;
+  int EnglishBigram(std::string_view prev, std::string_view word) override;
 
   /// The most romaji spellings remembered.
   static constexpr size_t kKanaMemory = 4096;

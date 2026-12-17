@@ -40,7 +40,7 @@ All integers are little-endian. A string is a `u16` byte length followed by UTF-
 | 2 | backspace | — | deletes the last character |
 | 3 | clear | — | drops the composition without committing |
 | 4 | options | u8 level (0 conservative, 1 balanced, 2 aggressive); u8 switches; u8 targets; i8 × 3 weights for Chinese, Japanese, English; u16 Japanese fuzzy rules | the switches' bits: 0 pinyin → Japanese, 1 English → Japanese kanji words, 2 English → katakana, 3 cross-language words inside a longer composition (off: only as the whole composition), 4 the field must leave no trace (Mozc converts incognito), 5 abbreviated pinyin: a syllable may be typed by its initial alone anywhere in the composition (version 7). The targets' bits name the languages candidates may be written in: 0 Chinese, 1 Japanese, 2 English; Mixed mode sets all three, Japanese mode only Japanese and takes the cross-language candidates (version 3). A weight says how far the person moved that language's weight from its default, −100…100; each point is worth 40 cost units for that language's candidates. The Japanese fuzzy rules' bits (version 8, all clear by default; an unknown bit is refused): 0 long vowel, 1 small っ, 2 ん, 3 voiced (か/が, さ/ざ, た/だ, は/ば), 4 semi-voiced (は/ぱ, ば/ぱ), 5 small ゃ ゅ ょ, 6 じ/ぢ and ず/づ, 7 ら行 for な行 or だ で ど, 8 ひ/し, 9 loanword spellings, 10 romaji l for r, 11 romaji cu for つ |
-| 5 | context | string of text before the composition | A final kana or a Han character preceded by kana in the window favors Japanese. Other final Han characters favor Chinese. A final ASCII letter favors English. A trailing space or full stop gives no bias. All candidates in the favored language cost 300 units less. Kept in memory only. |
+| 5 | context | string of text before the composition | Updates the session's in-memory context window (preserving locks and undo). `AnalyzeContextBias` runs a decayed token-level language estimator (decay 0.65, comma 0.45, prior 0.6, cap 2600, conservative scale 0.35; trailing spaces preserve the window, sentence-ending punctuation resets it, short uppercase acronyms are down-weighted by 0.25). `Coordinator` scales that bias by non-cross whole-sentence ambiguity (tapering off at cost gap 4500–7500) so unambiguous inputs stay in their original language, and adds static collocation lift (`collocations.kcol`, up to 6500) or English bigram lift (up to 2000) on the first unlocked piece. Never sets `kLearned` and never overwrites saved manual weights. Ignored and cleared while incognito. |
 | 6 | select | u64: the generation of the snapshot on screen; u8: the stage (0 or 1, version 11); u16: a candidate's index in it | commits that candidate: the snapshot's commit field holds its text and the composition empties when it covers the whole composition (bit 3 of flags set). For a prefix candidate with bit 3 clear (version 9), only the consumed prefix is dropped and the remaining composition converts afresh. When the engine's last generation is another one, that stage was not retained, or the stage has no such candidate, nothing is committed |
 | 7 | alternatives | u16 begin, u16 end: a byte range of the composition | changes nothing; the snapshot's candidates stand for that span alone, in every language, and its focus fields name the span. A span that is empty, runs past the composition or cuts a locked piece gets the ordinary snapshot |
 | 8 | lock | u64: the generation of the alternatives snapshot; u16: a candidate's index in it, or 0xffff for the letters as typed | locks the span to that reading: the rest converts around it, every candidate holds the locked piece and no later conversion rewrites it. When the engine's last snapshot is another one, is not an alternatives snapshot or has no such candidate, nothing is locked |
@@ -58,10 +58,12 @@ truncated or overlong buffer) gets no snapshot and changes nothing. A compositio
 cannot convert (no letters, or characters other than letters and delimiters) gets a snapshot with
 the composition and no candidates.
 
-In 0.2.2 `KotomoService.suggestMixed` samples up to 32 UTF-16 units before the cursor when the
-input length is one, removing the composing suffix if present. `Session::Biased` uses only the
-inferred language. It cannot distinguish two words in that language. `clear` and prefix commits
-leave the previous context in the session. `Coordinator::Convert` looks up `PersonalIndex::ForInput` in `O(log N + k)` before Stage-0
+The app tracks up to 32 UTF-16 units before the cursor in memory (`ContextTracker`, seeded once
+from `EditorInfoCompat.getInitialTextBeforeCursor` on `onStartInputView`, updated on commit and
+undo, and wiped on cursor jumps, field changes, or when `mayPersonalize` is false) with zero
+per-key `getTextBeforeCursor` IPC calls (`T09-C01`). Prefix commits push the updated context so the
+remaining composition immediately reflects it; `clear` leaves the prior field context in the session
+until replaced or reset. `Coordinator::Convert` looks up `PersonalIndex::ForInput` in `O(log N + k)` before Stage-0
 truncation, recalls up to 4 verified whole-word entries (`kLearnRecallable` / `kLearnPinned`) that
 pass target, cross-language, `raw_pattern`, and lock checks, anchors their cost to the best
 same-language whole sentence (so linear rank penalties cannot bury them), and applies the same
@@ -216,7 +218,7 @@ clearing the engine (`T09-P04`).
 
 ## The engines behind the coordinator
 
-The coordinator links no engine and resolves no symbol of another library. It asks six
+The coordinator links no engine and resolves no symbol of another library. It asks seven
 questions (`core/mixed/engines.h`). Each engine library holds a static table of plain C functions
 that answer its questions and returns the table's address through a JNI getter (`Rime.api()`,
 `Mozc.api()`, `English.api()`); `Core.open` passes the addresses, with Mozc's and the English
@@ -234,6 +236,7 @@ nothing and the other languages keep working.
 | convert this reading with these spans pinned, and these spans kept as one segment each | Mozc's converter (`MozcEngine::PinnedConvert`) | `kotomo_mozc_api.h`: `convert` |
 | is this reading a word, and how common | Mozc's dictionary, exact lookup of the key (`MozcEngine::WordCost`); asked only for the readings of the Japanese fuzzy rules (table version 3) | `kotomo_mozc_api.h`: `known` |
 | is this an English word, and how common | the English dictionary, exact lookup | `core/english/jni/english_api.h`: `lookup` |
+| how likely is this English word after the previous word | the English dictionary, bigram lookup (`getWordAttributesInContext`, table version 2) | `core/english/jni/english_api.h`: `bigram` |
 
 No answer learns, and none keeps state between calls except librime's: the coordinator converts
 in librime's one session, replacing and clearing its composition, so Mixed mode keeps its

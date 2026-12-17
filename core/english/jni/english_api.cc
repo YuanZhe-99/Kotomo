@@ -42,7 +42,15 @@ void ApiLookup(void *engine, const char *word, size_t size, void *context,
             context, sink);
 }
 
-const KotomoEnglishApi kApi = {KOTOMO_ENGLISH_API_VERSION, ApiLookup};
+int ApiBigram(void *engine, const char *prev, size_t prev_size, const char *word,
+        size_t word_size) {
+    const auto *const opened = static_cast<const Engine *>(engine);
+    if (!opened || !opened->dictionary) return 0;
+    return Bigram(opened->dictionary->getDictionaryStructurePolicy(),
+            std::string_view(prev, prev_size), std::string_view(word, word_size));
+}
+
+const KotomoEnglishApi kApi = {KOTOMO_ENGLISH_API_VERSION, ApiLookup, ApiBigram};
 
 } // namespace
 
@@ -64,6 +72,28 @@ void Lookup(const latinime::DictionaryStructureWithBufferPolicy *dictionary, std
     for (const Form &form : forms) {
         sink(context, form.text.data(), form.text.size(), form.probability, form.sensitive ? 1 : 0);
     }
+}
+
+int Bigram(const latinime::DictionaryStructureWithBufferPolicy *dictionary, std::string_view prev,
+        std::string_view word) {
+    if (!dictionary || prev.empty() || word.empty() ||
+            prev.size() > MAX_WORD_LENGTH || word.size() > MAX_WORD_LENGTH) {
+        return 0;
+    }
+    const std::vector<int> prev_pts(prev.begin(), prev.end());
+    const int prev_id = dictionary->getWordId(latinime::CodePointArrayView(prev_pts),
+            true /* forceLowerCaseSearch */);
+    if (prev_id == NOT_A_WORD_ID) return 0;
+    const std::vector<int> word_pts(word.begin(), word.end());
+    int word_id = dictionary->getWordId(latinime::CodePointArrayView(word_pts), false);
+    if (word_id == NOT_A_WORD_ID) {
+        word_id = dictionary->getWordId(latinime::CodePointArrayView(word_pts), true);
+    }
+    if (word_id == NOT_A_WORD_ID) return 0;
+    const auto attributes = dictionary->getWordAttributesInContext(
+            latinime::WordIdArrayView(&prev_id, 1), word_id, nullptr /* multiBigramMap */);
+    if (attributes.isNotAWord() || attributes.isBlacklisted()) return 0;
+    return attributes.getProbability();
 }
 
 } // namespace kotomo::english

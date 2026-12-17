@@ -302,6 +302,9 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
             lexicon: String? = null,
             lexiconOffset: Long = 0,
             lexiconLength: Long = 0,
+            collocations: String? = null,
+            collocationsOffset: Long = 0,
+            collocationsLength: Long = 0,
         ): Core? = nativeOpen(
             if (rime) Rime.api() else 0,
             if (mozc != null) Mozc.api() else 0,
@@ -311,6 +314,9 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
             lexicon,
             lexiconOffset,
             lexiconLength,
+            collocations,
+            collocationsOffset,
+            collocationsLength,
         ).takeIf { it != 0L }?.let(::Core)
 
         /** Writes a string as the contract does: a u16 byte length, then UTF-8. */
@@ -329,6 +335,9 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
             lexiconPath: String?,
             offset: Long,
             length: Long,
+            collocationsPath: String?,
+            collocationsOffset: Long,
+            collocationsLength: Long,
         ): Long
 
         @JvmStatic private external fun nativeEntries(handle: Long): Int

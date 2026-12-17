@@ -34,6 +34,11 @@ struct Engine {
 void Lookup(const latinime::DictionaryStructureWithBufferPolicy *dictionary, std::string_view word,
         void *context, KotomoEnglishFormSink sink);
 
+/// Returns the conditional bigram probability (0..255, or 0 if not present) of `word` following
+/// `prev` in `dictionary` (API v2, T10-C04).
+int Bigram(const latinime::DictionaryStructureWithBufferPolicy *dictionary, std::string_view prev,
+        std::string_view word);
+
 } // namespace kotomo::english
 
 #endif // KOTOMO_CORE_ENGLISH_JNI_ENGLISH_ENGINE_H_

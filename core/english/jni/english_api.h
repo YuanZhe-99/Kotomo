@@ -17,7 +17,7 @@ extern "C" {
 #endif
 
 /** Names the layout of KotomoEnglishApi; a caller refuses a table with another version. */
-#define KOTOMO_ENGLISH_API_VERSION 1u
+#define KOTOMO_ENGLISH_API_VERSION 2u
 
 /** Receives one spelling of a word as the dictionary writes it: ASCII `text` of `size` bytes (not
  * terminated), its unigram probability (0–255, higher is more common) and whether the dictionary
@@ -35,6 +35,11 @@ typedef struct KotomoEnglishApi {
    * Inputs: `engine` is the handle EnglishJni.open returned, still open. */
   void (*lookup)(void* engine, const char* word, size_t size, void* context,
                  KotomoEnglishFormSink sink);
+
+  /** Returns the conditional bigram probability (0..255, 0 if unknown/none) of `word` immediately
+   * following `prev` in the dictionary (table version 2, T10-C04). */
+  int (*bigram)(void* engine, const char* prev, size_t prev_size, const char* word,
+                size_t word_size);
 } KotomoEnglishApi;
 
 /** Returns: the library's table; it lives as long as the library. */

@@ -143,18 +143,34 @@ int main() {
   Check(Place(s, "book") == 0 && s.candidates[0].target == Lang::kEnglish, "Q7B-session-targets-default-all");
   session.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
 
-  // T10 (PLAN.md §9.7, layer 4): the text before the cursor makes its language a little
-  // cheaper and nothing else; the original language still comes first.
+  // T10 (PLAN.md §9.7, §9.11): Japanese context makes Japanese cheaper relative to Chinese while
+  // keeping original language first, and sentence-end punctuation resets bias to zero.
   const Snapshot no_context = s = session.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
   s = session.Handle({.generation = ++generation, .command = Command::kContext, .text = "これは本"});
-  Check(s.input == "shu" && Place(s, "书") == 0 &&
-            s.candidates[Place(s, "書")].cost == no_context.candidates[Place(no_context, "書")].cost - 300 &&
-            s.candidates[Place(s, "书")].cost == no_context.candidates[Place(no_context, "书")].cost,
+  const int32_t base_gap = no_context.candidates[Place(no_context, "書")].cost -
+                           no_context.candidates[Place(no_context, "书")].cost;
+  const int32_t jp_gap = s.candidates[Place(s, "書")].cost - s.candidates[Place(s, "书")].cost;
+  Check(s.input == "shu" && Place(s, "书") == 0 && jp_gap < base_gap &&
+            !(s.candidates[Place(s, "書")].flags & kLearned),
         "T10-context-japanese");
   s = session.Handle({.generation = ++generation, .command = Command::kContext, .text = "前。"});
-  Check(s.candidates[Place(s, "书")].cost == no_context.candidates[Place(no_context, "书")].cost,
+  Check(s.candidates[Place(s, "书")].cost == no_context.candidates[Place(no_context, "书")].cost &&
+            s.candidates[Place(s, "書")].cost == no_context.candidates[Place(no_context, "書")].cost,
         "T10-context-negative-punctuation-says-nothing");
-  s = session.Handle({.generation = ++generation, .command = Command::kContext, .text = ""});
+  // T10-C02: trailing space after English preserves English tendency ("We use "), and a short
+  // uppercase acronym inside Chinese does not override Chinese preference.
+  const Snapshot ai_base = session.Handle({.generation = ++generation, .command = Command::kSet, .text = "ai"});
+  session.Handle({.generation = ++generation, .command = Command::kContext, .text = "We use "});
+  const Snapshot ai_en = session.Handle({.generation = ++generation, .command = Command::kSet, .text = "ai"});
+  Check(ai_en.candidates[Place(ai_en, "AI")].cost < ai_base.candidates[Place(ai_base, "AI")].cost &&
+            Place(ai_en, "AI") <= Place(ai_base, "AI") && Place(ai_en, "爱") >= 0 && Place(ai_en, "愛") >= 0,
+        "T10-C02-trailing-space-preserves-english");
+  session.Handle({.generation = ++generation, .command = Command::kContext, .text = "我在用API "});
+  const Snapshot ai_acr = session.Handle({.generation = ++generation, .command = Command::kSet, .text = "ai"});
+  Check(ai_acr.candidates[Place(ai_acr, "爱")].cost < ai_acr.candidates[Place(ai_acr, "AI")].cost,
+        "T10-C02-acronym-does-not-lock-english");
+  session.Handle({.generation = ++generation, .command = Command::kContext, .text = ""});
+  s = session.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
 
   // T10 (PLAN.md §9.8, §9.9): what the person chose before comes first, even across languages;
   // a demoted reading sinks, a blocked one is not offered, forgetting restores the order.

@@ -418,6 +418,8 @@ class ConversionCorpusTest {
     private lateinit var english: English
     private var core: Core? = null
     private lateinit var lexicon: File
+    private var collocationsFile: File? = null
+    private var collocations: Collocations? = null
     private var generation = 0L
     private lateinit var emoji: EmojiIndex
     private lateinit var rimeShared: File
@@ -477,6 +479,8 @@ class ConversionCorpusTest {
         }
         lexicon = build.resolve("lexicon/cross.klx")
         check(lexicon.isFile) { "no compiled cross-language lexicon (kotomo_lexicon_compile)" }
+        collocationsFile = build.resolve("lexicon/${Collocations.ASSET_NAME}").takeIf { it.isFile }
+        collocations = collocationsFile?.let { Collocations.open(it) }
         emoji = build.resolve("emoji/emoji.tsv").bufferedReader().useLines { EmojiIndex.parse(it.toList().asSequence()) }
     }
 
@@ -493,7 +497,12 @@ class ConversionCorpusTest {
             Rime.setOption("zh_hant_tw", line.script == "taiwan")
             Rime.setOption("zh_hant_hk", line.script == "hong_kong")
             Rime.setInput(line.input)
-            val texts = Rime.getCandidates(Candidates.CHINESE_LIMIT).map { it.text }
+            val rawTexts = Rime.getCandidates(Candidates.CHINESE_LIMIT).map { it.text }
+            val texts = if (line.context.isNotEmpty()) {
+                Collocations.rerank(collocations, rawTexts, line.context, Collocations.LANG_ZH, { it })
+            } else {
+                rawTexts
+            }
             val regional = when (line.script) {
                 "taiwan" -> Regional.words(rimeShared.resolve("opencc/TWPhrases.txt"))
                 "hong_kong" -> Regional.words(rimeShared.resolve("opencc/HKPhrases.txt"))
@@ -511,7 +520,7 @@ class ConversionCorpusTest {
             Rime.clear()
             Rime.setNineKey(false)
             Rime.setOption("zh_hans", true)
-            val c = core ?: checkNotNull(Core.open(rime = true, mozc, english, lexicon.path)) { "the coordinator did not open" }.also {
+            val c = core ?: checkNotNull(Core.open(rime = true, mozc, english, lexicon.path, collocations = collocationsFile?.path)) { "the coordinator did not open" }.also {
                 core = it
                 check(it.lexiconEntries > 0) { "the cross-language lexicon did not map" }
             }
@@ -538,7 +547,7 @@ class ConversionCorpusTest {
             val reading = segments.joinToString("") { it.reading }
             val predicted = if (reading.isEmpty()) emptyList() else mozc.predict(reading, incognito = false)
             Rime.clear()
-            val c = core ?: checkNotNull(Core.open(rime = true, mozc, english, lexicon.path)) { "the coordinator did not open" }.also { core = it }
+            val c = core ?: checkNotNull(Core.open(rime = true, mozc, english, lexicon.path, collocations = collocationsFile?.path)) { "the coordinator did not open" }.also { core = it }
             c.clear(++generation)
             c.context(++generation, "")
             c.options(++generation, Core.Options(chinese = false, english = false, abbreviation = false, japaneseFuzzy = JapaneseFuzzyRule.mask(line.japaneseFuzzy)))
@@ -546,7 +555,12 @@ class ConversionCorpusTest {
             c.clear(++generation)
             c.context(++generation, "")
             c.options(++generation, Core.Options())
-            val own = Candidates.japanese(segments, predicted)
+            val rawOwn = Candidates.japanese(segments, predicted)
+            val own = if (line.context.isNotEmpty()) {
+                Collocations.rerank(collocations, rawOwn, line.context, Collocations.LANG_JA, { it.text })
+            } else {
+                rawOwn
+            }
             Candidates.withEmoji(Candidates.japaneseWithCross(own, crossed, reading).map { it.text }, Candidates.emoji(emoji, line.input), Candidates.emojiPosition(MIXED_EMOJI_WEIGHT), line.eager && Candidates.emojiWhole(emoji, line.input)) to null
         }
         Mode.ENGLISH -> if (line.input.isEmpty() && line.context.isEmpty()) {

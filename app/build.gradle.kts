@@ -45,7 +45,7 @@ android {
 
     // The English dictionary, cross-language lexicon, and Japanese dictionary are read straight
     // from the APK, so they must stay uncompressed.
-    androidResources { noCompress += listOf("dict", "klx", "kdic") }
+    androidResources { noCompress += listOf("dict", "klx", "kdic", "kcol") }
 
     // Mozc is built by scripts/build-mozc.sh (x86_64 Linux or macOS), which puts the libraries and
     // data into build/mozc-prebuilt and compares them with the hashes in build-lock.json. Without
@@ -222,6 +222,13 @@ val crossLexicon = tasks.register<LexiconTask>("crossLexicon") {
     outputs.upToDateWhen { false }
 }
 
+val collocations = tasks.register<LexiconTask>("collocations") {
+    compiled = rootProject.layout.projectDirectory.file("build/lexicon/collocations.kcol")
+    require = false
+    outputDir = layout.buildDirectory.dir("generated/collocations")
+    outputs.upToDateWhen { false }
+}
+
 /**
  * Compiles Kotomo's built-in Japanese dictionary seed (`lexicon/jp-dict-seed.json`) into the
  * compact read-only binary index `jp_dict.kdic` via `lexicon/BuildJpDict.java`.
@@ -365,6 +372,7 @@ androidComponents {
         variant.sources.assets?.addGeneratedSourceDirectory(emojiData, EmojiDataTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(llmPrompt, PromptTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(crossLexicon, LexiconTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(collocations, LexiconTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(jpDict, JpDictTask::outputDir)
     }
 }

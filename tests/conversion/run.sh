@@ -48,6 +48,10 @@ cmake --build build/host/mixed >/dev/null || die "coordinator build failed"
 ctest --test-dir build/host/mixed --output-on-failure >/dev/null || die "coordinator unit tests failed (ctest --test-dir build/host/mixed)"
 build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexicon/en-ja.tsv build/lexicon/cross.klx >/dev/null \
   || die "the cross-language lexicon did not compile"
+if [[ ! -f build/lexicon/collocations.kcol ]]; then
+  java -Xmx1g tool/BuildCollocations.java build/lexicon/collocations.kcol >/dev/null \
+    || die "the static collocation index did not compile"
+fi
 
 rm -f build/conversion/report.txt build/conversion/results.tsv
 status=0
@@ -64,7 +68,7 @@ test_classes=(
 # WSL's aarch64 JDK so it can load the Linux aarch64 host engine libraries.
 if [[ "$(uname -m)" == "aarch64" ]] && [[ -e /proc/sys/fs/binfmt_misc/WSLInterop ]] && command -v cmd.exe >/dev/null 2>&1; then
   rm -f build/conversion/unit-test-classpath.txt
-  cmd.exe /c "set KOTOMO_CORPUS=1&& gradlew.bat --no-daemon -q :app:compileDebugUnitTestKotlin :app:writeDebugUnitTestClasspath" \
+  cmd.exe /c "set KOTOMO_CORPUS=1&& gradlew.bat --no-daemon -q :app:compileDebugUnitTestKotlin :app:bundleDebugClassesToRuntimeJar :app:writeDebugUnitTestClasspath" \
     || die "Windows Gradle unit-test classpath export failed"
   [[ -f build/conversion/unit-test-classpath.txt ]] || die "missing build/conversion/unit-test-classpath.txt"
   cp_joined=$(tr -d '\r' < build/conversion/unit-test-classpath.txt | while IFS= read -r entry; do

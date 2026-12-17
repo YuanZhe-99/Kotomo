@@ -224,6 +224,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Engine thread: where the compiled cross-language lexicon lies in the APK, looked up once. */
     private var lexicon: MixedEngine.Lexicon? = null
     private var lexiconTried = false
+    /** Static collocation index (`collocations.kcol`, opened once on the engine thread). */
+    @Volatile private var collocations: Collocations? = null
+    private var collocationsLoc: MixedEngine.Lexicon? = null
+    @Volatile private var collocationsTried = false
     /** Main thread: the snapshot whose candidates Mixed mode shows, or null before it arrived. */
     private var mixedSnapshot: Snapshot? = null
     /** Main thread: for each shown Mixed candidate, its index in the snapshot, or a negative marker. */
@@ -2343,6 +2347,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             // Seed once from EditorInfo initial snapshot with zero blocking IPC on the key path (T09-C01).
             val initial = androidx.core.view.inputmethod.EditorInfoCompat.getInitialTextBeforeCursor(info, ContextTracker.MAX_WINDOW, 0)
             contextTracker.seed(initial)
+            if (!collocationsTried) engine.post { openCollocations() }
         }
         // The mode this field starts in may have its own theme (PLAN §11.4); the interface
         // language may have changed since the keyboard was last open (B8).
@@ -2901,10 +2906,21 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         rimeCandidates = state.candidates
         val emoji = emojiFor(state.preedit)
         emojiShown = emoji.toSet()
-        val entries = Regional.promote(
-            Candidates.drawable(Candidates.chinese(state.candidates.map { it.text }, state.input, emoji, Candidates.emojiPosition(settings.mixed.weightEmoji), emojiWhole(state.preedit)), ::canDraw),
-            regionalWords,
-        ) { it >= 0 }
+        val rawEntries = Candidates.drawable(Candidates.chinese(state.candidates.map { it.text }, state.input, emoji, Candidates.emojiPosition(settings.mixed.weightEmoji), emojiWhole(state.preedit)), ::canDraw)
+        val rerankedEntries = if (mayPersonalize && state.preedit.isNotEmpty()) {
+            Collocations.rerank(
+                collocations = collocations,
+                items = rawEntries,
+                context = contextTracker.current(),
+                langFilter = Collocations.LANG_ZH,
+                textOf = { it.first },
+                inFieldCount = { contextTracker.inFieldCount(it) },
+                lookupKeys = contextTracker.currentLookupKeys(),
+            )
+        } else {
+            rawEntries
+        }
+        val entries = Regional.promote(rerankedEntries, regionalWords) { it >= 0 }
         chineseCandidates = entries.map { it.first } + idiomRest
         // Completions are not librime's: picking one commits it as it is (index −1).
         rimeIndexes = entries.map { it.second } + idiomRest.map { -1 }
@@ -3462,7 +3478,20 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 assets.openFd(LEXICON).use { MixedEngine.Lexicon(applicationInfo.sourceDir, it.startOffset, it.length) }
             }.getOrNull()
         }
-        mixed.attach(rimeReady, mozc, english, lexicon)
+        if (!collocationsTried) openCollocations()
+        mixed.attach(rimeReady, mozc, english, lexicon, collocationsLoc)
+    }
+
+    /** Opens the mapped `collocations.kcol` asset once (safe when the asset is absent). */
+    private fun openCollocations(): Collocations? {
+        if (!collocationsTried) {
+            collocationsTried = true
+            collocationsLoc = runCatching {
+                assets.openFd(Collocations.ASSET_NAME).use { MixedEngine.Lexicon(applicationInfo.sourceDir, it.startOffset, it.length) }
+            }.getOrNull()
+            collocations = collocationsLoc?.let { Collocations.open(File(it.path), it.offset, it.length) }
+        }
+        return collocations
     }
 
     /**
@@ -3786,15 +3815,20 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     takes(gen, 1)
                     showMixed(next, remainder, SystemClock.uptimeMillis(), nextTarget)
                     mixedUndo = if (committedOk && text.isNotEmpty()) serial to text else null
+                    var updatedCtx: String? = null
                     if (committedOk && mayPersonalize && !options.incognito) {
                         pendingSelfCursorDelta += text.length
                         contextTracker.onCommit(text, recordPair = true, explicit = active)
+                        updatedCtx = contextTracker.current()
                     }
                     recordMixedCommit(raw, candidate, serial, committedOk, options.incognito, active)
-                    if (next?.more == true) {
+                    if (updatedCtx != null || next?.more == true) {
+                        val ctxToSend = updatedCtx
                         engine.post {
                             if (gen != mixedLatest) return@post
-                            val full = mixed.refine() ?: return@post
+                            val afterCtx = if (ctxToSend != null && mixed.open) mixed.context(ctxToSend) else next
+                            val full = if (afterCtx?.more == true) mixed.refine() ?: afterCtx else afterCtx
+                            if (full == null || full === next || full.input != remainder) return@post
                             val fullTarget = mixedTargetOnEngine(full, remainder, options.incognito)
                             main.post {
                                 if (serial == fieldSerial && composing.toString() == remainder && takes(gen, 2)) {
@@ -3952,7 +3986,20 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val reading = segments.joinToString("") { it.reading }
         japaneseReading = reading
         val own = Candidates.japanese(segments, predicted)
-        japaneseCandidates = if (segments.any { it.pinned }) own else Candidates.japaneseWithCross(own, crossed, reading)
+        val combined = if (segments.any { it.pinned }) own else Candidates.japaneseWithCross(own, crossed, reading)
+        japaneseCandidates = if (mayPersonalize && !segments.any { it.pinned }) {
+            Collocations.rerank(
+                collocations = collocations,
+                items = combined,
+                context = contextTracker.current(),
+                langFilter = Collocations.LANG_JA,
+                textOf = { it.text },
+                inFieldCount = { contextTracker.inFieldCount(it) },
+                lookupKeys = contextTracker.currentLookupKeys(),
+            )
+        } else {
+            combined
+        }
         // Once a segment is chosen the field shows the conversion (design: PhoneSegment), so what
         // Enter commits is what the person sees; until then it shows the reading.
         val chosen = segments.any { it.pinned }
@@ -4474,6 +4521,23 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 if (committedOk && serial == fieldSerial && mayPersonalize && !incog) {
                     pendingSelfCursorDelta += snapshot.commit.length
                     contextTracker.onCommit(snapshot.commit, recordPair = true, explicit = true)
+                    if (rest.isNotEmpty()) {
+                        val ctxToSend = contextTracker.current()
+                        val ctxGen = ++generation
+                        mixedLatest = ctxGen
+                        engine.post {
+                            if (ctxGen != mixedLatest || !mixed.open) return@post
+                            val afterCtx = mixed.context(ctxToSend)
+                            val full = if (afterCtx?.more == true) mixed.refine() ?: afterCtx else afterCtx
+                            if (full == null || full.input != rest) return@post
+                            val fullTarget = mixedTargetOnEngine(full, rest, incog)
+                            main.post {
+                                if (serial == fieldSerial && composing.toString() == rest && takes(ctxGen, 2)) {
+                                    showMixed(full, rest, 0, fullTarget)
+                                }
+                            }
+                        }
+                    }
                 }
                 val prefixCand = baseCand?.let { c ->
                     val committedText = snapshot.commit.trimEnd()
@@ -4769,7 +4833,22 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             main.post {
                 Probe.engineWork.add(work)
                 if (!takes(gen, 1)) return@post
-                candidates = withEmoji(Candidates.english(typed, words), typed)
+                val eng = Candidates.english(typed, words)
+                val rerankedEng = if (mayPersonalize && typed.isNotEmpty()) {
+                    Collocations.rerank(
+                        collocations = null,
+                        items = eng,
+                        context = contextTracker.current(),
+                        langFilter = -1,
+                        textOf = { it },
+                        inFieldCount = { contextTracker.inFieldCount(it) },
+                        protectFirst = true, // keep exact raw-typed spelling first (T10-C04)
+                        lookupKeys = contextTracker.currentLookupKeys(),
+                    )
+                } else {
+                    eng
+                }
+                candidates = withEmoji(rerankedEng, typed)
                 candidateBar.show(candidates, 0)
                 shownCandidates.value = candidates
             }

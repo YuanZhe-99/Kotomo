@@ -15,6 +15,7 @@
 #include <string_view>
 #include <vector>
 
+#include "collocations.h"
 #include "cross_lexicon.h"
 #include "engines.h"
 #include "options.h"
@@ -148,9 +149,10 @@ class Coordinator {
   ///   `learned` may be null; it is not read when `options.incognito` is set, so a field that
   ///   must leave no trace gets no personalized order (PLAN.md §14).
   Coordinator(Engines& engines, const CrossLexicon& lexicon, Options options = {},
-              const Learned* learned = nullptr)
+              const Learned* learned = nullptr, const Collocations* collocations = nullptr)
       : engines_(engines), lexicon_(lexicon), options_(options),
-        learned_(options.incognito ? nullptr : learned) {}
+        learned_(options.incognito ? nullptr : learned),
+        collocations_(options.incognito ? nullptr : collocations) {}
 
   /// Converts one composition.
   /// Inputs: `composition` holds letters, with spaces and apostrophes as boundary hints (PLAN.md
@@ -177,6 +179,7 @@ class Coordinator {
   const CrossLexicon& lexicon_;
   Options options_;
   const Learned* learned_;
+  const Collocations* collocations_;
 };
 
 }  // namespace kotomo::mixed

@@ -115,4 +115,10 @@ std::vector<EnglishForm> ApiEngines::English(std::string_view word) {
   return forms;
 }
 
+int ApiEngines::EnglishBigram(std::string_view prev, std::string_view word) {
+  if (tables_.english == nullptr || tables_.english->bigram == nullptr) return 0;
+  return tables_.english->bigram(tables_.english_engine, prev.data(), prev.size(), word.data(),
+                                 word.size());
+}
+
 }  // namespace kotomo::mixed::device

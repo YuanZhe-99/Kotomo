@@ -40,6 +40,11 @@ Kotomo 以 GPL-3.0 授权。本清单列出它复用或内嵌的每一个上游�
 Unicode License v3，OpenCC 的异体字表为 Apache-2.0，日文词、读音与代价随附 Mozc 词典的声明。关于页的数据来源
 逐一列出它们。
 
+`collocations.kcol`（`KCOL` v1，从不提交）由 `tool/BuildCollocations.java` 在构建时编译并无压缩打包进
+APK，用于内存映射的上下文重排与下一词建议。它不引入新的第三方数据源，沿用所派生数据的许可证：`rime-essay`
+（`essay.txt`）为 LGPL-3.0，OpenCC 的 `TSCharacters.txt` 为 Apache-2.0，`dictionary00–09.txt` 随附 Mozc 词典
+声明（`README.txt`，BSD-3-Clause / IPAdic 条款）。
+
 `emoji.tsv` 由 `lexicon/EmojiData.java` 生成（从不提交），随 APK 分发。它保留其来源的许可证：Emoji、CLDR 关键词与
 Unihan 读音为 Unicode License v3，取自 CC-CEDICT 的拼音为 CC BY-SA 4.0，日文读音随附 Mozc `README.txt` 中的声明；
 应用内的许可证页面加入后，在首个版本发布前列出以上全部来源。Emoji 用系统字体绘制：不分发任何 Emoji 图像。

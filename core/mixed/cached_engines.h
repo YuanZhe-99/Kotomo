@@ -34,6 +34,7 @@ class CachedEngines : public Engines {
     known_.clear();
     japanese_.clear();
     english_.clear();
+    bigrams_.clear();
   }
 
   void Spellings(std::string_view letters, std::vector<Spelling>* out) override {
@@ -83,6 +84,19 @@ class CachedEngines : public Engines {
     return it->second;
   }
 
+  int EnglishBigram(std::string_view prev, std::string_view word) override {
+    std::string key;
+    key.reserve(prev.size() + 1 + word.size());
+    key.append(prev);
+    key.push_back('\t');
+    key.append(word);
+    auto it = bigrams_.find(key);
+    if (it == bigrams_.end()) {
+      it = bigrams_.emplace(std::move(key), engines_.EnglishBigram(prev, word)).first;
+    }
+    return it->second;
+  }
+
  private:
   /// The longest pinyin syllable is six letters (`zhuang`); a prefix of eight asks the same.
   static constexpr size_t kSpellingLetters = 8;
@@ -94,6 +108,7 @@ class CachedEngines : public Engines {
   std::map<std::string, int32_t, std::less<>> known_;
   std::map<std::string, std::optional<std::vector<JapaneseSegment>>, std::less<>> japanese_;
   std::map<std::string, std::vector<EnglishForm>, std::less<>> english_;
+  std::map<std::string, int, std::less<>> bigrams_;
 };
 
 }  // namespace kotomo::mixed

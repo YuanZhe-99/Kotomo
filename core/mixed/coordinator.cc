@@ -1,6 +1,7 @@
 #include "coordinator.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <unordered_map>
 
@@ -99,6 +100,118 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
   }
 
   for (Candidate& candidate : found) candidate.cost += options_.bias[static_cast<int>(candidate.target)];
+  // T10-C02/C03: apply ambiguity-scaled dynamic context language bias (never modifying manual bias
+  // and never setting kLearned). Ambiguity is measured across non-cross whole-sentence candidates.
+  if (!options_.incognito &&
+      (options_.context_bias[0] != 0 || options_.context_bias[1] != 0 || options_.context_bias[2] != 0)) {
+    int32_t best_nc[3] = {std::numeric_limits<int32_t>::max(),
+                          std::numeric_limits<int32_t>::max(),
+                          std::numeric_limits<int32_t>::max()};
+    for (const Candidate& c : found) {
+      if (!(c.flags & kSentence) || (c.flags & kCross)) continue;
+      const int t = static_cast<int>(c.target);
+      if (t >= 0 && t < 3) best_nc[t] = std::min(best_nc[t], c.cost);
+    }
+    int32_t first_nc = std::numeric_limits<int32_t>::max();
+    int32_t second_nc = std::numeric_limits<int32_t>::max();
+    for (int t = 0; t < 3; ++t) {
+      if (best_nc[t] < first_nc) {
+        second_nc = first_nc;
+        first_nc = best_nc[t];
+      } else if (best_nc[t] < second_nc) {
+        second_nc = best_nc[t];
+      }
+    }
+    double ambiguity = 0.0;
+    if (first_nc < std::numeric_limits<int32_t>::max() && second_nc < std::numeric_limits<int32_t>::max()) {
+      const int32_t gap = second_nc - first_nc;
+      if (gap <= 4500) ambiguity = 1.0;
+      else if (gap < 7500) ambiguity = (7500.0 - gap) / 3000.0;
+    }
+    if (ambiguity > 0.0) {
+      for (Candidate& c : found) {
+        const int t = static_cast<int>(c.target);
+        if (t >= 0 && t < 3) {
+          c.cost += static_cast<int32_t>(std::lround(options_.context_bias[t] * ambiguity));
+        }
+      }
+    }
+  }
+  // T10-C01/C04: apply static collocation / English bigram lift to the first unlocked piece.
+  if (!options_.incognito && !options_.context_text.empty()) {
+    const std::string_view ctx = options_.context_text;
+    size_t trim = ctx.size();
+    bool trailing_space = false;
+    while (trim > 0 && ctx[trim - 1] == ' ') {
+      trailing_space = true;
+      --trim;
+    }
+    // Check if context ends with sentence-terminating punctuation.
+    bool sentence_end = false;
+    if (trim == 0) {
+      sentence_end = true;
+    } else {
+      size_t b = trim - 1;
+      while (b > 0 && (static_cast<unsigned char>(ctx[b]) & 0xc0) == 0x80) --b;
+      const std::string_view last_cp = ctx.substr(b, trim - b);
+      if (last_cp == "." || last_cp == "!" || last_cp == "?" || last_cp == "\n" || last_cp == "\r" ||
+          last_cp == "。" || last_cp == "！" || last_cp == "？") {
+        sentence_end = true;
+      }
+    }
+    if (!sentence_end) {
+      std::string_view cjk1, cjk2;
+      std::string prev_en;
+      if (!trailing_space && trim > 0) {
+        size_t e1 = trim;
+        size_t b1 = e1 - 1;
+        while (b1 > 0 && (static_cast<unsigned char>(ctx[b1]) & 0xc0) == 0x80) --b1;
+        if (static_cast<unsigned char>(ctx[b1]) >= 0x80) {
+          cjk1 = ctx.substr(b1, e1 - b1);
+          if (b1 > 0) {
+            size_t b2 = b1 - 1;
+            while (b2 > 0 && (static_cast<unsigned char>(ctx[b2]) & 0xc0) == 0x80) --b2;
+            if (static_cast<unsigned char>(ctx[b2]) >= 0x80) {
+              cjk2 = ctx.substr(b2, e1 - b2);
+            }
+          }
+        }
+      }
+      if (trim > 0 && ((ctx[trim - 1] >= 'a' && ctx[trim - 1] <= 'z') ||
+                       (ctx[trim - 1] >= 'A' && ctx[trim - 1] <= 'Z'))) {
+        size_t b = trim - 1;
+        while (b > 0 && ((ctx[b - 1] >= 'a' && ctx[b - 1] <= 'z') ||
+                         (ctx[b - 1] >= 'A' && ctx[b - 1] <= 'Z') || ctx[b - 1] == '\'')) {
+          --b;
+        }
+        prev_en.reserve(trim - b);
+        for (size_t i = b; i < trim; ++i) {
+          const char ch = ctx[i];
+          prev_en.push_back(ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch);
+        }
+      }
+      if ((collocations_ != nullptr && !cjk1.empty()) || !prev_en.empty()) {
+        for (Candidate& c : found) {
+          if (c.pieces.empty() || c.pieces[0].locked) continue;
+          const std::string_view head = c.pieces[0].text;
+          if (head.empty()) continue;
+          int32_t gain = 0;
+          if (collocations_ != nullptr && !cjk1.empty() &&
+              (c.target == Lang::kChinese || c.target == Lang::kJapanese)) {
+            const int lf = static_cast<int>(c.target);
+            uint8_t w = 0;
+            if (!cjk2.empty()) w = std::max(w, collocations_->Lookup(cjk2, head, lf));
+            w = std::max(w, collocations_->Lookup(cjk1, head, lf));
+            if (w >= 60) gain = std::min<int32_t>(static_cast<int32_t>(w) * 50, 6500);
+          } else if (c.target == Lang::kEnglish && !prev_en.empty()) {
+            const int bi = engines_.EnglishBigram(prev_en, head);
+            if (bi > 0) gain = std::min<int32_t>(bi * 10, 2000);
+          }
+          c.cost -= gain;
+        }
+      }
+    }
+  }
   if (learned_ != nullptr && !learned_->empty()) {
     // Capture best whole-input cost per language before personal adjustments so Stage-0 and
     // Stage-1 recall anchor to the same baseline instead of being buried by linear rank penalties (T10-L02).

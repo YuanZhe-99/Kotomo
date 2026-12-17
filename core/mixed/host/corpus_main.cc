@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "collocations.h"
 #include "coordinator.h"
 #include "fuzzy_kana.h"
 #include "host_engines.h"
@@ -329,6 +330,8 @@ int main(int argc, char** argv) {
                          "(run java -Xmx4g lexicon/CrossLexicon.java, then kotomo_lexicon_compile)\n");
     return 2;
   }
+  auto collocations = Collocations::Map((build / "lexicon/collocations.kcol").string());
+  if (!collocations) collocations = Collocations::Empty();
   if (!convert_arg.empty()) {
     std::string composition = convert_arg, rules = "x+" + composition.substr(0, composition.find(' '));
     Options options = CalibratedOptions();
@@ -342,7 +345,7 @@ int main(int argc, char** argv) {
     return 0;
   }
   if (!refine_arg.empty()) {
-    Session session(*engines, *lexicon);
+    Session session(*engines, *lexicon, collocations.get());
     session.Handle({.generation = 1, .command = Command::kSet, .text = refine_arg});
     const auto start = std::chrono::steady_clock::now();
     const Snapshot full = session.Handle({.generation = 1, .command = Command::kRefine});
@@ -361,7 +364,7 @@ int main(int argc, char** argv) {
   const auto baseline = compare ? ReadBaseline(baseline_path) : std::nullopt;
   const bool use_calibrated = std::getenv("KOTOMO_COSTS") != nullptr;
 
-  Session session(*engines, *lexicon);
+  Session session(*engines, *lexicon, collocations.get());
   std::string results = "id\tstatus\tposition\tshown\n";
   std::string metrics_tsv = "id\tmode\thas_context\tnegative\trank\tstatus\tposition\tstage0_position\tstaged\ttop1_changed\n";
   std::string mixed_report, single_report;

@@ -24,7 +24,7 @@ internal class MixedEngine {
     data class Lexicon(val path: String, val offset: Long, val length: Long)
 
     /** The engines the open coordinator was given; it is reopened when one of them changes. */
-    private data class Parts(val rime: Boolean, val mozc: Mozc?, val english: English?, val lexicon: Lexicon?)
+    private data class Parts(val rime: Boolean, val mozc: Mozc?, val english: English?, val lexicon: Lexicon?, val collocations: Lexicon?)
 
     private var core: Core? = null
     private var parts: Parts? = null
@@ -55,11 +55,17 @@ internal class MixedEngine {
      * Side effects: a reopened coordinator starts with an empty composition and default options;
      * the next [type] sends both again.
      */
-    fun attach(rime: Boolean, mozc: Mozc?, english: English?, lexicon: Lexicon?) {
-        val wanted = Parts(rime, mozc, english, lexicon)
+    fun attach(rime: Boolean, mozc: Mozc?, english: English?, lexicon: Lexicon?, collocations: Lexicon? = null) {
+        val wanted = Parts(rime, mozc, english, lexicon, collocations)
         if (core != null && parts == wanted) return
         detach()
-        core = runCatching { Core.open(rime, mozc, english, lexicon?.path, lexicon?.offset ?: 0, lexicon?.length ?: 0) }.getOrNull()
+        core = runCatching {
+            Core.open(
+                rime, mozc, english,
+                lexicon?.path, lexicon?.offset ?: 0, lexicon?.length ?: 0,
+                collocations?.path, collocations?.offset ?: 0, collocations?.length ?: 0,
+            )
+        }.getOrNull()
         parts = wanted
         tellLearned()
     }
@@ -121,16 +127,19 @@ internal class MixedEngine {
     }
 
     /**
-     * Tells the engine the text before the composition, which makes that text's language a
-     * little cheaper (PLAN §9.7). Notes: one request, and only when the text changed; the caller
-     * passes an empty string wherever the field may leave no trace (PLAN §14).
+     * Tells the engine the text before the composition, updating dynamic language bias and static
+     * collocation lookups without dropping locks or undo state (PLAN §9.7, T10-C01..C04).
+     * Returns: the updated snapshot (or the current one if unchanged), or null before [attach].
+     * Notes: engine thread only; one request when the text changed; the caller passes an empty
+     * string wherever the field may leave no trace (PLAN §14).
      */
-    fun context(before: String) {
-        val c = core ?: return
-        if (before == context) return
+    fun context(before: String): Snapshot? {
+        val c = core ?: return null
+        if (before == context) return last
         context = before
         record(c.context(++generation, before))
         held = last?.input.orEmpty()
+        return last
     }
 
     /**

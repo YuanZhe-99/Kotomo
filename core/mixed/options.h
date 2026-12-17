@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 namespace kotomo::mixed {
 
@@ -70,7 +71,12 @@ struct Options {
   bool targets[3] = {true, true, true};
   // What each target language's candidates cost on top (the per-language weights of PLAN.md
   // §2.3): 0 at the default weight, negative for a language the person wants more of.
-  int32_t bias[3] = {0, 0, 0};      // indexed by Lang
+  int32_t bias[3] = {0, 0, 0};      // indexed by Lang (user manual weights; never overwritten)
+  // Dynamic context-driven language bias (negative favors language; scaled by input ambiguity
+  // inside Coordinator; zero when incognito or no context, T10-C02).
+  int32_t context_bias[3] = {0, 0, 0};
+  // Confirmed text immediately before the composition (empty when incognito, T10-C01, T10-C04).
+  std::string context_text;
   size_t beam = 16;             // partial paths kept per position
   size_t paths = 8;             // whole paths finished per target language
   size_t cross_words = 3;       // cross-language words per span (semantic En→Ja and Pinyin→Ja)

@@ -7,6 +7,7 @@ import com.yuanzhe.kotomo.engine.Mozc
 import com.yuanzhe.kotomo.engine.Origin
 import com.yuanzhe.kotomo.engine.Piece
 import com.yuanzhe.kotomo.engine.Rime
+import com.yuanzhe.kotomo.engine.Snapshot
 import com.yuanzhe.kotomo.engine.SnapshotCandidate
 import java.io.File
 import java.nio.file.Files
@@ -99,7 +100,8 @@ class SequenceReplayTest {
             Rime.setOption("zh_hans", true)
             mozc = checkNotNull(Mozc.open(build.resolve("mozc/out/host/mozc.data").path, tmp.resolve("mozc").apply { mkdirs() }.path))
             english = checkNotNull(English.open(build.resolve("lexicon/english/main_en_us.dict").path))
-            core = checkNotNull(Core.open(rime = true, mozc, english, build.resolve("lexicon/cross.klx").path))
+            val collPath = build.resolve("lexicon/collocations.kcol").takeIf { it.isFile }?.path
+            core = checkNotNull(Core.open(rime = true, mozc, english, build.resolve("lexicon/cross.klx").path, collocations = collPath))
             var gen = 0L
             core.options(++gen, Core.Options())
             core.context(++gen, "")
@@ -157,6 +159,72 @@ class SequenceReplayTest {
             }
             core.clear(++gen)
             core.learnBatch(++gen, clearFirst = true, emptyList())
+
+            // T10-C01 / T10-C02 / T10-C03 / T10-C04 real-engine context & collocation checks (empty history).
+            if (collPath != null) {
+                fun askFull(ctx: String, input: String): Snapshot {
+                    core.clear(++gen)
+                    core.options(++gen, Core.Options())
+                    core.context(++gen, ctx)
+                    var snap = checkNotNull(core.set(++gen, input))
+                    if (snap.more) snap = checkNotNull(core.refine(snap.generation))
+                    return snap
+                }
+                fun rankOf(s: Snapshot, word: String): Int = s.candidates.indexOfFirst { it.text == word }
+
+                // T10-C01: "我喜欢读" + shu -> 书 (#1), "春天适合种" + shu -> 树 (#1), "春天适合种。" -> matches empty ctx.
+                val shuEmpty = askFull("", "shu")
+                val shuRead = askFull("我喜欢读", "shu")
+                val shuPlant = askFull("春天适合种", "shu")
+                val shuStop = askFull("春天适合种。", "shu")
+                assertEquals("T10-C01 read+shu -> 书 #1", 0, rankOf(shuRead, "书"))
+                assertEquals("T10-C01 plant+shu -> 树 #1 (got ${shuPlant.candidates.take(5).map { it.text }})", 0, rankOf(shuPlant, "树"))
+                assertEquals("T10-C01 sentence-end matches empty", shuEmpty.candidates.take(5).map { it.text }, shuStop.candidates.take(5).map { it.text })
+
+                // Held-out Chinese collocation pairs (not in T10-C01 spec).
+                val shuiDrink = askFull("我想喝", "shui")
+                val fanEat = askFull("一起吃", "fan")
+                assertEquals("held-out drink+shui -> 水 #1", 0, rankOf(shuiDrink, "水"))
+                assertEquals("held-out eat+fan -> 饭 #1", 0, rankOf(fanEat, "饭"))
+
+                // T10-C02: ai after "我很", "We use ", "これは"; all 4 candidates preserved, trailing space kept.
+                val aiEmpty = askFull("", "ai")
+                val aiZh = askFull("我很", "ai")
+                val aiEn = askFull("We use ", "ai")
+                val aiJa = askFull("これは", "ai")
+                assertEquals("T10-C02 zh+ai -> 爱 #1", 0, rankOf(aiZh, "爱"))
+                assertEquals("T10-C02 en+ai -> AI #1 (got ${aiEn.candidates.take(5).map { it.text }})", 0, rankOf(aiEn, "AI"))
+                assertTrue("T10-C02 ja+ai advances 愛", rankOf(aiJa, "愛") < rankOf(aiEmpty, "愛"))
+                for (snap in listOf(aiEmpty, aiZh, aiEn, aiJa)) {
+                    for (w in listOf("爱", "AI", "愛", "あい")) {
+                        assertTrue("T10-C02 $w preserved in ai", rankOf(snap, w) >= 0)
+                    }
+                }
+                // T10-C02: single uppercase acronym inside Chinese does not override Chinese preference.
+                val aiAcr = askFull("我在用API ", "ai")
+                assertEquals("T10-C02 acronym does not lock English", 0, rankOf(aiAcr, "爱"))
+
+                // T10-C03: unambiguous inputs stay at original language under foreign context.
+                assertEquals("T10-C03 nihao under English ctx", 0, rankOf(askFull("We use ", "nihao"), "你好"))
+                assertEquals("T10-C03 coffee under Chinese ctx", 0, rankOf(askFull("我很喜欢", "coffee"), "coffee"))
+                assertEquals("T10-C03 watashiwanihonjin under English ctx", 0, rankOf(askFull("We use ", "watashiwanihonjin"), "私は日本人"))
+
+                // T10-C04: Japanese compound collocation "新聞" + kisha -> 記者 in Top 3.
+                val kisha = askFull("新聞", "kisha")
+                assertTrue("T10-C04 新聞+kisha -> 記者 top 3", rankOf(kisha, "記者") in 0..2)
+
+                // T10-C01 in single-language Chinese reranker (Rime + Collocations).
+                val coll = checkNotNull(Collocations.open(File(collPath)))
+                Rime.clear()
+                Rime.setInput("shu")
+                val rimeShu = Rime.getCandidates(20).map { it.text }
+                val zhPlant = Collocations.rerank(coll, rimeShu, "春天适合种", Collocations.LANG_ZH, { it })
+                val zhRead = Collocations.rerank(coll, rimeShu, "我喜欢读", Collocations.LANG_ZH, { it })
+                assertEquals("T10-C01 zh-mode plant+shu -> 树 #1", "树", zhPlant.first())
+                assertEquals("T10-C01 zh-mode read+shu -> 书 #1", "书", zhRead.first())
+                Rime.clear()
+                println("T10-C01..C04 real-engine replay: ALL PASS (plant+shu=${shuPlant.candidates[0].text}, en+ai=${aiEn.candidates[0].text}, ja+ai_愛_rank=${rankOf(aiJa, "愛") + 1} vs ${rankOf(aiEmpty, "愛") + 1}, 新聞+kisha=${kisha.candidates[0].text})")
+            }
         } finally {
             core?.close()
             Rime.shutdown()

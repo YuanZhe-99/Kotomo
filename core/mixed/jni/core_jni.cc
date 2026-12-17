@@ -10,6 +10,7 @@
 #include <string>
 
 #include "api_engines.h"
+#include "collocations.h"
 #include "cross_lexicon.h"
 #include "request.h"
 #include "session.h"
@@ -23,6 +24,7 @@ using kotomo::mixed::device::ApiEngines;
 struct Core {
   std::unique_ptr<ApiEngines> engines;
   std::unique_ptr<CrossLexicon> lexicon;
+  std::unique_ptr<kotomo::mixed::Collocations> collocations;
   std::unique_ptr<kotomo::mixed::Session> session;
 };
 
@@ -40,8 +42,9 @@ extern "C" {
 /// Notes: JNI boundary; the addresses come from Kotomo's own libraries in the same process.
 JNIEXPORT jlong JNICALL Java_com_yuanzhe_kotomo_engine_Core_nativeOpen(
     JNIEnv* env, jclass, jlong rime_api, jlong mozc_api, jlong mozc_engine, jlong english_api,
-    jlong english_engine, jstring lexicon_path, jlong offset, jlong length) {
-  if (offset < 0 || length < 0) return 0;
+    jlong english_engine, jstring lexicon_path, jlong offset, jlong length,
+    jstring collocations_path, jlong coll_offset, jlong coll_length) {
+  if (offset < 0 || length < 0 || coll_offset < 0 || coll_length < 0) return 0;
   auto core = std::make_unique<Core>();
   core->engines = ApiEngines::Create({
       .rime = reinterpret_cast<const KotomoRimeApi*>(rime_api),
@@ -59,7 +62,16 @@ JNIEXPORT jlong JNICALL Java_com_yuanzhe_kotomo_engine_Core_nativeOpen(
     env->ReleaseStringUTFChars(lexicon_path, chars);
   }
   if (!core->lexicon) core->lexicon = CrossLexicon::Empty();
-  core->session = std::make_unique<kotomo::mixed::Session>(*core->engines, *core->lexicon);
+  if (collocations_path != nullptr) {
+    const char* chars = env->GetStringUTFChars(collocations_path, nullptr);
+    if (chars == nullptr) return 0;
+    core->collocations = kotomo::mixed::Collocations::Map(chars, static_cast<uint64_t>(coll_offset),
+                                                          static_cast<uint64_t>(coll_length));
+    env->ReleaseStringUTFChars(collocations_path, chars);
+  }
+  if (!core->collocations) core->collocations = kotomo::mixed::Collocations::Empty();
+  core->session = std::make_unique<kotomo::mixed::Session>(*core->engines, *core->lexicon,
+                                                           core->collocations.get());
   return reinterpret_cast<jlong>(core.release());
 }
 
