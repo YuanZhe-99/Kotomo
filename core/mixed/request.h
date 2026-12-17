@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kotomo::mixed {
 
@@ -28,6 +29,7 @@ enum class Command : uint8_t {
   kLearn = 12,        // set what the person's history adds to one reading's cost (PLAN.md §9.9)
   kRefine = 13,       // the later stage of the snapshot of this generation (PLAN.md §5.5)
   kLockText = 14,     // lock a span to an explicit surface and optional hiragana reading
+  kLearnBatch = 15,   // apply a batch of learned entries in one request (contract v12, T15-L01)
 };
 
 /// Request::index of kLock for "keep the letters as typed".
@@ -47,6 +49,30 @@ inline constexpr uint8_t kTargetAll = 7;
 
 /// Request::adjust of kLearn for a reading the person blocked: it is never offered.
 inline constexpr int16_t kBlocked = 32767;
+
+/// Flags for one entry of `Command::kLearnBatch` (contract v12).
+inline constexpr uint8_t kLearnRecallable = 1;  // verified whole-word candidate eligible for recall
+inline constexpr uint8_t kLearnPinned = 2;      // manually pinned as first candidate for its input
+inline constexpr uint8_t kLearnRawPattern = 4;  // `raw_pattern` restricts matching boundary spelling
+inline constexpr uint8_t kLearnFlagsAll = 7;
+
+/// Maximum number of entries carried in a single `Command::kLearnBatch` request.
+inline constexpr uint16_t kMaxLearnBatch = 4096;
+
+/// One learned reading entry carried by `Command::kLearnBatch` and stored in `PersonalIndex`.
+struct LearnItem {
+  std::string input;        // lowercase ASCII letters, no delimiters
+  std::string chosen;       // surface text
+  int16_t adjust = 0;       // 0 = remove, kBlocked = hide, <0 = boost, >0 = demote
+  uint8_t flags = 0;        // kLearnRecallable | kLearnPinned | kLearnRawPattern
+  int8_t target = -1;       // -1 unknown, 0 zh, 1 ja, 2 en
+  int8_t typed = -1;        // -1 unknown, 0..2
+  int8_t origin = -1;       // -1 unknown, 0..5
+  std::string raw_pattern;  // boundary spelling (e.g. `xi'an`) when kLearnRawPattern is set
+  std::string reading;      // optional hiragana reading for Japanese recall
+
+  bool operator==(const LearnItem&) const = default;
+};
 
 /// Marks a key without a touch position.
 inline constexpr int16_t kNoCoordinate = -1;
@@ -77,6 +103,8 @@ struct Request {
   uint16_t index = 0;       // kSelect, kCommitPrefix: the candidate; kLock: the candidate or kAsTyped
   uint16_t begin = 0, end = 0;  // kAlternatives, kLockText: the span, byte offsets in the composition;
                                 // kCommitPrefix: `end` is where the committed pieces stop
+  bool clear_first = false;     // kLearnBatch: wipe existing table before applying `learn_items`
+  std::vector<LearnItem> learn_items;  // kLearnBatch entries (contract v12)
 
   bool operator==(const Request&) const = default;
 };

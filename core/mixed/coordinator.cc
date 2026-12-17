@@ -103,14 +103,22 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
     // The whole input's reading, and each piece's when there are several.
     const auto adjust = [this](std::string_view typed, std::string_view text) -> int32_t {
       std::string key;
+      std::string pattern;
+      key.reserve(typed.size());
+      pattern.reserve(typed.size());
       for (const char c : typed) {
-        if (c >= 'A' && c <= 'Z') key.push_back(static_cast<char>(c - 'A' + 'a'));
-        else if (c >= 'a' && c <= 'z') key.push_back(c);
+        if (c >= 'A' && c <= 'Z') {
+          const char lo = static_cast<char>(c - 'A' + 'a');
+          key.push_back(lo);
+          pattern.push_back(lo);
+        } else if (c >= 'a' && c <= 'z') {
+          key.push_back(c);
+          pattern.push_back(c);
+        } else if (c == '\'' || c == ' ') {
+          pattern.push_back(c);
+        }
       }
-      key.push_back('\t');
-      key.append(text);
-      const auto it = learned_->find(key);
-      return it == learned_->end() ? 0 : it->second;
+      return learned_->Adjust(key, text, pattern);
     };
     std::erase_if(found, [&](Candidate& candidate) {
       const std::string_view whole_key =

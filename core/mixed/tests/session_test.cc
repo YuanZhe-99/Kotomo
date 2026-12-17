@@ -1,6 +1,9 @@
 // Host test of the session (the engine side of the engine ↔ app contract, version 7) against
 // the fake engines: keys, deletion, replacing and clearing the composition, options, selection.
 
+#include <chrono>
+#include <cstdio>
+
 #include "check.h"
 #include "fake_engines.h"
 #include "fuzzy_kana.h"
@@ -582,6 +585,53 @@ int main() {
     corr.Handle({.generation = ++generation, .command = Command::kLearn,
                  .text = "bool", .chosen = "book", .adjust = kBlocked});
     Check(Place(edge("bool", 855), "book") < 0, "T08-P01-original-block-hides-correction");
+  }
+
+  // T15-L01: kLearnBatch loads 0 / 200 / 2000 entries in one call with zero engine calls when the
+  // composition is empty, and at most one conversion pass when a composition is open.
+  {
+    Counting counted;
+    const auto lex = test::FakeLexicon();
+    Session perf(counted, *lex);
+    for (const int n : {0, 200, 2000}) {
+      std::vector<LearnItem> items;
+      items.reserve(static_cast<size_t>(n));
+      for (int i = 0; i < n; ++i) {
+        std::string key = "aaaa";
+        int v = i;
+        for (int k = 0; k < 4; ++k) {
+          key[static_cast<size_t>(k)] = static_cast<char>('a' + (v % 26));
+          v /= 26;
+        }
+        items.push_back(LearnItem{.input = std::move(key), .chosen = "詞", .adjust = -1500});
+      }
+      const int zh_before = counted.chinese_calls;
+      const int en_before = counted.english;
+      const auto t0 = std::chrono::steady_clock::now();
+      const Snapshot batch_snap = perf.Handle({.generation = ++generation, .command = Command::kLearnBatch,
+                                               .clear_first = true, .learn_items = std::move(items)});
+      const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+          std::chrono::steady_clock::now() - t0).count();
+      Check(batch_snap.input.empty() && counted.chinese_calls == zh_before && counted.english == en_before,
+            "T15-L01-empty-composition-zero-engine-calls");
+      // Measure a single lookup/conversion pass latency on host.
+      const auto k0 = std::chrono::steady_clock::now();
+      perf.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
+      const auto key_us = std::chrono::duration_cast<std::chrono::microseconds>(
+          std::chrono::steady_clock::now() - k0).count();
+      std::printf("T15-L01 bench n=%d batch_us=%lld key_us=%lld\n", n,
+                  static_cast<long long>(us), static_cast<long long>(key_us));
+      Send(&perf, Command::kClear);
+    }
+    // Delta update with raw_pattern isolation (`xi'an` vs `xian`).
+    perf.Handle({.generation = ++generation, .command = Command::kLearnBatch, .clear_first = true,
+                 .learn_items = {{.input = "shu", .chosen = "書", .adjust = -9000,
+                                  .flags = kLearnRawPattern, .raw_pattern = "sh'u"}}});
+    const Snapshot plain_shu = perf.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
+    Check(!(plain_shu.candidates[Place(plain_shu, "書")].flags & kLearned), "T15-L01-raw-pattern-isolated");
+    // Deleting via adjust=0 in delta batch removes the entry.
+    perf.Handle({.generation = ++generation, .command = Command::kLearnBatch, .clear_first = false,
+                 .learn_items = {{.input = "shu", .chosen = "書", .adjust = 0}}});
   }
 
   return kotomo::mixed::test::Result();

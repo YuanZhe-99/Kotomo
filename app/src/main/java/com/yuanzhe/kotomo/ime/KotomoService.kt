@@ -246,6 +246,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** What the last Mixed commit taught (field serial, store epoch, delta), for [undoMixed] (T09-L02). */
     private var mixedLearned: Triple<Int, Long, Learned.CommitDelta>? = null
     private var mixedHeld = false
+    /** Last UTC ms when decayed learned entries were synced to the native engine (T15-L01). */
+    private var lastLearnedSyncMs = 0L
     /** The candidate the space key chose ([SpaceKey.NEXT]): the field shows it and Enter commits it. */
     private var spaceFocus: Int? = null
     /** Pending space ([SpaceKey.NEXT]) presses queued before the engine answered (T09-P05). */
@@ -648,7 +650,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             // the engine is told what they add to each reading's cost, off the key path.
             launch {
                 MixedLearning.get(this@KotomoService).flow.collect { learned ->
-                    val adjustments = learned.adjustments(System.currentTimeMillis())
+                    val now = System.currentTimeMillis()
+                    lastLearnedSyncMs = now
+                    val adjustments = learned.adjustments(now)
                     engine.post { mixed.learned(adjustments) }
                 }
             }
@@ -2344,6 +2348,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         main.post { applyAiResult(info) }
         // Back from allowing the microphone: voice typing opens again.
         if (VoicePermissionActivity.reopen.getAndSet(false)) main.post { showVoice() }
+        // T15-L01: lazily refresh decayed learning weights every 6 hours off the key path.
+        val nowMs = System.currentTimeMillis()
+        if (!locked && mayPersonalize && lastLearnedSyncMs > 0L && nowMs - lastLearnedSyncMs >= LEARNED_REFRESH_MS) {
+            lastLearnedSyncMs = nowMs
+            val adjustments = MixedLearning.get(this).current.adjustments(nowMs)
+            engine.post { mixed.learned(adjustments) }
+        }
     }
 
     override fun onWindowShown() {
@@ -4987,6 +4998,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
         /** How much text before the cursor Mixed mode's engine is told (PLAN §9.7). */
         const val MIXED_CONTEXT = 32
+        private const val LEARNED_REFRESH_MS = 6L * 3_600_000L
         /** The compiled cross-language lexicon (doc/en-us/lexicon-format.md), stored uncompressed. */
         const val LEXICON = "cross.klx"
         const val NOTICE_MS = 1500L

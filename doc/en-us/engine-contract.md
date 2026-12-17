@@ -1,7 +1,7 @@
 # Engine ↔ app contract
 
 How the app and the native engine talk: what goes in, what comes out, and how the mixed-input
-coordinator (`core/mixed/`) reaches the three engines. This is **contract version 11**
+coordinator (`core/mixed/`) reaches the three engines. This is **contract version 12**
 (`kContractVersion` in `core/mixed/snapshot.h`, `Snapshot.VERSION` in `engine/Snapshot.kt`). Both
 sides exist: the engine side is `libkotomo_core.so` (`core/mixed/session.h`, `jni/core_jni.cc`),
 the app side is the facade `engine/Core.kt` with the decoder `engine/Snapshot.kt`. Mixed mode
@@ -50,6 +50,7 @@ All integers are little-endian. A string is a `u16` byte length followed by UTF-
 | 12 | learn | string: letters typed, lower case, without delimiters; string: the text they were read as; i16 adjust | sets what the person's history adds to that reading's cost: negative for a reading chosen before, positive for a demoted one, 32767 for one that is never offered, 0 to forget it; both strings empty forgets everything. A candidate's cost moves by its whole input's reading and, when it has several pieces, by each piece's that is not locked. The engine keeps the table in memory only (the app owns the versioned file, `settings-format.md`) and ignores it while the incognito switch is set |
 | 13 | refine | — (the generation is that of the snapshot to refine) | changes nothing; answers with the full list for the composition as stage 1 of that generation. Asked after a snapshot that set `more` |
 | 14 | lock text | u16 begin, u16 end: a byte range on whole-letter boundaries inside the composition; string: the locked surface text; string: optional hiragana reading; u8 target language (0, 1, 2) | locks the span `[begin, end)` to the supplied surface text, optional hiragana reading, and target language (version 10); the remaining composition converts around it without rewriting the locked piece. Ignores partial overlaps with existing locks or non-letter boundaries |
+| 15 | learn batch | u8 `clear_first` (0 or 1); u16 `count` (≤ 4096); then `count` entries: string `input`, string `chosen`, i16 `adjust`, u8 `flags` (bit 0 recallable, bit 1 pinned, bit 2 `raw_pattern` active), i8 `target` (−1..2), i8 `typed` (−1..2), i8 `origin` (−1..5), string `raw_pattern`, string `reading` | applies a batch of learned-reading updates to the sorted `PersonalIndex` in one JNI crossing (version 12, `T15-L01`). `adjust == 0` removes an entry; `clear_first == 1` wipes the index first. When the composition is empty, both `learn` and `learn batch` return an empty snapshot immediately without calling any engine |
 
 Every request is answered with a snapshot of the composition it leaves. A request the engine
 cannot decode (another version, an unknown command, level or switch bit, a weight out of range, a

@@ -8,23 +8,133 @@
 #ifndef KOTOMO_CORE_MIXED_COORDINATOR_H_
 #define KOTOMO_CORE_MIXED_COORDINATOR_H_
 
+#include <algorithm>
 #include <cstdint>
-#include <map>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "cross_lexicon.h"
 #include "engines.h"
 #include "options.h"
+#include "request.h"
 #include "snapshot.h"
 
 namespace kotomo::mixed {
 
-/// Holds what the person's history adds to the cost of readings (PLAN.md §9.9): the key is the
-/// letters typed (lower case, no delimiters), a tab and the text they were read as; the value is
-/// negative for a reading chosen before, positive for a demoted one, kBlocked for a hidden one.
-using Learned = std::map<std::string, int16_t, std::less<>>;
+/// Sorted flat-vector index of the person's learned readings (PLAN.md §9.9, T15-L01), ordered by
+/// `(input, chosen)` for O(log N) lookup and contiguous range scans per input with no linear scans
+/// on the key path.
+class PersonalIndex {
+ public:
+  bool empty() const { return entries_.empty(); }
+  size_t size() const { return entries_.size(); }
+  void Clear() { entries_.clear(); }
+
+  /// Returns the adjustment for `(input, chosen)` (0 when absent or mismatched `raw_pattern`).
+  int16_t Adjust(std::string_view input, std::string_view chosen,
+                 std::string_view raw_pattern = {}) const {
+    const auto it = Find(input, chosen);
+    if (it == entries_.end()) return 0;
+    if ((it->flags & kLearnRawPattern) && !raw_pattern.empty() && it->raw_pattern != raw_pattern) {
+      return 0;
+    }
+    return it->adjust;
+  }
+
+  /// Returns the contiguous slice of entries whose `input` equals `input` in O(log N + k).
+  std::span<const LearnItem> ForInput(std::string_view input) const {
+    const auto lo = std::lower_bound(entries_.begin(), entries_.end(), input,
+                                     [](const LearnItem& e, std::string_view k) { return e.input < k; });
+    const auto hi = std::upper_bound(lo, entries_.end(), input,
+                                     [](std::string_view k, const LearnItem& e) { return k < e.input; });
+    return std::span<const LearnItem>(lo, hi);
+  }
+
+  /// Inserts or updates `item`, or erases it when `item.adjust == 0`.
+  void Upsert(LearnItem item) {
+    if (item.adjust == 0) {
+      Erase(item.input, item.chosen);
+      return;
+    }
+    const auto it = Lower(item.input, item.chosen);
+    if (it != entries_.end() && it->input == item.input && it->chosen == item.chosen) {
+      *it = std::move(item);
+    } else {
+      entries_.insert(it, std::move(item));
+    }
+  }
+
+  /// Removes `(input, chosen)` if present.
+  void Erase(std::string_view input, std::string_view chosen) {
+    const auto it = Find(input, chosen);
+    if (it != entries_.end()) entries_.erase(it);
+  }
+
+  /// Applies a whole batch from `Command::kLearnBatch` in one pass (T15-L01).
+  void ApplyBatch(bool clear_first, const std::vector<LearnItem>& items) {
+    if (clear_first) {
+      entries_.clear();
+      entries_.reserve(items.size());
+      for (const LearnItem& item : items) {
+        if (item.adjust != 0) entries_.push_back(item);
+      }
+      CompactLastWins();
+      return;
+    }
+    if (items.size() <= 16) {
+      for (const LearnItem& item : items) Upsert(item);
+      return;
+    }
+    // Larger delta batch: append, stable-sort by key (keeping later entries last), then compact.
+    entries_.reserve(entries_.size() + items.size());
+    for (const LearnItem& item : items) entries_.push_back(item);
+    CompactLastWins();
+  }
+
+ private:
+  static bool Less(const LearnItem& a, const LearnItem& b) {
+    return a.input != b.input ? a.input < b.input : a.chosen < b.chosen;
+  }
+
+  std::vector<LearnItem>::iterator Lower(std::string_view input, std::string_view chosen) {
+    return std::lower_bound(entries_.begin(), entries_.end(), std::pair{input, chosen},
+                            [](const LearnItem& e, const std::pair<std::string_view, std::string_view>& k) {
+                              return e.input != k.first ? e.input < k.first : e.chosen < k.second;
+                            });
+  }
+
+  std::vector<LearnItem>::const_iterator Find(std::string_view input, std::string_view chosen) const {
+    const auto it = std::lower_bound(entries_.begin(), entries_.end(), std::pair{input, chosen},
+                                     [](const LearnItem& e, const std::pair<std::string_view, std::string_view>& k) {
+                                       return e.input != k.first ? e.input < k.first : e.chosen < k.second;
+                                     });
+    return (it != entries_.end() && it->input == input && it->chosen == chosen) ? it : entries_.end();
+  }
+
+  void CompactLastWins() {
+    std::stable_sort(entries_.begin(), entries_.end(), Less);
+    size_t write = 0;
+    for (size_t i = 0; i < entries_.size();) {
+      size_t j = i + 1;
+      while (j < entries_.size() && entries_[j].input == entries_[i].input &&
+             entries_[j].chosen == entries_[i].chosen) {
+        ++j;
+      }
+      if (entries_[j - 1].adjust != 0) {
+        if (write != j - 1) entries_[write] = std::move(entries_[j - 1]);
+        ++write;
+      }
+      i = j;
+    }
+    entries_.resize(write);
+  }
+
+  std::vector<LearnItem> entries_;
+};
+
+using Learned = PersonalIndex;
 
 /// Converts typed letters into a snapshot of whole-input candidates in three target languages.
 ///

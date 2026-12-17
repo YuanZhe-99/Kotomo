@@ -12,7 +12,7 @@ using namespace kotomo::mixed;
 using kotomo::mixed::test::Check;
 
 int main() {
-  std::vector<Request> samples(15);
+  std::vector<Request> samples(16);
   samples[0] = {.generation = 1, .command = Command::kSet, .text = "ni hao"};
   samples[1] = {.generation = 2, .command = Command::kKey, .code_point = 'n', .x = 650, .y = 375};
   samples[2] = {.generation = 3, .command = Command::kBackspace};
@@ -31,6 +31,13 @@ int main() {
   samples[13] = {.generation = 14, .command = Command::kRefine};
   samples[14] = {.generation = 15, .command = Command::kLockText, .text = "イケブクロ",
                  .reading = "いけぶくろ", .target = 1, .begin = 0, .end = 6};
+  samples[15] = {.generation = 16, .command = Command::kLearnBatch, .clear_first = true,
+                 .learn_items = {
+                     {.input = "yu", .chosen = "语", .adjust = -20000,
+                      .flags = kLearnRecallable | kLearnPinned, .target = 0, .typed = 0, .origin = 0},
+                     {.input = "xian", .chosen = "西安", .adjust = -3000,
+                      .flags = kLearnRawPattern, .raw_pattern = "xi'an"},
+                 }};
   bool round_trip = true, truncated_refused = true, trailing_refused = true;
   for (const Request& sample : samples) {
     const std::string bytes = Encode(sample);
@@ -57,7 +64,7 @@ int main() {
   Check(!DecodeRequest(damaged(2, static_cast<char>(kContractVersion + 1))),
         "Q7-request-version-refused");
   Check(!DecodeRequest(damaged(0, 'X')), "Q7-request-magic-refused");
-  Check(!DecodeRequest(damaged(body - 1, 15)), "Q7-request-unknown-command-refused");
+  Check(!DecodeRequest(damaged(body - 1, 16)), "Q7-request-unknown-command-refused");
   Check(!DecodeRequest(Encode(Request{.generation = 16, .command = Command::kLockText, .text = "", .target = 1, .begin = 0, .end = 2})),
         "Q10-lock-text-empty-refused");
   Check(!DecodeRequest(Encode(Request{.generation = 17, .command = Command::kLockText, .text = "x", .target = 3, .begin = 0, .end = 2})),

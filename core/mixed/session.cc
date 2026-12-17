@@ -140,8 +140,7 @@ void Session::AddKeyCorrections(const Options& options, Snapshot* snapshot) cons
   }
   const auto orig_adjust = [&](std::string_view text) -> int32_t {
     if (options.incognito || learned_.empty()) return 0;
-    const auto it = learned_.find(orig_key + '\t' + std::string(text));
-    return it == learned_.end() ? 0 : it->second;
+    return learned_.Adjust(orig_key, text, composition_);
   };
   for (const NearKey& key : near) {
     std::string variant = composition_;
@@ -406,12 +405,15 @@ Snapshot Session::Handle(const Request& request) {
       break;
     case Command::kLearn:
       if (request.text.empty() && request.chosen.empty()) {
-        learned_.clear();
+        learned_.Clear();
       } else if (request.adjust == 0) {
-        learned_.erase(request.text + '\t' + request.chosen);
+        learned_.Erase(request.text, request.chosen);
       } else {
-        learned_[request.text + '\t' + request.chosen] = request.adjust;
+        learned_.Upsert(LearnItem{.input = request.text, .chosen = request.chosen, .adjust = request.adjust});
       }
+      break;
+    case Command::kLearnBatch:
+      learned_.ApplyBatch(request.clear_first, request.learn_items);
       break;
     case Command::kRefine:
       break;  // nothing changes: the composition converts in full below
@@ -423,6 +425,24 @@ Snapshot Session::Handle(const Request& request) {
         undo_.reset();
       }
       break;
+  }
+  if ((request.command == Command::kLearn || request.command == Command::kLearnBatch) &&
+      composition_.empty()) {
+    // T15-L01: updating personal history while no composition is open triggers zero engine calls.
+    Snapshot empty_snap{.generation = request.generation, .stage = 0, .more = false};
+    if (empty_snap.generation != last_generation_) {
+      last_stages_[0].clear();
+      last_stages_[1].clear();
+      has_stage_[0] = false;
+      has_stage_[1] = false;
+    }
+    last_generation_ = empty_snap.generation;
+    last_.clear();
+    last_stages_[0].clear();
+    has_stage_[0] = true;
+    last_focus_begin_ = 0;
+    last_focus_end_ = 0;
+    return empty_snap;
   }
   Snapshot snapshot;
   const Options options = Biased();

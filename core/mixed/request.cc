@@ -44,6 +44,21 @@ std::string Encode(const Request& request) {
       w.Str(request.chosen);
       w.Int(request.adjust);
       break;
+    case Command::kLearnBatch:
+      w.Int(static_cast<uint8_t>(request.clear_first ? 1 : 0));
+      w.Int(static_cast<uint16_t>(request.learn_items.size()));
+      for (const LearnItem& item : request.learn_items) {
+        w.Str(item.input);
+        w.Str(item.chosen);
+        w.Int(item.adjust);
+        w.Int(item.flags);
+        w.Int(item.target);
+        w.Int(item.typed);
+        w.Int(item.origin);
+        w.Str(item.raw_pattern);
+        w.Str(item.reading);
+      }
+      break;
     case Command::kAlternatives:
       w.Int(request.begin);
       w.Int(request.end);
@@ -78,7 +93,7 @@ std::optional<Request> DecodeRequest(std::string_view bytes) {
   uint8_t command = 0;
   Request request;
   if (!r.Int(&version) || version != kContractVersion || !r.Int(&request.generation) ||
-      !r.Int(&command) || command > static_cast<uint8_t>(Command::kLockText)) {
+      !r.Int(&command) || command > static_cast<uint8_t>(Command::kLearnBatch)) {
     return std::nullopt;
   }
   request.command = static_cast<Command>(command);
@@ -109,6 +124,28 @@ std::optional<Request> DecodeRequest(std::string_view bytes) {
     case Command::kLearn:
       ok = r.Str(&request.text) && r.Str(&request.chosen) && r.Int(&request.adjust);
       break;
+    case Command::kLearnBatch: {
+      uint8_t clear = 0;
+      uint16_t count = 0;
+      ok = r.Int(&clear) && clear <= 1 && r.Int(&count) && count <= kMaxLearnBatch;
+      request.clear_first = clear == 1;
+      if (ok) {
+        request.learn_items.reserve(count);
+        for (uint16_t i = 0; i < count && ok; ++i) {
+          LearnItem item;
+          ok = r.Str(&item.input) && !item.input.empty() && item.input.size() <= kMaxInput &&
+               r.Str(&item.chosen) && !item.chosen.empty() && item.chosen.size() <= kMaxInput * 4 &&
+               r.Int(&item.adjust) && r.Int(&item.flags) && (item.flags & ~kLearnFlagsAll) == 0 &&
+               r.Int(&item.target) && item.target >= -1 && item.target <= 2 &&
+               r.Int(&item.typed) && item.typed >= -1 && item.typed <= 2 &&
+               r.Int(&item.origin) && item.origin >= -1 && item.origin <= 5 &&
+               r.Str(&item.raw_pattern) && item.raw_pattern.size() <= kMaxInput &&
+               r.Str(&item.reading) && item.reading.size() <= kMaxInput * 4;
+          if (ok) request.learn_items.push_back(std::move(item));
+        }
+      }
+      break;
+    }
     case Command::kAlternatives:
       ok = r.Int(&request.begin) && r.Int(&request.end) && request.begin < request.end;
       break;

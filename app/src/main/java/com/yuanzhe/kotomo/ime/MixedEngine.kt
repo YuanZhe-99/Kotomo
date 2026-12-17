@@ -39,8 +39,8 @@ internal class MixedEngine {
     private var spanShown = false
     private var generation = 0L
     /** What the person's history adds to readings: as wanted, and as the open coordinator was told. */
-    private var learned: Map<Pair<String, String>, Int> = emptyMap()
-    private var told: Map<Pair<String, String>, Int> = emptyMap()
+    private var learned: Map<Pair<String, String>, Core.LearnEntry> = emptyMap()
+    private var told: Map<Pair<String, String>, Core.LearnEntry> = emptyMap()
 
     /** Whether a coordinator is open (false before [attach], or when its library did not open). */
     val open: Boolean get() = core != null
@@ -66,22 +66,38 @@ internal class MixedEngine {
 
     /**
      * Sets what the person's history adds to each reading's cost ([MixedLearning]); the engine is
-     * told the differences, now and again after every reopening.
+     * told the differences in a single batched call, now and again after every reopening (T15-L01).
      */
     fun learned(adjustments: Map<Pair<String, String>, Int>) {
-        learned = adjustments
+        learnedEntries(adjustments.mapValues { (k, adj) -> Core.LearnEntry(k.first, k.second, adj) })
+    }
+
+    /** Sets full learned entries (including recall metadata and flags) and syncs via [Core.learnBatch]. */
+    fun learnedEntries(entries: Map<Pair<String, String>, Core.LearnEntry>) {
+        learned = entries
         tellLearned()
     }
 
-    /** Sends the readings that changed since the open coordinator was last told. */
+    /** Sends all differences since the open coordinator was last told in one `kLearnBatch` JNI call (T15-L01). */
     private fun tellLearned() {
         val c = core ?: return
         if (learned == told) return
-        var answer: Snapshot? = null
-        for (key in told.keys - learned.keys) answer = c.learn(++generation, key.first, key.second, 0)
-        for ((key, adjust) in learned) if (told[key] != adjust) answer = c.learn(++generation, key.first, key.second, adjust)
+        val answer: Snapshot? = if (learned.isEmpty()) {
+            c.learnBatch(++generation, clearFirst = true, emptyList())
+        } else if (told.isEmpty()) {
+            c.learnBatch(++generation, clearFirst = true, learned.values.toList())
+        } else {
+            val diff = ArrayList<Core.LearnEntry>()
+            for (key in told.keys - learned.keys) diff += Core.LearnEntry(key.first, key.second, 0)
+            for ((key, entry) in learned) if (told[key] != entry) diff += entry
+            if (diff.size > learned.size) {
+                c.learnBatch(++generation, clearFirst = true, learned.values.toList())
+            } else {
+                c.learnBatch(++generation, clearFirst = false, diff)
+            }
+        }
         told = learned
-        // Each answer is the whole composition's snapshot under the new history.
+        // When composition is empty, kLearnBatch returns an empty snapshot with zero engine calls.
         record(answer)
         held = answer?.input.orEmpty()
         spanShown = false

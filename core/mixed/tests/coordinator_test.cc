@@ -262,7 +262,7 @@ int main() {
     Check(Place(sj, "时间") == 0 && Place(sj, "实际") < 0 && Place(sj, "是") > 0,
           "Q7-prefix-never-cuts-inside-syllable", Shown(sj));
 
-    learned["ni\t你"] = -2000;
+    learned.Upsert(LearnItem{.input = "ni", .chosen = "你", .adjust = -2000});
     const Snapshot boosted = pref_coord.Convert("nihaoshijian", 2);
     Check(Place(boosted, "你") >= 0 && Place(boosted, "你") < Place(nhsj, "你") &&
               (boosted.candidates[Place(boosted, "你")].flags & kLearned),

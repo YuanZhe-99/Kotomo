@@ -156,6 +156,64 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
     fun learn(generation: Long, input: String, text: String, adjust: Int): Snapshot? =
         call(generation, LEARN) { it.string(input.take(MAX_COMPOSITION)).string(text.take(MAX_COMPOSITION)).putShort(adjust.toShort()) }
 
+    /** One entry passed to [learnBatch] (contract v12, `LearnItem` in `core/mixed/request.h`). */
+    data class LearnEntry(
+        val input: String,
+        val text: String,
+        val adjust: Int,
+        val flags: Int = 0,
+        val target: Int = -1,
+        val typed: Int = -1,
+        val origin: Int = -1,
+        val rawPattern: String = "",
+        val reading: String = "",
+    ) {
+        companion object {
+            const val FLAG_RECALLABLE = 1
+            const val FLAG_PINNED = 2
+            const val FLAG_RAW_PATTERN = 4
+        }
+    }
+
+    /**
+     * Applies a batch of learned-reading updates in a single JNI crossing (contract v12, T15-L01).
+     * Inputs: [clearFirst] wipes the native index before inserting [entries]; an entry with
+     * `adjust == 0` removes that `(input, text)` key. Uses an exact-sized buffer instead of the
+     * small fixed request buffer so up to 4096 entries transfer cleanly.
+     */
+    fun learnBatch(generation: Long, clearFirst: Boolean, entries: List<LearnEntry>): Snapshot? {
+        val encoded = entries.take(MAX_LEARN_BATCH).map { e ->
+            arrayOf(
+                e.input.take(MAX_COMPOSITION).toByteArray(Charsets.UTF_8),
+                e.text.take(MAX_COMPOSITION).toByteArray(Charsets.UTF_8),
+                e.rawPattern.take(MAX_COMPOSITION).toByteArray(Charsets.UTF_8),
+                e.reading.take(MAX_COMPOSITION).toByteArray(Charsets.UTF_8),
+            )
+        }
+        // Header (13) + clearFirst (1) + count (2) + per-entry fixed fields (2+1+1+1+1 = 6) + 4 string lengths (8).
+        var total = 16
+        for (parts in encoded) total += 14 + parts[0].size + parts[1].size + parts[2].size + parts[3].size
+        val buffer = ByteBuffer.allocate(total).order(ByteOrder.LITTLE_ENDIAN)
+        buffer.put('K'.code.toByte()).put('R'.code.toByte()).putShort(Snapshot.VERSION.toShort())
+        buffer.putLong(generation).put(LEARN_BATCH.toByte())
+        buffer.put(if (clearFirst) 1.toByte() else 0.toByte())
+        buffer.putShort(encoded.size.toShort())
+        for (i in encoded.indices) {
+            val e = entries[i]
+            val parts = encoded[i]
+            buffer.putShort(parts[0].size.toShort()).put(parts[0])
+            buffer.putShort(parts[1].size.toShort()).put(parts[1])
+            buffer.putShort(e.adjust.toShort())
+            buffer.put(e.flags.toByte())
+            buffer.put(e.target.toByte())
+            buffer.put(e.typed.toByte())
+            buffer.put(e.origin.toByte())
+            buffer.putShort(parts[2].size.toShort()).put(parts[2])
+            buffer.putShort(parts[3].size.toShort()).put(parts[3])
+        }
+        return nativeCall(checkOpen(), buffer.array())?.let(Snapshot::decode)
+    }
+
     /**
      * Asks for the later stage of the snapshot of [generation], when that snapshot said
      * [Snapshot.more] (PLAN §5.5): the full list for the same composition, as stage 1 of the
@@ -212,6 +270,10 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
         private const val LEARN = 12
         private const val REFINE = 13
         private const val LOCK_TEXT = 14
+        private const val LEARN_BATCH = 15
+
+        /** Maximum entries accepted by a single [learnBatch] request (`kMaxLearnBatch`). */
+        const val MAX_LEARN_BATCH = 4096
 
         /** [learn]'s adjustment for a reading that is never offered. */
         const val BLOCKED = 32767
