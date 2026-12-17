@@ -77,6 +77,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.platform.ComposeView
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
@@ -2261,11 +2263,17 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     }
 
     /**
-     * Replaces [request]'s range in the field with [result] when the field is the same one and the
-     * original text is still there; otherwise copies [result] and says so.
-     * Side effects: the replacement, Undo offered until the next key.
+     * Replaces [request]'s range in the field with [result] when AI is still enabled, the field is
+     * unrestricted and unchanged, and both `setSelection` and `commitText` succeed (T18-C01).
+     * Side effects: the replacement, Undo offered until the next key; copies to the clipboard only
+     * when the target field is unrestricted and its text or identity changed meanwhile.
      */
     private fun replaceAi(info: EditorInfo, request: AiRequest, result: String) {
+        if (!settings.ai.enabled || !mayPersonalize || Fields.direct(info.inputType, settings.urlEnglish) ||
+            Fields.sensitive(info.inputType, info.imeOptions)
+        ) {
+            return refresh(0)
+        }
         val ic = currentInputConnection ?: return
         val same = info.packageName == request.app && info.fieldId == request.fieldId &&
             textAt(request.start, request.end) == request.text
@@ -2274,24 +2282,30 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             return showNotice(getString(R.string.ai_changed_copied))
         }
         ic.beginBatchEdit()
-        ic.setSelection(request.start, request.end)
-        ic.commitText(result, 1)
+        val selOk = ic.setSelection(request.start, request.end)
+        val commitOk = if (selOk) ic.commitText(result, 1) else false
         ic.endBatchEdit()
         previousWord = null
-        aiUndo = AiUndo(request.start, request.start + result.length, request.text, result)
+        contextTracker.reset()
+        pendingSelfCursorDelta = 0
+        if (!commitOk) return refresh(0)
+        aiUndo = AiUndo(fieldSerial, request.start, request.start + result.length, request.text, result)
         showNotice(getString(R.string.ai_replaced))
     }
 
-    /** Restores the text an AI replacement took away, if the replacement is still there unchanged. */
+    /** Restores the text an AI replacement took away, if the field, permissions, and replacement still match (T18-C01). */
     private fun undoAi(undo: AiUndo) {
         aiUndo = null
+        if (undo.fieldSerial != fieldSerial || !settings.ai.enabled || !mayPersonalize) return refresh(0)
         val ic = currentInputConnection ?: return
         if (textAt(undo.start, undo.end) == undo.replacement) {
             ic.beginBatchEdit()
-            ic.setSelection(undo.start, undo.end)
-            ic.commitText(undo.original, 1)
+            val selOk = ic.setSelection(undo.start, undo.end)
+            val commitOk = if (selOk) ic.commitText(undo.original, 1) else false
             ic.endBatchEdit()
-            showNotice(getString(R.string.ai_undone))
+            contextTracker.reset()
+            pendingSelfCursorDelta = 0
+            if (commitOk) showNotice(getString(R.string.ai_undone)) else refresh(0)
         } else {
             refresh(0)
         }
@@ -2394,6 +2408,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         // The microphone is never on while the keyboard is away.
         if (voicePanel != null && ::panelHost.isInitialized && panelHost.getChildAt(0) === voicePanel) showKeyboard()
         voicePanel = null
+        voiceFieldSerial = -1
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         if (!locked) Probe.save(this)
     }
@@ -4791,6 +4806,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private fun resetFieldState() {
         mixedUndo = null
         mixedLearned = null
+        aiUndo = null
+        voiceFieldSerial = -1
+        stylusSessionSerial++
         previousWord = null
         contextTracker.reset()
         pendingSelfCursorDelta = 0
@@ -4990,6 +5008,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         japaneseSpeaker?.stop()
         formsView.value = null
         clearDetails()
+        voicePanel = null
+        voiceFieldSerial = -1
         if (!::panelHost.isInitialized || panelHost.getChildAt(0) === keyboard) return
         panelHost.removeAllViews()
         panelHost.addView(keyboard)
@@ -5009,18 +5029,33 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         refresh(0)
         val script = appScript ?: settings.chineseScript
         val height = keyboard.height
+        val hwSerial = fieldSerial
         val panel = ComposeView(this).apply {
             setContent {
                 HandwritingPanel(
                     start = InkLang.forMode(mode, script),
                     chinese = InkLang.chinese(script),
-                    before = { currentInputConnection?.getTextBeforeCursor(InkRecognizer.PRE_CONTEXT, 0)?.toString().orEmpty() },
+                    before = {
+                        if (!mayPersonalize || hwSerial != fieldSerial) ""
+                        else currentInputConnection?.getTextBeforeCursor(InkRecognizer.PRE_CONTEXT, 0)?.toString().orEmpty()
+                    },
                     onText = {
+                        if (hwSerial != fieldSerial) return@HandwritingPanel
                         currentInputConnection?.commitText(it, 1)
+                        contextTracker.reset()
+                        pendingSelfCursorDelta = 0
                         suppressQuickPasteInField(onlyWhenShown = false)
                     },
-                    onSpace = { currentInputConnection?.commitText(" ", 1) },
-                    onBackspace = { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) },
+                    onSpace = {
+                        if (hwSerial != fieldSerial) return@HandwritingPanel
+                        currentInputConnection?.commitText(" ", 1)
+                        contextTracker.reset()
+                    },
+                    onBackspace = {
+                        if (hwSerial != fieldSerial) return@HandwritingPanel
+                        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                        contextTracker.onBackspaceCommitted(1)
+                    },
                     onBack = ::showKeyboard,
                     onDownloaded = { inkModels = null },
                 )
@@ -5033,15 +5068,18 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /** The voice panel while it is shown; leaving it closes the recognizer and the microphone. */
     private var voicePanel: ComposeView? = null
+    /** Field serial captured when [voicePanel] opened; late voice results must match (T23-C01). */
+    private var voiceFieldSerial = -1
 
     /**
      * Opens the voice typing panel in the keys' place (PLAN §12), in the mode's language.
-     * Notes: not in direct or sensitive fields or in incognito mode; the composition is committed
-     * first. Final results are committed as heard and learn nothing.
+     * Notes: not in direct or non-personalizing fields (sensitive, incognito, per-app opt-out,
+     * locked); the composition is committed first. Final results are committed as heard and learn
+     * nothing.
      */
     private fun showVoice() {
         val info = currentInputEditorInfo ?: return
-        if (Fields.direct(info.inputType, settings.urlEnglish) || sensitive || incognito) return showNotice(getString(R.string.voice_off_here))
+        if (Fields.direct(info.inputType, settings.urlEnglish) || !mayPersonalize) return showNotice(getString(R.string.voice_off_here))
         commitComposition()
         refresh(0)
         val script = appScript ?: settings.chineseScript
@@ -5060,17 +5098,24 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             }
         }
         voicePanel = panel
+        voiceFieldSerial = fieldSerial
         panelHost.removeAllViews()
         panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
         updateQuickStrip()
     }
 
-    /** Commits what voice typing heard; Latin words after a Latin word get a space between. */
+    /** Commits what voice typing heard when the session, field, privacy gate and mic permission remain active (T23-C01). */
     private fun commitVoice(text: String) {
+        if (text.isEmpty() || voiceFieldSerial != fieldSerial || voicePanel == null ||
+            !::panelHost.isInitialized || panelHost.getChildAt(0) !== voicePanel || !mayPersonalize ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) return
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
         fun latin(c: Char) = c.isLetterOrDigit() && c.code < LATIN_END
         ic.commitText(if (before.isNotEmpty() && latin(before.last()) && latin(text.first())) " $text" else text, 1)
+        contextTracker.reset()
+        pendingSelfCursorDelta = 0
         suppressQuickPasteInField(onlyWhenShown = false)
     }
 
@@ -5080,6 +5125,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var stylusRecognizer: InkRecognizer? = null
     private val stylusInk = StylusInk()
     private var stylusView: StylusInkView? = null
+    /** Monotonic token invalidating in-flight stylus recognition on field change, session end, or new stroke (T22-C01). */
+    private var stylusSessionSerial = 0
     private val stylusIdle = Runnable { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) recognizeStylus() }
 
     /** The language stylus writing is read in: as the handwriting panel opens ([InkLang.forMode]). */
@@ -5113,13 +5160,17 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             }
         }
         commitComposition()
+        stylusSessionSerial++
         stylusInk.clear()
         return true
     }
 
     /** Collects the pen's strokes; recognition follows a short pause after the pen lifts. */
     override fun onStylusHandwritingMotionEvent(motionEvent: MotionEvent) {
-        if (motionEvent.actionMasked == MotionEvent.ACTION_DOWN) main.removeCallbacks(stylusIdle)
+        if (motionEvent.actionMasked == MotionEvent.ACTION_DOWN) {
+            main.removeCallbacks(stylusIdle)
+            stylusSessionSerial++
+        }
         if (stylusInk.add(motionEvent)) main.postDelayed(stylusIdle, STYLUS_PAUSE_MS)
         stylusView?.invalidate()
     }
@@ -5127,28 +5178,44 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /**
      * Reads what the pen wrote and commits the best candidate, then ends the session.
      * Side effects: commits text; without the model, says where to download it.
+     * Notes: drops late results if the field changed, the session ended, or another stroke started;
+     * omits pre-context whenever [mayPersonalize] is false (T22-C01).
      */
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun recognizeStylus() {
         val strokes = stylusInk.strokes.toList()
         val view = stylusView
+        val startField = fieldSerial
+        val startStylus = stylusSessionSerial
+        val allowCtx = mayPersonalize
         lifecycleScope.launch {
             inkCheck?.join()
+            if (startField != fieldSerial || startStylus != stylusSessionSerial) return@launch
             val lang = stylusLang()
             val here = inkModels?.contains(lang) == true
             if (!here && strokes.isNotEmpty()) Toast.makeText(this@KotomoService, R.string.hw_stylus_needs_model, Toast.LENGTH_LONG).show()
             val text = if (here && strokes.isNotEmpty()) {
-                val before = currentInputConnection?.getTextBeforeCursor(InkRecognizer.PRE_CONTEXT, 0)?.toString().orEmpty()
+                val before = if (allowCtx && mayPersonalize) {
+                    currentInputConnection?.getTextBeforeCursor(InkRecognizer.PRE_CONTEXT, 0)?.toString().orEmpty()
+                } else {
+                    ""
+                }
                 runCatching { inkRecognizer().recognize(lang, strokes, view?.width?.toFloat() ?: 0f, view?.height?.toFloat() ?: 0f, before) }.getOrNull()?.firstOrNull()
             } else {
                 null
             }
-            text?.let { currentInputConnection?.commitText(it, 1) }
+            if (startField != fieldSerial || startStylus != stylusSessionSerial) return@launch
+            text?.let {
+                currentInputConnection?.commitText(it, 1)
+                contextTracker.reset()
+                pendingSelfCursorDelta = 0
+            }
             finishStylusHandwriting()
         }
     }
 
     override fun onFinishStylusHandwriting() {
+        stylusSessionSerial++
         main.removeCallbacks(stylusIdle)
         stylusInk.clear()
         stylusView?.invalidate()
@@ -5234,4 +5301,4 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 private data class AiText(val info: EditorInfo, val text: String, val start: Int, val end: Int)
 
 /** One AI replacement that Undo can take back: the range it now fills and both texts. */
-private data class AiUndo(val start: Int, val end: Int, val original: String, val replacement: String)
+private data class AiUndo(val fieldSerial: Int, val start: Int, val end: Int, val original: String, val replacement: String)
