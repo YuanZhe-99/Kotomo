@@ -78,6 +78,18 @@ unset or point it at a full JDK for `build-mozc.sh`. `run.sh` also runs
 `FuzzyRimeTest` (T08: the private schema, the staged swap, going back to the prebuilt data). and the dictionary tests `DictionaryRimeTest` and `DictionaryPacksTest`; with `KOTOMO_PACKS=1` the latter converts every downloadable dictionary from the files `build-lock.json` pins (they must be in `.deps/`) with the app's own converters and prints counts, time and memory. `DictionaryDownloadTest` (instrumentation) downloads from the real sources and is skipped, not passed, when they cannot be reached. `PLAN.md` §17 lists the interfaces the plan
 asks for that do not exist yet.
 
+**Coverage of the 0.2.2 baselines.** The app baseline covers 313 rows. Of 175 Mixed rows,
+138 have a result in the standalone coordinator baseline. The 37 others cover fuzzy pinyin or
+app-side emoji behavior. The JVM passes `context` only to English. Neither Mixed runner exercises
+the preceding text or a sequence of choices. Both runners flag a regression only when an existing
+PASS becomes a FAIL. A failing new case therefore needs an explicit assertion before it can
+protect ranking ([PLAN §9.11](../../PLAN.md#911-前文与个人选词)).
+
+On Windows with JDK 21, `SettingsRawTest.rawExportRestoresEveryValue` failed on the second
+DataStore write in both the full and isolated debug JVM runs on 2026-12-12. The exception comes
+from `FileMoves.android.kt` in DataStore 1.3.0. The fallback uses `File.renameTo`, which failed
+when the destination existed in a separate Windows check. API 26 and later use another branch.
+
 ## Emulator
 
 ```bash

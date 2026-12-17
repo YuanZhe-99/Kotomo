@@ -136,6 +136,13 @@ copied message's code is offered and typed, the same message marked sensitive of
 `commitContent` delivery; and `ClipboardAppTest.quickPasteKeepsConstantHeightMoreButtonAndSuppressesOnTyping`
 checks constant height, the More button, per-field typing suppression, and fresh offers in a non-empty field.
 
+**Outstanding offers in 0.2.2.** `onClip` checks field eligibility for new clips. `updateQuickStrip`
+and the tap handler do not repeat that check for an existing offer after the field changes.
+On the Android 16 emulator the strip stayed visible when moving from an ordinary field to one
+with `IME_FLAG_NO_PERSONALIZED_LEARNING`. `QuickPaste.offer` also accepts a late result with
+an older timestamp. The field-switch and
+out-of-order image cases are tracked in [PLAN §9.11](../../PLAN.md#911-前文与个人选词).
+
 ## Storage format
 
 The history lives in `files/clipboard/history.kcb` in the app's credential-protected storage.

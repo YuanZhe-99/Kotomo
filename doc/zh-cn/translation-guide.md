@@ -120,6 +120,11 @@ Android 字符串资源中（英文、简体中文、繁体中文和日文），
 | session (of the coordinator) | 会话 |
 | compiled lexicon | 编译后的词库 |
 | learned reading | 已学习的读法 |
+| preceding text | 前文 |
+| language bias | 语言偏置 |
+| candidate retrieval | 候选召回 |
+| reranking | 重排序 |
+| decayed count | 衰减后的计数 |
 | rank lower (a learned reading) | 降低排序 |
 | key correction | 按键纠错 |
 | refine (request of the contract) | 细化 |

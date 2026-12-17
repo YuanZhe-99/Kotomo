@@ -92,6 +92,11 @@ Kotomo 自己保存剪贴板历史：Android 13 起系统最迟在最后一次�
 `QuickPaste` 在复制后 60 秒内提供刚复制的内容，每条剪贴只提供一次；该输入条在 `barContainer` 中与候选栏共占固定
 `bar_height`（`52dp`）单行槽位（键盘高度变化为 `0`，显示时遮蔽顶层自动填充视图）：左侧固定“更多”按钮（打开更多面板并在上方露出完整工具栏），中间为可横向滚动的圆角胶囊芯片，右侧固定关闭按钮。输入它、关闭输入条或复制更新的内容都会全局撤下，同一条剪贴（相同文本或图片摘要与时间）不会再次提供；开始在某个输入框打字或插入内容后（`suppressIn`），当前剪贴会在该输入框静默，避免词间上屏反复回弹，同时已在输入文字的输入框仍可收到新复制内容的推荐，未静默的其他输入框在 60 秒窗口内也可继续收到。对文本，输入条为每个验证码显示一个胶囊，最可能的高亮，然后是复制的文本；在数字输入框中，或整条剪贴就是验证码时，只显示验证码。对图片，仅当当前焦点输入框声明支持兼容的图片 MIME 类型（`EditorInfoCompat.getContentMimeTypes`）且非数字输入框时显示单行缩略图胶囊；点按时通过临时 `FileProvider` URI（`${applicationId}.clipboard.fileprovider`）经由 `InputConnectionCompat.commitContent` 插入。输入条的内容从不写入磁盘。验证码只来自复制的内容：键盘从不读取通知（用户 2026-11-13 决定不做，因为 Android 15 起系统对不受信任的通知监听服务隐去一次性验证码，见 `upstream.md`）。`ClipboardAppTest.aCopiedCodeIsOfferedAndTyped`（CLIP-27）在模拟器上核对文字验证码：复制的短信文字里的验证码会被提供并可输入，标记为敏感的同一段文字什么都不提供；`ClipboardAppTest.aCopiedImageIsSavedAndCommitted`（CLIP-33）核对加密图片记录与 `commitContent` 发送；`ClipboardAppTest.quickPasteKeepsConstantHeightMoreButtonAndSuppressesOnTyping` 核对固定高度、“更多”按钮、按输入框静默与非空输入框接收新复制内容。
 
+**0.2.2 尚在展示的剪贴。** `onClip` 为新剪贴检查当前输入框是否允许接收。换框后，`updateQuickStrip` 和
+点按处理没有对已有推荐重新做这项检查。Android 16 模拟器上，从普通框转到带 `IME_FLAG_NO_PERSONALIZED_LEARNING`
+的输入框后，快捷输入条仍可见。`QuickPaste.offer` 也会接受时间戳较旧、较晚返回的结果。换框和图片
+乱序返回的跟进用例见 [PLAN §9.11](../../PLAN.md#911-前文与个人选词)。
+
 ## 存储格式
 
 历史保存在应用凭据加密存储区内的 `files/clipboard/history.kcb`。Android 备份与设备迁移都排除它

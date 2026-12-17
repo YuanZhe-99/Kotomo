@@ -33,6 +33,11 @@ and Japanese with ML Kit's on-device translation. All three follow the master `a
    ([clipboard.md](clipboard.md)), and so they do the screen's Copy button.
 5. Undo restores the original only while the replacement is still there unchanged.
 
+In 0.2.2 the field restrictions are checked when writing help starts. Code review found that
+`replaceAi` and `undoAi` do not repeat all of them or check whether the editor accepted the
+selection and commit. The field-change and rejected-edit cases in [PLAN §9.11](../../PLAN.md#911-前文与个人选词)
+still need Android tests.
+
 ## Actions
 
 | Action | API |

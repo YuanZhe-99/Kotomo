@@ -40,7 +40,7 @@ All integers are little-endian. A string is a `u16` byte length followed by UTF-
 | 2 | backspace | — | deletes the last character |
 | 3 | clear | — | drops the composition without committing |
 | 4 | options | u8 level (0 conservative, 1 balanced, 2 aggressive); u8 switches; u8 targets; i8 × 3 weights for Chinese, Japanese, English; u16 Japanese fuzzy rules | the switches' bits: 0 pinyin → Japanese, 1 English → Japanese kanji words, 2 English → katakana, 3 cross-language words inside a longer composition (off: only as the whole composition), 4 the field must leave no trace (Mozc converts incognito), 5 abbreviated pinyin: a syllable may be typed by its initial alone anywhere in the composition (version 7). The targets' bits name the languages candidates may be written in: 0 Chinese, 1 Japanese, 2 English; Mixed mode sets all three, Japanese mode only Japanese and takes the cross-language candidates (version 3). A weight says how far the person moved that language's weight from its default, −100…100; each point is worth 40 cost units for that language's candidates. The Japanese fuzzy rules' bits (version 8, all clear by default; an unknown bit is refused): 0 long vowel, 1 small っ, 2 ん, 3 voiced (か/が, さ/ざ, た/だ, は/ば), 4 semi-voiced (は/ぱ, ば/ぱ), 5 small ゃ ゅ ょ, 6 じ/ぢ and ず/づ, 7 ら行 for な行 or だ で ど, 8 ひ/し, 9 loanword spellings, 10 romaji l for r, 11 romaji cu for つ |
-| 5 | context | string: the text before the cursor | candidates in the language that text ends in cost 300 units less (kana, or a Han character with kana before it: Japanese; a Han character otherwise: Chinese; a Latin letter: English). Kept in memory only. The app sends it when a composition starts and never for a field that may leave no trace |
+| 5 | context | string of text before the composition | A final kana or a Han character preceded by kana in the window favors Japanese. Other final Han characters favor Chinese. A final ASCII letter favors English. A trailing space or full stop gives no bias. All candidates in the favored language cost 300 units less. Kept in memory only. |
 | 6 | select | u64: the generation of the snapshot on screen; u16: a candidate's index in it | commits that candidate: the snapshot's commit field holds its text and the composition empties when it covers the whole composition (bit 3 of flags set). For a prefix candidate with bit 3 clear (version 9), only the consumed prefix is dropped and the remaining composition converts afresh. When the engine's last snapshot is another one, or has no such candidate, nothing is committed |
 | 7 | alternatives | u16 begin, u16 end: a byte range of the composition | changes nothing; the snapshot's candidates stand for that span alone, in every language, and its focus fields name the span. A span that is empty, runs past the composition or cuts a locked piece gets the ordinary snapshot |
 | 8 | lock | u64: the generation of the alternatives snapshot; u16: a candidate's index in it, or 0xffff for the letters as typed | locks the span to that reading: the rest converts around it, every candidate holds the locked piece and no later conversion rewrites it. When the engine's last snapshot is another one, is not an alternatives snapshot or has no such candidate, nothing is locked |
@@ -57,9 +57,29 @@ truncated or overlong buffer) gets no snapshot and changes nothing. A compositio
 cannot convert (no letters, or characters other than letters and delimiters) gets a snapshot with
 the composition and no candidates.
 
-Locks belong to the composition: typing on keeps them, set and clear drop them, and a backspace
-that reaches into the last locked piece drops that lock alone. Not in version 4: moving the cursor
-inside the composition and more than one level of undo.
+In 0.2.2 `KotomoService.suggestMixed` samples up to 32 UTF-16 units before the cursor when the
+input length is one, removing the composing suffix if present. `Session::Biased` uses only the
+inferred language. It cannot distinguish two words in that language. `clear` and prefix commits
+leave the previous context in the session. `Coordinator::Convert` applies learned adjustments
+after the engines return their limited lists and before sorting and deduplication. A learned
+reading outside those lists must wait until a later stage finds it.
+
+**Privacy gaps in 0.2.2.** In the app, the coordinator's `mixedOptions` and `japaneseOptions`
+check global incognito, sensitive fields and the first unlock. Code review found that they omit
+the per-app flag in `KotomoService.incognito`. Mixed mode also uses these options to guard
+reading context and recording a choice. On the Android 16 emulator, a per-app opt-out still
+allowed Mixed mode to record a choice and use a pinned reading. The editor's no-learning flag
+prevented that write. Global incognito ignored the pin and left the readings unchanged.
+In a native `Session` test with fake engines, clearing the composition and enabling incognito
+suppressed learned adjustments but left the previous language bias in effect until context was
+replaced. The app can send empty context on the first key.
+
+Locks belong to the composition. Typing on keeps them, set and clear drop them, and a backspace
+that reaches into the last locked piece drops that lock alone. Version 10 has one level of undo.
+`clear` and a switch to incognito both leave the native undo record intact. A later `undo` can
+still return the old input. With commit restoration on, Backspace in a new no-learning field
+ending in the same text restored the previous field's input on the Android 16 emulator
+([PLAN §9.11](../../PLAN.md#911-前文与个人选词)).
 
 A composition of sixteen letters or more is answered in two stages. The snapshot of a key, a
 backspace or a set holds only the best sentence of each target language, without key
@@ -76,16 +96,21 @@ once and some six hundred after the refine request, the ones Chinese mode pages 
 candidates must reach the run's end; when Chinese is a target language, leading non-fuzzy
 complete pinyin syllables (without locks, outside the 16-letter Stage 0 fast path) also add
 syllable-aligned prefix candidates (`flags` bit 3 clear, covering 2–3 syllable non-composed phrases
-and 1st-syllable characters) anchored after top whole-input candidates so picking a prefix commits
-it and keeps the rest composing, while never cutting inside a syllable (`shijian` never yields
-实际). Commits and the readings of one span are answered at once and never set `more`. While one composition is typed the engine remembers the engines' answers, so a key more
-asks only about the spans that end at the new letter; the memory is dropped when the composition
-is empty.
+and 1st-syllable characters). A prefix never cuts inside a syllable (`shijian` never yields 实际).
+The starting cost puts prefixes after the best whole candidates, but a learned or pinned prefix
+can overtake them in 0.2.2. Explicit selection commits the prefix and keeps the remainder
+composing. Committing with punctuation can discard the remainder in `KotomoService.commitMixed`.
+The remainder can request refinement through `more`. A span lookup always clears `more`. With an
+English multi-word candidate, `commit prefix` concatenates piece texts and loses the spaces
+inserted by `FinishEnglish`. While one composition is typed the engine caches answers for spans
+and drops the cache once the composition is empty.
 
 A key that arrives with a touch position near the edge of its key (within 50 units of being as
 close to a neighbouring key: the outer quarter of the key on that side) also gets the composition read with that neighbour: the best
-candidate of at most two such readings is added, marked fuzzy, at its cost plus 2500 and never
-first. Keys without a position convert exactly as typed.
+candidate of at most two such readings is added, marked fuzzy, with a penalty starting at 2500.
+`AddKeyCorrections` keeps an existing first candidate ahead of a correction. An empty list can
+still get a correction as its first item. Lookup uses the neighboring spelling, so blocking a
+correction under the original spelling can miss it. Keys without a position convert as typed.
 
 A last syllable that is still being typed converts too, so the candidates do not vanish between
 two keys. In a Chinese sentence the last letters may be an unfinished pinyin syllable (`shur`,
@@ -177,7 +202,10 @@ The app keeps the generation and stage of the snapshot on screen. A new snapshot
 when its generation is higher, or when the generation is the same and its stage is higher
 (`Replaces` in `core/mixed/snapshot.h`, `Snapshot.replaces` in the app). Anything else is dropped
 unread: a slow answer to an old key never overwrites the answer to a newer one, in every language
-alike. A selection names the generation it was made on for the same reason.
+alike. Version 10 selection carries a generation and an index. Refinement can change what that
+index means within the same generation. The native session selects from its last list. The app's
+`MixedEngine.commit` checks the tapped text separately. On mismatch it clears the composition
+and returns the tapped text without the candidate metadata or any remaining input.
 
 ## The engines behind the coordinator
 

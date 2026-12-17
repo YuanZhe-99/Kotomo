@@ -1,5 +1,7 @@
 # Version history
 
+> Upstream check for planning on 2026-12-12. Build pins unchanged. Mozc 3.35.6354, OpenCC 1.4.2, HeliBoard 4.2, the English word list `ff0cd52b`, Unihan 18.0.0 and CLDR 49.0.0 match upstream. Available updates include librime 1.18.0, JMdict `3.6.2+20261208010459`, CC-CEDICT `2026-12-11T21:45:05Z`, AGP 9.5.3, Gradle 9.9.4, Kotlin 2.5.0, Compose BOM 2026.12.00, Lifecycle 2.11.1 and ML Kit GenAI Prompt 1.0.0.
+
 ## 0.2.2 (2026-12-06)
 
 - Base-lemma preservation on Japanese long press and `Beta` labeling (`Inflection`, `GrammarPatterns`, `JapaneseResolver`, `KotomoService`, `FormsPanel`): long-pressing a Japanese candidate (including suru-nouns such as `紹介` and `勉強`) now preserves the base lemma in the header, primary card, and default `Dict` lookup instead of auto-mutating into `〜する`, adds an optional base/active-form lookup switcher pill in `DictionaryDetailView`, labels `Forms` and `Patterns` as `Beta` with a rule-generated notice, fixes conjugation/deinflection edge cases, and polishes `FormsPanel` layout clearance.

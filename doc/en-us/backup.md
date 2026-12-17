@@ -43,10 +43,24 @@ part checked again by its owner when it is put back.
 2. The preview shows when and by which version it was made and, per part, its size. A part whose
    data on this device changed after the backup's is marked "This device has newer data" and starts
    unticked, so nothing newer is replaced unless the person ticks it.
-3. Before anything changes, the current data of the parts being restored is saved as
-   `files/backup/before-restore.kbak`; "Undo the last restore" puts it back.
+3. Before applying the selected parts, `Backups.restore` tries to write the current data to
+   `files/backup/before-restore.kbak`. This private undo copy is a ZIP without a password, even
+   when it includes the plain export of encrypted learned readings. Clearing learning data does
+   not delete that copy in 0.2.2.
 4. Restoring turns automatic sync off first, so restored data is neither sent nor replaced before
    the person looks at it.
+
+**Settings import in 0.2.2.** `SettingsStore.importRaw` rejects a missing `values` object, but
+builds a replacement from just the entries it can decode. On the Android 16 emulator a `values`
+object containing only a malformed integer entry returned success and removed the previous
+incognito setting. Valid exports including unknown keys of supported types round-tripped.
+
+**Undo limitations in 0.2.2.** The undo path reuses import. Merging the previous learned readings
+cannot remove newly imported ones. `restore` ignores failure to save the undo copy, and `undo`
+can return success after a part fails to restore. Sync downloads restore one part at a time,
+replacing the same undo copy. On upload the local timestamp is sampled again after sending,
+so a change made during the transfer can be marked as already sent. The proposed checks are in
+[PLAN §9.11](../../PLAN.md#911-前文与个人选词).
 
 ## Automatic backups
 

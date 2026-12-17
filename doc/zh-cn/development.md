@@ -61,6 +61,15 @@ librime、英文库与协调层的库（`libkotomo_core.so`），编译跨语言
 JetBrains 运行时没有，运行 `build-mozc.sh` 时不要设置 `JAVA_HOME`，或让它指向完整的 JDK。
 `run.sh` 还运行 `FuzzyRimeTest`（T08：不学习的方案、暂存部署的换入、回到预编译数据）以及词库测试 `DictionaryRimeTest` 与 `DictionaryPacksTest`；`KOTOMO_PACKS=1` 时后者用应用自己的转换器把 `build-lock.json` 锁定的文件（须在 `.deps/` 中）转换为每个可下载的词库，并打印计数、耗时与内存。`DictionaryDownloadTest`（插桩测试）从真实的来源下载，来源无法连接时记为跳过而不是通过。`PLAN.md` §17 列出了计划要求、但尚不存在的接口。
 
+**0.2.2 的基线覆盖。** 应用基线覆盖 313 行。175 行混合用例中有 138 行在独立协调层基线里有结果，另外 37 行
+涉及模糊拼音或应用侧的 Emoji 行为。JVM 只把 `context` 传给英文引擎，两条混合路线都没测前文和连续选词。
+两个运行器都只把已有的 PASS 变成 FAIL 判为回退，因此新增用例首次失败需要独立断言才能保护排序
+（见 [PLAN §9.11](../../PLAN.md#911-前文与个人选词)）。
+
+2026-12-12 在 Windows、JDK 21 上，`SettingsRawTest.rawExportRestoresEveryValue` 在整套和单独运行的 debug JVM
+测试中都在第二次写 DataStore 时失败。异常来自 DataStore 1.3.0 的 `FileMoves.android.kt`。它的兼容分支使用
+`File.renameTo`，在 Windows 单独核对时，目标文件已存在就会失败。API 26 及以上使用另一条分支。
+
 ## 模拟器
 
 ```bash

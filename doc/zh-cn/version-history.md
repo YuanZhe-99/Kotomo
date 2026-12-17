@@ -1,5 +1,7 @@
 # 版本历史
 
+> 2026-12-12 规划时核对了上游，构建锁定版本未变。Mozc 3.35.6354、OpenCC 1.4.2、HeliBoard 4.2、英文词表 `ff0cd52b`、Unihan 18.0.0 和 CLDR 49.0.0 与上游一致。可用的更新包括 librime 1.18.0、JMdict `3.6.2+20261208010459`、CC-CEDICT `2026-12-11T21:45:05Z`、AGP 9.5.3、Gradle 9.9.4、Kotlin 2.5.0、Compose BOM 2026.12.00、Lifecycle 2.11.1 和 ML Kit GenAI Prompt 1.0.0。
+
 ## 0.2.2（2026-12-06）
 
 - 日语长按保留原型与 `Beta` 标识（`Inflection`、`GrammarPatterns`、`JapaneseResolver`、`KotomoService`、`FormsPanel`）：长按日语候选（包括 `紹介`、`勉強` 等サ变动词名词）时，顶栏、主卡片和默认 `Dict` 词典查询保持原始原型而不自动改写为 `〜する`，在 `DictionaryDetailView` 中增加原型/当前变形查询切换胶囊，将“活用”与“句式”标示为 `Beta` 并补充规则生成提示，修复活用变形与词干还原边界问题，并优化 `FormsPanel` 布局间距。

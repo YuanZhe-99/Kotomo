@@ -7,6 +7,25 @@
 | Android tablets and foldables | P1 code in place (not yet run on a device): window size classes, a centred maximum width, keys below the hinge when half-folded, split halves and two space bars beside a vertical hinge (unit-tested). 2026-11-13 on the emulator with `wm size`/`wm density` (2560×1600 and 1600×2560 at 320 dpi, 2208×1840 at 420 dpi): the letters split into two halves at the sides (g and v on both, as designed) over a full-width bottom row; screenshots looked at, light only. Not run on a tablet, a foldable or with a real hinge. |
 | Desktop hosts (Linux, macOS) | Build and test the engines and the app; the development host is x86_64 Linux (Debian 13). Never a product target. |
 
+## Q11 baseline review (2026-12-12)
+
+The review used `main` at `4ebc5c8` and a local 0.2.2 debug APK (`versionCode` 12, `arm64-v8a`,
+SHA-256 `633932765945db2392af0fdb36fc9721a7adb91df54c16b3cd6179050e59f69c`). A fresh Android 16
+emulator (API 36) ran the existing APK with `adb shell am instrument` and `AndroidJUnitRunner`.
+The extra checks used temporary instrumentation and synthetic data. Each row below records the
+behavior of 0.2.2. The proposed fixes and regression cases are in [PLAN §9.11](../../PLAN.md#911-前文与个人选词).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Windows, JDK 21, `gradlew.bat --offline :app:testDebugUnitTest` | FAIL | 333 passed, 8 host-only tests skipped, 1 failed. `SettingsRawTest` also failed alone on file replacement before the restore assertion ([development](development.md)). |
+| Debian arm64, `g++ -std=c++20`, `core/mixed/tests` | PASS | 257 checks in 11 executables using fake engines. Extra session probes found issues with learned prefixes, correction, selection across stages, English spacing and undo. |
+| Existing emulator controls | PASS | 4/4 covering `BackupRestoreTest`, Mixed learning with the editor flag and manual ranking, selecting a prefix with the panel open, and quick-paste suppression while typing. |
+| Additional emulator controls | PASS | 5 distinct checks. The editor flag stopped recording. Global incognito ignored a pin and kept learning unchanged. Unpinned punctuation, Japanese panel selection with both emoji switches off, and settings export/import with unknown keys worked. |
+| Field boundaries (T12-C02 to C04) | FAIL | 4 checks. Per-app no-learning still recorded a choice and used a pre-existing pin. With commit restoration enabled, Backspace restored the previous composition in a new no-learning field with the same suffix. An existing quick-paste strip remained visible after switching to a no-learning field. |
+| Candidate selection (T09-P01, P03, P05) | FAIL | 3 checks. A pinned prefix followed by punctuation lost the remaining input. With Japanese emoji off and Mixed emoji on, selecting the fourth word in the expanded Japanese list inserted an emoji. Switching a 9-key composition to English erased the input. |
+| Restore and clear (T19-L03, L04, S02) | FAIL | 3 checks. Undo returned success but kept an imported reading. After restoring encrypted learning and clearing it, the internal undo ZIP still contained a readable test entry. A settings import with only an invalid integer entry succeeded and removed the previous incognito key. |
+| Full conversion corpus, physical device, latency, memory, release and G0–G5 | NOT_RUN | The emulator checks cover behavior only. No release or gate was evaluated. |
+
 ## Repository
 
 Verified on the development host, x86_64 Linux (Debian 13, JDK 21.0.13), from a fresh clone on 2026-11-10:

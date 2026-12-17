@@ -45,7 +45,10 @@ coordinator for Japanese candidates only and adds the cross-language ones to Moz
 `pinyin_to_kanji`, `english_to_kanji` and `english_to_katakana` all off, and no
 `japanese.fuzzy.*` rule on, it does not ask at all.
 `readings` shows a cross-language Japanese candidate's reading next to it in the candidate bar.
-Not read yet: `pinyin_to_katakana` in either mode (no data maps pinyin to katakana words).
+Neither mode reads `pinyin_to_katakana` yet (no data maps pinyin to katakana words).
+In 0.2.2 the Japanese settings page saves `japanese.cross.emoji`, but the keyboard checks
+`mixed.cross.emoji` in every mode. The Japanese panel lists words without the emoji inserted in
+the bar, yet a whole-candidate tap or long press uses the same position in the bar.
 The table lists every key.
 
 | Key | Type | Default | Setting |
@@ -237,22 +240,37 @@ members are kept, a newer format version is never lowered, a damaged file is mov
 | `format_version` | int | this build writes `1` |
 | `updated_utc_ms` | long | time of the last change, UTC milliseconds |
 | `readings` | list | one object per learned reading |
-| reading: `input` | string | the letters typed, lower case, without spaces |
+| reading: `input` | string | ASCII letters only, folded to lower case, with spaces and apostrophes removed |
 | reading: `text` | string | what they were committed as |
-| reading: `count` | int | how often it was chosen |
+| reading: `count` | int | integer remaining after decay and the latest use, capped at 1000 |
 | reading: `used_utc_ms` | long | when it was last chosen, UTC milliseconds |
 | reading: `rank` | string | absent, or what the person decided: `demoted`, `blocked`, `pinned` |
 
-A commit in Mixed mode records the whole input's reading and, when the candidate has several
-pieces, each piece's. Each use lowers the reading's cost in the engine by 3000 units, up to three
-uses; the effect halves every 30 days since the last use and ends below a fifth of a use. A
-demoted reading costs 3000 more, a blocked one is never offered, a pinned one always leads. At
-most 2000 readings are kept; the weakest unranked ones go first. Nothing is recorded in a
-sensitive field, a field that asks for no personalized learning, incognito mode or before the
-first unlock, and there the engine ignores what was learned. Backspace right after a commit takes
-its learning back with it. Privacy → Learned readings lists them with Rank lower, Never offer,
-Keep first, Reset and Delete; Privacy → Clear learning data empties the file. The file is plain
-JSON in the app's private storage and never leaves the device.
+`KotomoService.commitMixed` records the matched candidate for the input it consumed and each
+distinct piece reading. A prefix picked from the bar teaches only the prefix. The segment panel's
+separate `commitMixedPrefix` path skips this update in 0.2.2. A successful restore with
+`keys.backspace_restores_commit` also undoes the learning. Ordinary deletion leaves it in place.
+
+**Counting defect in 0.2.2.** At a commit, `Learned.committed` halves the old count for every
+30 days elapsed, adds one and truncates to an integer. Starting at one, even a millisecond later
+the result is just below two and goes back to one. Five picks a second apart still give one.
+When computing the adjustment, each remaining use saves 3000 cost units, up to three uses.
+Below 0.2 uses the adjustment is zero. Rank lower adds 3000, Never offer filters a match and Keep
+first subtracts 20000. These rules act on candidates already found, so even Keep first can miss
+the initial list ([engine contract](engine-contract.md), [PLAN §9.11](../../PLAN.md#911-前文与个人选词)).
+
+The store targets 2000 readings and evicts the weakest ones without a manual rank first. The
+no-learning rules cover sensitive fields, global and per-app incognito mode and the time before
+first unlock. See the [engine contract](engine-contract.md) for a gap in per-app enforcement.
+Privacy → Learned readings also offers Reset and Delete. Privacy → Clear learning data empties
+the file. By default it is plain JSON in private storage. [Backups and sync](backup.md) use
+the export format when the person includes learned readings.
+
+**Limits in 0.2.2.** The page lists only the 200 most recently used readings. Older manual ranks
+can still affect suggestions. Several readings of the same input can be pinned. Undo restores
+the old values of the chosen keys, so it can reverse a subsequent edit to the same key and misses
+an unrelated reading evicted at capacity. Merging compares only `used_utc_ms`. A later use in an
+import can replace a more recent manual decision made locally.
 
 With `privacy.learned_encrypted` on (off by default, ADR-013) the same JSON text is kept sealed in
 `files/keyboard/learned.kenc` instead, and `learned.json` is deleted:
@@ -279,9 +297,11 @@ offset  size  content
 
 Privacy → Learned readings also exports and imports. An export is the JSON text above, never
 sealed (the key cannot leave the device), in a file the person chooses. An import reads such a
-file (at most 4 MB) and merges it: a reading this device does not have is added, one both have
-keeps the copy used later, and at most 2000 stay; a file that is not this format changes
-nothing.
+file (at most 4 MB) and merges it. It adds missing readings and keeps the more recently used
+copy of each shared reading. The v1 reader accepts an empty JSON object as zero readings.
+It checks input and output lengths on read only (256 UTF-16 units each). If a merge leaves more
+than 2000 manually ranked entries, the writer saves all of them in input and text order, but the
+reader keeps only the first 2000 valid entries. See [PLAN §9.11](../../PLAN.md#911-前文与个人选词).
 
 ## Direct Boot
 
