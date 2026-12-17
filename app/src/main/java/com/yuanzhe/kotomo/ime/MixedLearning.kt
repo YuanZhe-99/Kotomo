@@ -679,22 +679,41 @@ class MixedLearning internal constructor(private val file: File, private val sea
         return read ?: Learned()
     }
 
-    /** Writes [snapshot] in the form in force and then deletes the other form (writer thread). */
-    private fun save(snapshot: Learned, nowUtcMs: Long) {
-        if (newer) return
+    /** Writes [snapshot] in the form in force and then deletes the other form (writer thread). Returns true only on full success. */
+    private fun save(snapshot: Learned, nowUtcMs: Long): Boolean {
+        if (newer) return false
         val text = LearnedFormat.write(snapshot, nowUtcMs)
-        if (encrypted) {
-            val bytes = runCatching { LearnedSeal.seal(text, key()) }.getOrNull() ?: return
-            if (writeAtomically(sealed, bytes)) file.delete()
-        } else if (writeAtomically(file, text)) {
-            sealed.delete()
+        return if (encrypted) {
+            val bytes = runCatching { LearnedSeal.seal(text, key()) }.getOrNull() ?: return false
+            if (!writeAtomically(sealed, bytes)) false else (!file.exists() || file.delete())
+        } else {
+            if (!writeAtomically(file, text)) false else (!sealed.exists() || sealed.delete())
         }
     }
 
-    /** Forgets every reading, keeping only the file's unknown members. */
+    /** Forgets every reading, keeping only the file's unknown members (async disk write). */
     fun clear() {
         epoch++
         update { it.copy(readings = emptyMap()) }
+    }
+
+    /**
+     * Synchronously writes an empty reading map (keeping unknown members) and verifies the opposite
+     * file is removed (T19-L04). Must be called off the main/key thread.
+     * Returns: true only when the cleared file was durably written; false on failure (caller must
+     * not report success).
+     */
+    fun clearNow(): Boolean {
+        epoch++
+        val empty = state.value.copy(readings = emptyMap())
+        val ok = runCatching {
+            writer.submit<Boolean> {
+                val now = maxOf(updatedUtcMs + 1L, System.currentTimeMillis())
+                save(empty, now).also { if (it) updatedUtcMs = now }
+            }.get()
+        }.getOrDefault(false)
+        if (ok) state.value = empty
+        return ok
     }
 
     companion object {

@@ -43,10 +43,12 @@ part checked again by its owner when it is put back.
 2. The preview shows when and by which version it was made and, per part, its size. A part whose
    data on this device changed after the backup's is marked "This device has newer data" and starts
    unticked, so nothing newer is replaced unless the person ticks it.
-3. Before applying the selected parts, `Backups.restore` tries to write the current data to
-   `files/backup/before-restore.kbak`. This private undo copy is a ZIP without a password, even
-   when it includes the plain export of encrypted learned readings. Clearing learning data does
-   not delete that copy in 0.2.2.
+3. Before applying the selected parts, `Backups.restore` writes the current data to
+   `files/backup/before-restore.kbak`, sealed with AES-256-GCM using the Android Keystore key
+   `kotomo_backup_undo` (magic `"KUND"`, container version 1, `T19-L04`). If writing or sealing the
+   undo copy fails, the restore aborts without modifying existing data (`T19-L03`). Clearing
+   learning data synchronously scrubs the `learned` module from `before-restore.kbak` (deleting the
+   file if no other module remains) while leaving other undoable modules and external backups intact.
 4. Restoring turns automatic sync off first, so restored data is neither sent nor replaced before
    the person looks at it.
 
@@ -57,12 +59,13 @@ mutating DataStore. Any invalid entry rejects the entire import and leaves exist
 (including privacy flags) untouched. Valid exports containing unknown keys of supported wire types
 still round-trip.
 
-**Undo limitations in 0.2.2.** The undo path reuses import. Merging the previous learned readings
-cannot remove newly imported ones. `restore` ignores failure to save the undo copy, and `undo`
-can return success after a part fails to restore. Sync downloads restore one part at a time,
-replacing the same undo copy. On upload the local timestamp is sampled again after sending,
-so a change made during the transfer can be marked as already sent. The proposed checks are in
-[PLAN §9.11](../../PLAN.md#911-前文与个人选词).
+**Undo and sync invariants (`T19-L03`–`T19-L05`).** `Backups.undo` restores learned readings with
+exact replacement (`MixedLearning.restoreExact`) so newly imported entries are removed while
+preserving commits or manual rank edits made after the restore began. If any module fails to undo,
+only the failed modules remain in `before-restore.kbak` for retry and `undo` returns `false`. Sync
+uploads record the timestamp sampled at `collect` (not after `put`) so edits made during transfer
+stay queued for the next sync, and sync downloads combine all received modules into a single
+`restore` call so one undo covers the entire batch.
 
 ## Automatic backups
 

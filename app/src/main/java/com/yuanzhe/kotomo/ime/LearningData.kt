@@ -27,19 +27,33 @@ object LearningData {
     }
 
     /**
-     * Clears the learning data.
-     * Side effects: deletes librime's user dictionaries and Mozc's profile, empties Mixed mode's
-     * learned readings, rewrites the keyboard memory; [done] runs on the main thread afterwards.
+     * Clears the learning data and invokes [done] on the main thread afterwards.
+     * Notes: preserves compatibility with callers that do not check the result; prefer [clearChecked].
      */
-    fun clear(context: Context, done: () -> Unit) {
+    fun clear(context: Context, done: () -> Unit) = clearChecked(context) { done() }
+
+    /**
+     * Clears all learning data synchronously off the main thread, including scrubbing learned
+     * readings from the private backup undo copy (`before-restore.kbak`, T19-L04).
+     * Side effects: deletes librime's user dictionaries and Mozc's profile, empties Mixed mode's
+     * learned readings, scrubs the undo snapshot, rewrites keyboard memory; invokes [done] on the
+     * main thread with `true` only when clearing MixedLearning and scrubbing the undo copy succeeded.
+     */
+    fun clearChecked(context: Context, done: (Boolean) -> Unit) {
         val app = context.applicationContext
-        KeyboardMemory.get(app).update(::forget)
-        MixedLearning.get(app).clear()
         val main = Handler(Looper.getMainLooper())
-        keyboard?.let { return it(done) }
+        KeyboardMemory.get(app).update(::forget)
         background.execute {
-            deleteFiles(app)
-            main.post(done)
+            val learnedOk = MixedLearning.get(app).clearNow()
+            val undoOk = com.yuanzhe.kotomo.backup.Backups.scrubLearningUndo(app)
+            val ok = learnedOk && undoOk
+            val active = keyboard
+            if (active != null) {
+                active { main.post { done(ok) } }
+            } else {
+                deleteFiles(app)
+                main.post { done(ok) }
+            }
         }
     }
 

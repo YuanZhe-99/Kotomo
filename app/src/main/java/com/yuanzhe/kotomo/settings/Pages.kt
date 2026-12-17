@@ -707,7 +707,9 @@ internal fun PrivacyPage(settings: Settings, store: SettingsStore, open: (Page) 
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
-                    LearningData.clear(context) { cleared = true }
+                    LearningData.clearChecked(context) { ok ->
+                        if (ok) cleared = true else android.widget.Toast.makeText(context, R.string.learned_file_failed, android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }) { Text(stringResource(R.string.learning_clear)) }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.learning_clear_cancel)) } },

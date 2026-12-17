@@ -1,6 +1,8 @@
 package com.yuanzhe.kotomo.backup
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import com.yuanzhe.kotomo.dictionary.DictionaryStore
 import com.yuanzhe.kotomo.ime.KeyboardMemory
 import com.yuanzhe.kotomo.ime.MemoryFormat
@@ -14,6 +16,90 @@ import com.yuanzhe.kotomo.settings.writeAtomically
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Seals the private internal undo snapshot (`files/backup/before-restore.kbak`) with AES-256-GCM
+ * (Keystore alias `kotomo_backup_undo`, magic `"KUND"`, container v1) so encrypted learned readings
+ * are never left on disk as a plaintext ZIP (T19-L04).
+ */
+internal object BackupUndoSeal {
+    const val CONTAINER = 1
+    private val MAGIC = "KUND".toByteArray(Charsets.US_ASCII)
+    private const val IV = 12
+    private const val TAG_BITS = 128
+    private const val CIPHER = "AES/GCM/NoPadding"
+    private const val KEY_ALIAS = "kotomo_backup_undo"
+
+    /** Returns the container version if [bytes] begins with magic `"KUND"`, else null. */
+    fun container(bytes: ByteArray): Int? =
+        if (bytes.size > MAGIC.size + 1 + IV && bytes.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) bytes[MAGIC.size].toInt() else null
+
+    /** Encrypts and frames [plain] with a fresh random IV and AAD over the 5-byte header. */
+    fun seal(plain: ByteArray, key: SecretKey): ByteArray {
+        val head = MAGIC + byteArrayOf(CONTAINER.toByte())
+        val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, key) }
+        cipher.updateAAD(head)
+        return head + cipher.iv + cipher.doFinal(plain)
+    }
+
+    /** Decrypts a framed container of version [CONTAINER]; throws on wrong key or tampering. */
+    fun open(bytes: ByteArray, key: SecretKey): ByteArray {
+        val head = MAGIC.size + 1
+        val cipher = Cipher.getInstance(CIPHER)
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, bytes, head, IV))
+        cipher.updateAAD(bytes, 0, head)
+        return cipher.doFinal(bytes, head + IV, bytes.size - head - IV)
+    }
+
+    /** Returns or creates the Android Keystore AES-256-GCM key for private undo snapshots. */
+    fun keystoreKey(): SecretKey {
+        val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keystore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    /**
+     * Removes [module] from the private undo file [file] while keeping all other undoable modules
+     * intact and re-sealed; deletes [file] if no modules remain or if it cannot be decoded (T19-L04).
+     * Returns: false only if an I/O or key error prevents writing/deleting the scrubbed file.
+     */
+    fun scrubModule(file: File, module: BackupModule, keyProvider: () -> SecretKey): Boolean {
+        if (!file.exists()) return true
+        if (!file.isFile) return false
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return false
+        val plain = when (val v = container(bytes)) {
+            null -> bytes // legacy unsealed undo snapshot
+            CONTAINER -> runCatching { open(bytes, keyProvider()) }.getOrNull()
+            else -> null
+        } ?: return file.delete() || !file.exists()
+        val content = runCatching { BackupFormat.unpack(plain, null) }.getOrNull()
+            ?: return file.delete() || !file.exists()
+        val prefix = module.key + "/"
+        if (module !in content.manifest.modules && content.files.keys.none { it.startsWith(prefix) }) {
+            // Re-seal legacy plaintext files on touch only if needed; already clean of [module].
+            return true
+        }
+        val remainingModules = content.manifest.modules - module
+        val remainingFiles = content.files.filterKeys { !it.startsWith(prefix) }
+        if (remainingModules.isEmpty()) return file.delete() || !file.exists()
+        val updated = BackupContent(content.manifest.copy(modules = remainingModules), remainingFiles)
+        val sealed = runCatching { seal(BackupFormat.pack(updated, null), keyProvider()) }.getOrNull() ?: return false
+        return writeAtomically(file, sealed)
+    }
+}
 
 /** One module of a backup next to what this device holds, for the restore preview. */
 data class ModulePreview(val module: BackupModule, val inBackup: ModuleInfo, val onDeviceUtcMs: Long?) {
@@ -117,14 +203,22 @@ class Backups(context: Context) {
         }
     }
 
-    /** Writes [content] to the private undo snapshot file; returns false on I/O failure. */
-    internal fun writeUndo(content: BackupContent): Boolean =
-        writeAtomically(before, BackupFormat.pack(content, null))
+    /** Writes [content] sealed to the private undo snapshot file; never falls back to plaintext (T19-L04). */
+    internal fun writeUndo(content: BackupContent): Boolean {
+        val sealed = runCatching { BackupUndoSeal.seal(BackupFormat.pack(content, null), BackupUndoSeal.keystoreKey()) }.getOrNull()
+            ?: return false
+        return writeAtomically(before, sealed)
+    }
 
-    /** Reads the private undo snapshot file, or null when missing or damaged. */
+    /** Reads the private undo snapshot file (sealed or legacy unsealed), or null when missing/damaged. */
     internal fun readUndo(): BackupContent? {
         val bytes = runCatching { before.readBytes() }.getOrNull() ?: return null
-        return runCatching { BackupFormat.unpack(bytes, null) }.getOrNull()
+        val plain = when (BackupUndoSeal.container(bytes)) {
+            null -> bytes // legacy pre-v0.3.0 unsealed file
+            BackupUndoSeal.CONTAINER -> runCatching { BackupUndoSeal.open(bytes, BackupUndoSeal.keystoreKey()) }.getOrNull() ?: return null
+            else -> return null
+        }
+        return runCatching { BackupFormat.unpack(plain, null) }.getOrNull()
     }
 
     private val before get() = File(app.filesDir, BEFORE)
@@ -181,7 +275,12 @@ class Backups(context: Context) {
             BackupModule.LEARNED -> listOf(File(files, "keyboard/learned.json"), File(files, "keyboard/learned.kenc"))
             BackupModule.MEMORY -> listOf(File(files, "keyboard/memory.json"))
         }
-        return paths.filter { it.isFile }.maxOfOrNull { it.lastModified() }
+        val disk = paths.filter { it.isFile }.maxOfOrNull { it.lastModified() }
+        if (m == BackupModule.LEARNED) {
+            val mem = learning.updatedUtcMs.takeIf { it > 0L }
+            return listOfNotNull(disk, mem).maxOrNull()
+        }
+        return disk
     }
 
     private fun versionName(): String = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
@@ -196,5 +295,9 @@ class Backups(context: Context) {
         private const val BEFORE = "backup/before-restore.kbak"
         private const val RESTORE_STARTED = "restore_started_utc_ms"
         private val IMAGE = Regex("[A-Za-z0-9_-]{1,64}\\.png")
+
+        /** Scrubs learned readings from the private undo snapshot file without affecting other modules (T19-L04). */
+        internal fun scrubLearningUndo(context: Context): Boolean =
+            BackupUndoSeal.scrubModule(File(context.applicationContext.filesDir, BEFORE), BackupModule.LEARNED, BackupUndoSeal::keystoreKey)
     }
 }

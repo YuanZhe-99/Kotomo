@@ -422,6 +422,7 @@ object Sync {
             val up = mutableSetOf<BackupModule>()
             val down = mutableSetOf<BackupModule>()
             val conflicts = mutableSetOf<BackupModule>()
+            val downloads = mutableListOf<Triple<BackupModule, BackupContent, String>>()
             for (m in BackupModule.entries.filter { it in c.modules && it in backups.available() }) {
                 val copy = remote.get(SyncFormat.fileOf(m))
                 val copySha = copy?.let(SyncFormat::sha256)
@@ -435,9 +436,13 @@ object Sync {
                     SyncAction.NONE -> Unit
                     SyncAction.CONFLICT -> conflicts += m
                     SyncAction.UPLOAD -> {
-                        val bytes = BackupFormat.pack(backups.collect(setOf(m)), null)
+                        val snap = backups.collect(setOf(m))
+                        // T19-L05: record the timestamp sampled at collect, not after put, so edits
+                        // made during upload remain pending on the next sync.
+                        val sampledUtc = snap.manifest.modules[m]?.updatedUtcMs ?: 0L
+                        val bytes = BackupFormat.pack(snap, null)
                         remote.put(SyncFormat.fileOf(m), bytes)
-                        state = state.copy(modules = state.modules + (m to ModuleSync(backups.updated(m) ?: 0, SyncFormat.sha256(bytes))))
+                        state = state.copy(modules = state.modules + (m to ModuleSync(sampledUtc, SyncFormat.sha256(bytes))))
                         up += m
                     }
                     SyncAction.DOWNLOAD -> {
@@ -446,11 +451,29 @@ object Sync {
                         } catch (e: BackupException) {
                             throw SyncException(SyncProblem.DAMAGED, e)
                         }
-                        if (m in backups.restore(content, setOf(m))) {
-                            state = state.copy(modules = state.modules + (m to ModuleSync(backups.updated(m) ?: 0, copySha!!)))
-                            down += m
-                        }
+                        downloads += Triple(m, content, copySha!!)
                     }
+                }
+            }
+            if (downloads.isNotEmpty()) {
+                // T19-L05: apply all downloaded modules in one restore so one undo snapshot covers the whole batch.
+                val combinedModules = LinkedHashMap<BackupModule, ModuleInfo>()
+                val combinedFiles = LinkedHashMap<String, ByteArray>()
+                val shas = HashMap<BackupModule, String>()
+                for ((m, content, sha) in downloads) {
+                    val info = content.manifest.modules[m] ?: continue
+                    combinedModules[m] = info
+                    content.of(m).forEach { (name, bytes) -> combinedFiles["${m.key}/$name"] = bytes }
+                    shas[m] = sha
+                }
+                val combined = BackupContent(
+                    BackupManifest(BackupFormat.VERSION, System.currentTimeMillis(), downloads.first().second.manifest.appVersion, combinedModules),
+                    combinedFiles,
+                )
+                val restored = backups.restore(combined, combinedModules.keys)
+                for (m in restored) {
+                    state = state.copy(modules = state.modules + (m to ModuleSync(backups.updated(m) ?: 0L, shas.getValue(m))))
+                    down += m
                 }
             }
             saveState(context, state.copy(conflicts = conflicts, lastUtcMs = System.currentTimeMillis()))
