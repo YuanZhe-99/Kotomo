@@ -1302,12 +1302,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * and conflict-free action pills (`→ 日` / `→ 中`, Forget, Forms).
      * Notes: main thread, from what the last engine update carried; Mozc POS/forms arrive later.
      */
-    private fun showDetails(index: Int) {
-        val text = candidates.getOrNull(index) ?: return
+    private fun showDetails(index: Int, overrideText: String? = null) {
+        val text = overrideText ?: candidates.getOrNull(index) ?: return
         val rimeIndex = rimeIndexes.getOrElse(index) { index }
         val chinese = usesRime && !direct
         val rime = if (chinese && rimeIndex >= 0) rimeCandidates.getOrNull(rimeIndex) else null
-        val emoji = text in emojiShown || (chinese && rimeIndex == Candidates.EMOJI)
+        val emoji = overrideText == null && (text in emojiShown || (chinese && rimeIndex == Candidates.EMOJI))
         if (mode == Mode.MIXED && !direct) {
             val mixedCandidate = mixedIndexes.getOrNull(index)?.takeIf { it >= 0 }
                 ?.let { mixedSnapshot?.candidates?.getOrNull(it) }
@@ -1498,7 +1498,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             showMixedDetails(index, candidate.text, candidate, focusPiece = piece)
             return
         }
-        val focus = segmentFocus ?: return showDetails(index)
+        val focus = segmentFocus ?: return run {
+            val jp = japaneseCandidates.getOrNull(index) ?: return
+            // T09-P03: index Japanese panel items directly so spliced emoji in `candidates` cannot shift them.
+            showDetails(index, overrideText = jp.text)
+        }
         val seg = japaneseSegments.getOrNull(focus) ?: return
         val cand = Candidates.segment(seg).getOrNull(index) ?: return
         val token = ++detailsToken
@@ -4379,7 +4383,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private fun pickSegment(index: Int) {
         clearDetails()
         if (mode == Mode.MIXED) return pickMixedPiece(index)
-        val focus = segmentFocus ?: return run { showKeyboard(); pick(index) }
+        val focus = segmentFocus ?: return run {
+            val jp = japaneseCandidates.getOrNull(index) ?: return
+            // T09-P03: commit the panel's own Japanese candidate directly, bypassing emoji-spliced `candidates`.
+            leaveChosen(false)
+            commitJapaneseLiteral(jp.text)
+        }
         val segment = japaneseSegments.getOrNull(focus) ?: return
         val surface = Candidates.segment(segment).getOrNull(index)?.text ?: return
         if (focus == japaneseSegments.lastIndex) showKeyboard()
@@ -4580,8 +4589,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * emoji suggestions are on and the field is not sensitive.
      * Returns: up to three emoji, best first.
      */
-    private fun emojiFor(typed: String): List<String> =
-        if (direct || !settings.mixed.cross.emoji) emptyList() else Candidates.emoji(emojiIndex, typed, emojiMappings())
+    private fun emojiFor(typed: String): List<String> {
+        // T09-P03: honor Japanese mode's own emoji switch instead of Mixed mode's.
+        val enabled = if (mode == Mode.JAPANESE) settings.japanese.emoji else settings.mixed.cross.emoji
+        return if (direct || !enabled) emptyList() else Candidates.emoji(emojiIndex, typed, emojiMappings())
+    }
 
     /** Main thread: the person's word → emoji mappings, parsed once per change of the setting. */
     private var mappings: Pair<String, Map<String, List<String>>> = "" to emptyMap()
