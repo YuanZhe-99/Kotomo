@@ -100,8 +100,9 @@ applied every prefix candidate is clamped to at least the best whole-input candi
 selection commits the prefix and keeps the remainder composing. Committing with punctuation when
 only a prefix matched appends the unconsumed remainder before the punctuation so no letters are lost.
 The remainder can request refinement through `more`. A span lookup always clears `more`. With an
-English multi-word candidate, `commit prefix` concatenates piece texts and loses the spaces
-inserted by `FinishEnglish`. While one composition is typed the engine caches answers for spans
+English multi-word candidate, `commit prefix` preserves the spaces inserted by `FinishEnglish`
+between committed pieces and before the remaining piece, so staged commits match a single whole
+commit (`T09-P02`). While one composition is typed the engine caches answers for spans
 and drops the cache once the composition is empty.
 
 A key that arrives with a touch position near the edge of its key (within 50 units of being as

@@ -326,14 +326,37 @@ Snapshot Session::Handle(const Request& request) {
       if (answers_last && last_focus_end_ == 0 && request.shown_stage < 2 &&
           has_stage_[request.shown_stage] &&
           request.index < last_stages_[request.shown_stage].size()) {
+        const Candidate& cand = last_stages_[request.shown_stage][request.index];
         std::string text;
+        size_t out_pos = 0;
         bool boundary = false;
-        for (const Piece& piece : last_stages_[request.shown_stage][request.index].pieces) {
-          if (piece.end > request.end) break;
+        bool has_more = false;
+        for (const Piece& piece : cand.pieces) {
+          if (piece.end > request.end) {
+            has_more = true;
+            break;
+          }
+          // T09-P02: preserve inter-piece spaces inserted into cand.text (e.g. FinishEnglish).
+          if (out_pos < cand.text.size() && cand.text[out_pos] == ' ' &&
+              cand.text.compare(out_pos + 1, piece.text.size(), piece.text) == 0) {
+            text += ' ';
+            out_pos += 1;
+          } else if (cand.target == Lang::kEnglish && !text.empty() && text.back() != ' ') {
+            text += ' ';
+          }
+          if (out_pos + piece.text.size() <= cand.text.size() &&
+              cand.text.compare(out_pos, piece.text.size(), piece.text) == 0) {
+            out_pos += piece.text.size();
+          }
           text += piece.text;
           boundary = piece.end == request.end;
         }
         if (boundary && request.end < composition_.size()) {
+          if (has_more && ((out_pos < cand.text.size() && cand.text[out_pos] == ' ') ||
+                           cand.target == Lang::kEnglish) &&
+              !text.empty() && text.back() != ' ') {
+            text += ' ';
+          }
           commit = std::move(text);
           undo_ = State{composition_, touches_, locks_};
           DropPrefix(request.end);

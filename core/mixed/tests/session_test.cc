@@ -532,5 +532,28 @@ int main() {
     }
   }
 
+  // T09-P02: kCommitPrefix preserves inter-piece spaces and trailing space for English multi-word
+  // candidates (both spaced and concatenated) so staged commits equal a single commit, and undo restores all.
+  {
+    Session eng(engines, *lexicon);
+    const Snapshot spaced = eng.Handle({.generation = ++generation, .command = Command::kSet, .text = "the book note"});
+    const int eng_idx = Place(spaced, "the book note");
+    Check(eng_idx >= 0, "T09-P02-setup-spaced");
+    const Snapshot part = eng.Handle({.generation = ++generation, .command = Command::kCommitPrefix,
+                                      .shown = spaced.generation, .shown_stage = spaced.stage,
+                                      .index = static_cast<uint16_t>(eng_idx), .end = 8});
+    Check(part.commit == "the book " && part.input == "note", "T09-P02-spaced-prefix-keeps-spaces");
+    const Snapshot undone = Send(&eng, Command::kUndo);
+    Check(undone.input == "the book note", "T09-P02-undo-restores");
+    const Snapshot joined = eng.Handle({.generation = ++generation, .command = Command::kSet, .text = "thebooknote"});
+    const int j_idx = Place(joined, "the book note");
+    if (j_idx >= 0) {
+      const Snapshot j_part = eng.Handle({.generation = ++generation, .command = Command::kCommitPrefix,
+                                          .shown = joined.generation, .shown_stage = joined.stage,
+                                          .index = static_cast<uint16_t>(j_idx), .end = 7});
+      Check(j_part.commit == "the book " && j_part.input == "note", "T09-P02-joined-prefix-keeps-spaces");
+    }
+  }
+
   return kotomo::mixed::test::Result();
 }
