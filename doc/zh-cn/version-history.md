@@ -1,5 +1,7 @@
 # 版本历史
 
+> 2026-12-21 路线图规划核对（`build-lock.json` 保持 `v0.3.0` 未变）：Mozc `3.35.6354`、OpenCC `ver.1.4.2`、HeliBoard `v4.2`（`v4.3-beta2` 仍为测试版预发布）、`jmdict-simplified` `3.6.2+20261215195728`、Unihan `18.0.0`、Unicode Emoji `18.0` 与 CLDR `49.0.0` 仍为上游最新发行版；上游已发布 `librime` `1.19.0`（`aca772d9`），按 [PLAN.md](../../PLAN.md) §0.3 与 §18 列入 `Q12` 首步独立升级提交并跑通整套语料后再接入排序改动。
+
 ## 0.3.0（2026-12-17）
 
 - 上下文感知同音词区分、混合模式动态语言偏置与空闲下一词联想（`ContextTracker`、`Collocations`、`tool/BuildCollocations.java`、`core/mixed/collocations.h`、`core/mixed/coordinator.*`、`core/english/jni/english_api.*`、`KotomoService`、`T10-C01`–`T10-C04`、`T10-N01`）：

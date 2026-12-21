@@ -1,5 +1,7 @@
 # Version history
 
+> Roadmap planning check on 2026-12-21 (`build-lock.json` unchanged at `v0.3.0`): Mozc `3.35.6354`, OpenCC `ver.1.4.2`, HeliBoard `v4.2` (`v4.3-beta2` remains pre-release), `jmdict-simplified` `3.6.2+20261215195728`, Unihan `18.0.0`, Unicode Emoji `18.0`, and CLDR `49.0.0` match the latest upstream releases; `librime` `1.19.0` (`aca772d9`) is available upstream and scheduled for a dedicated upstream-update commit at the start of `Q12` ([PLAN.md](../../PLAN.md) §0.3).
+
 ## 0.3.0 (2026-12-17)
 
 - Context-aware homophone disambiguation, dynamic Mixed-mode language bias, and idle next-word suggestions (`ContextTracker`, `Collocations`, `tool/BuildCollocations.java`, `core/mixed/collocations.h`, `core/mixed/coordinator.*`, `core/english/jni/english_api.*`, `KotomoService`, `T10-C01`–`T10-C04`, `T10-N01`):

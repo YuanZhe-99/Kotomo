@@ -41,6 +41,17 @@ words can also produce Japanese kanji and katakana directly.
 | Local `.kbak` backup/restore and optional folder / HTTPS WebDAV sync | implemented (WebDAV sync not verified against a live server) |
 | Hardware keyboard, handwriting (panel & Android 14+ stylus), and offline voice typing | handwriting & hardware keys tested on emulator; on-device voice typing untested (`NOT_RUN`) |
 
+## Roadmap
+
+Active engineering roadmap after `v0.3.0` (tracked in full in [PLAN.md](PLAN.md), `§0.3` Q12 and `§9.12`):
+
+- **Q12 — Candidate quality & Mixed-mode whole-sentence ranking overhaul** (`NOT_RUN`, planned 2026-12-21):
+  - **Recall & failure-attribution harness**: stratified calibration vs. held-out evaluation splits separating lattice-proposal misses, beam pruning, engine-finish cutoffs, ranking order, and display-policy shifts (`T10-Q01`).
+  - **Native engine scores & intra-sentence N-best**: expose `librime` log-probability weights and translation provenance (`KotomoRimeApi` v3) with adaptive sub-span N-best; unify `Mozc` whole-sentence conversion across inline English and locked raw spans (`KotomoMozcApi` v4) with multi-segment N-best; expose `LatinIME` proximity/typo corrections, completions, and controlled two-word splits (`KotomoEnglishApi` v3) (`T10-Q02`, `T10-Q03`, `T08-Q01`).
+  - **Quality-tiered cross-language lexicon (`KOLX` v2)**: preserve Mozc POS classes, JMdict commonness tiers, reading-derivation confidence, and in-sentence eligibility for margin-based pruning instead of fixed per-span cutoffs (`T10-Q04`).
+  - **Stateful beam search, calibrated unified scorer & sentence-level context**: track source-language/POS transitions and Stage-0 path diversity, fit explainable piecewise-linear score calibration across all engines (including unknown-kana echo suppression), decouple candidate identity from surface deduplication, extend collocations to internal piece boundaries, and add incremental lattice updates with cancellable Stage-1 refinement (`T10-Q05`–`T10-Q08`, `T15-Q01`).
+- **On-device verification & milestone gates (`G0–G5`)**: physical reference-device first-candidate latency (`p95 ≤ 50 ms`) and PSS memory (`T15`), signed R8 hardware checklist (`tests/device/checklist.md`), live Gemini Nano Prompt API word explanation, on-device voice recognition, physical stylus/hardware keyboard, and live HTTPS WebDAV sync.
+
 ## Architecture
 
 - **The app** — Kotlin: the input method service, a custom-drawn keyboard and candidate bar, and a
