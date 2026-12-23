@@ -7,15 +7,15 @@
 | Android 平板和折叠屏 | P1 代码已就位（尚未在设备上运行）：窗口尺寸类别、居中的最大宽度、半折叠时按键位于铰链下方、竖向铰链两侧的分离两半与两个空格键（有单元测试）。2026-11-13 在模拟器上用 `wm size`/`wm density`（320 dpi 下 2560×1600 与 1600×2560，420 dpi 下 2208×1840）：字母键分成左右两半（g 与 v 两边都有，与设计一致），底行占满宽度；已查看截图，只有浅色。没有在平板、折叠屏或真实铰链上运行。 |
 | 桌面主机（Linux、macOS） | 构建和测试各引擎与应用；开发主机是 x86_64 Linux（Debian 13）。从不作为产品目标平台。 |
 
-## Q12 验证结果（2026-12-23）
+## Q12 / 0.3.1 验证结果（2026-12-23）
 
-在 `main` 分支完成 `Q12-U` 至 `Q12-F` 全部子步骤验证（当前版本号保持 `0.3.0` / `versionCode` 13；契约第 12 版
-新增协作式 `Core.cancel()`、`KotomoRimeApi` v3、`KotomoMozcApi` v3、`KotomoEnglishApi` v3、`KOLX` v2、
-`KCOL` v1、`LearnedFormat` v2；`librime` `1.19.0`、CC-CEDICT `2026-12-22T09:02:27Z`、JMdict
-`3.6.2+20261221203755`）。主机：Windows ARM64（OpenJDK 21.0.13.1、Android NDK 30.0.16248370、platform
-37.2、Gradle 9.9.4、AGP 9.5.3、Kotlin 2.5.0）与 WSL2 Debian 13 `aarch64`（`g++ 14.2`、`cmake`、`ninja`）。
-模拟器：`Pixel_9a_API_36`（Android 16 / API 36，Google Play Store `arm64-v8a`，WHPX 原生 ARM64 加速，debug
-插桩测试与 R8 release 冒烟测试）。
+在 `main` 分支针对 `v0.3.1`（`versionCode` 14；契约第 12 版新增协作式 `Core.cancel()`、`KotomoRimeApi` v3、
+`KotomoMozcApi` v3、`KotomoEnglishApi` v3、`KOLX` v2、`KCOL` v1、`LearnedFormat` v2；`librime` `1.19.0`、
+CC-CEDICT `2026-12-22T09:02:27Z`、JMdict `3.6.2+20261221203755`）完成 `Q12-U` 至 `Q12-F` 全量验证。主机：
+Windows ARM64（OpenJDK 21.0.13.1、Android NDK 30.0.16248370、platform 37.2、Gradle 9.9.4、AGP 9.5.3、
+Kotlin 2.5.0）与 WSL2 Debian 13 `aarch64`（`g++ 14.2`、`cmake`、`ninja`）。模拟器：`Pixel_9a_API_36`
+（Android 16 / API 36，Google Play Store `arm64-v8a`，WHPX 原生 ARM64 加速，debug 插桩测试与 R8 release
+冒烟测试）。
 
 | 检查 | 结果 | 证据 |
 |---|---|---|
@@ -31,11 +31,11 @@
 | 可选本地量化重排小模型 ADR 评估（`PLAN.md` §9.12 第 6 项） | 暂缓（未触发） | 未触碰的冻结留出集经校准线性排序（`calibration.h`，44 字节）+ `KOLX` v2 + 原生 N-best 已达首选 86.0%、前三 95.3%、pool 97.7%、MRR 0.9109、Stage-0→1 翻转 0.0%；暂无需引入本地神经重排小模型，避免无明确收益的 APK 体积与推理耗时增量 |
 | 真机项（p95 ≤ 50 ms、Stage-1 耗时、PSS、签名 R8、Gemini Nano、语音、手写笔、G0–G5） | NOT_RUN | 需真机验证；主机与模拟器数字从不代替真机延迟或内存结论 |
 
-Q12-F 构建的 APK 大小与 SHA-256（版本号保持 `0.3.0` / `versionCode` 13；未签名 release APK 较 `v0.3.0` 增 +4.41 MiB，其中 `KOLX` v2 `cross.klx` 占 +4.36 MiB，校准表与代码增量低于 60 KB）：
-- `app-arm64-v8a-debug.apk`（169,360,622 字节）：`57a251d6650e725a1825445ba0179907f9b62cbbce96e8dbea48302684a18532`
-- `app-x86_64-debug.apk`（170,534,718 字节）：`c47ad7cf1f756bc54b07e31b798a12c1ec829ad99d8ba6e68514c850eb804695`
-- `app-arm64-v8a-release-unsigned.apk`（104,675,444 字节）：`49fe12353ab402d41141d6a60a570e47daea6325aea9c27765cc98c522f2e992`
-- `app-x86_64-release-unsigned.apk`（105,630,584 字节）：`ba33fd69c10bad826cbe14192889eacf2c5f85f417dca1f3e63b1d759d56ae20`
+`0.3.1`（`versionCode` 14）构建的 APK 大小与 SHA-256（debug 与未签名 release；CI 在 `v*` 标签上签名发布 release APK；未签名 release APK 较 `v0.3.0` 增 +4.41 MiB，其中 `KOLX` v2 `cross.klx` 占 +4.36 MiB，校准表与代码增量低于 60 KB）：
+- `app-arm64-v8a-debug.apk`（125,209,881 字节）：`7d50f207c7197f3b87fbb6f2f2343754ca5ac9b7cc28d31c83555f8b8f5e3968`
+- `app-x86_64-debug.apk`（126,420,093 字节）：`fa56e60fba5b707c9e8324ec740bbfba8626b22a4919318ae8abecc933ea662f`
+- `app-arm64-v8a-release-unsigned.apk`（104,675,444 字节）：`7fc1f3440a64d4ff4cce01027e2903a28d370fb50d3e70128db146d068354a20`
+- `app-x86_64-release-unsigned.apk`（105,630,584 字节）：`a2c751210a214e3070ddec461bc79b3dfdab4dfbc88d669950b83b0e6fd52957`
 
 ## Q11 / 0.3.0 验证结果（2026-12-17）
 

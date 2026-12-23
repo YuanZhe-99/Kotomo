@@ -7,15 +7,15 @@
 | Android tablets and foldables | P1 code in place (not yet run on a device): window size classes, a centred maximum width, keys below the hinge when half-folded, split halves and two space bars beside a vertical hinge (unit-tested). 2026-11-13 on the emulator with `wm size`/`wm density` (2560×1600 and 1600×2560 at 320 dpi, 2208×1840 at 420 dpi): the letters split into two halves at the sides (g and v on both, as designed) over a full-width bottom row; screenshots looked at, light only. Not run on a tablet, a foldable or with a real hinge. |
 | Desktop hosts (Linux, macOS) | Build and test the engines and the app; the development host is x86_64 Linux (Debian 13). Never a product target. |
 
-## Q12 verification (2026-12-23)
+## Q12 / 0.3.1 verification (2026-12-23)
 
-Verified on `main` across `Q12-U` through `Q12-F` (baseline version `0.3.0`, `versionCode` 13;
-contract v12 with cooperative `Core.cancel()`, `KotomoRimeApi` v3, `KotomoMozcApi` v3,
-`KotomoEnglishApi` v3, `KOLX` v2, `KCOL` v1, `LearnedFormat` v2; `librime` `1.19.0`, CC-CEDICT
-`2026-12-22T09:02:27Z`, JMdict `3.6.2+20261221203755`). Host: Windows ARM64 (OpenJDK 21.0.13.1,
-Android NDK 30.0.16248370, platform 37.2, Gradle 9.9.4, AGP 9.5.3, Kotlin 2.5.0) and WSL2 Debian
-13 `aarch64` (`g++ 14.2`, `cmake`, `ninja`). Emulator: `Pixel_9a_API_36` (Android 16 / API 36,
-Google Play Store `arm64-v8a`, WHPX native ARM64, debug instrumentation & R8 release smoke test).
+Verified on `main` across `Q12-U` through `Q12-F` for `v0.3.1` (`versionCode` 14; contract v12 with
+cooperative `Core.cancel()`, `KotomoRimeApi` v3, `KotomoMozcApi` v3, `KotomoEnglishApi` v3, `KOLX`
+v2, `KCOL` v1, `LearnedFormat` v2; `librime` `1.19.0`, CC-CEDICT `2026-12-22T09:02:27Z`, JMdict
+`3.6.2+20261221203755`). Host: Windows ARM64 (OpenJDK 21.0.13.1, Android NDK 30.0.16248370, platform
+37.2, Gradle 9.9.4, AGP 9.5.3, Kotlin 2.5.0) and WSL2 Debian 13 `aarch64` (`g++ 14.2`, `cmake`,
+`ninja`). Emulator: `Pixel_9a_API_36` (Android 16 / API 36, Google Play Store `arm64-v8a`, WHPX
+native ARM64, debug instrumentation & R8 release smoke test).
 
 | Check | Result | Evidence |
 |---|---|---|
@@ -31,11 +31,11 @@ Google Play Store `arm64-v8a`, WHPX native ARM64, debug instrumentation & R8 rel
 | Optional local neural reranker ADR assessment (`PLAN.md` §9.12 item 6) | Deferred (not triggered) | Untouched frozen holdout reached 86.0% Top-1, 95.3% Top-3, 97.7% pool, 0.9109 MRR, and 0.0% Stage-0→1 flip using calibrated linear scoring (`calibration.h`, 44 bytes) + `KOLX` v2 + native N-best; adding a quantized local neural reranker model is unnecessary and would add APK size and inference latency without clear benefit |
 | Physical device (p95 ≤ 50 ms, Stage-1 latency, PSS, signed R8, Gemini Nano, voice, stylus, G0–G5) | NOT_RUN | Requires a real device; host and emulator numbers never stand in for device latency or memory |
 
-Q12-F built APK sizes and SHA-256 hashes (version still `0.3.0` / `versionCode` 13; unsigned release APK grew by +4.41 MiB vs `v0.3.0`, of which `KOLX` v2 `cross.klx` accounts for +4.36 MiB and calibration/code under 60 KB):
-- `app-arm64-v8a-debug.apk` (169,360,622 bytes): `57a251d6650e725a1825445ba0179907f9b62cbbce96e8dbea48302684a18532`
-- `app-x86_64-debug.apk` (170,534,718 bytes): `c47ad7cf1f756bc54b07e31b798a12c1ec829ad99d8ba6e68514c850eb804695`
-- `app-arm64-v8a-release-unsigned.apk` (104,675,444 bytes): `49fe12353ab402d41141d6a60a570e47daea6325aea9c27765cc98c522f2e992`
-- `app-x86_64-release-unsigned.apk` (105,630,584 bytes): `ba33fd69c10bad826cbe14192889eacf2c5f85f417dca1f3e63b1d759d56ae20`
+Built `0.3.1` (`versionCode` 14) APK sizes and SHA-256 hashes (debug & unsigned release; CI signs release APKs on `v*` tags; unsigned release APK grew by +4.41 MiB vs `v0.3.0`, of which `KOLX` v2 `cross.klx` accounts for +4.36 MiB and calibration/code under 60 KB):
+- `app-arm64-v8a-debug.apk` (125,209,881 bytes): `7d50f207c7197f3b87fbb6f2f2343754ca5ac9b7cc28d31c83555f8b8f5e3968`
+- `app-x86_64-debug.apk` (126,420,093 bytes): `fa56e60fba5b707c9e8324ec740bbfba8626b22a4919318ae8abecc933ea662f`
+- `app-arm64-v8a-release-unsigned.apk` (104,675,444 bytes): `7fc1f3440a64d4ff4cce01027e2903a28d370fb50d3e70128db146d068354a20`
+- `app-x86_64-release-unsigned.apk` (105,630,584 bytes): `a2c751210a214e3070ddec461bc79b3dfdab4dfbc88d669950b83b0e6fd52957`
 
 ## Q11 / 0.3.0 verification (2026-12-17)
 

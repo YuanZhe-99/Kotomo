@@ -30,7 +30,7 @@ settings app; a C++ engine reached through JNI carries the mixed-input coordinat
 ## Upstream versions
 
 Kotomo follows the latest release of each upstream, pinned by commit; `build-lock.json` records
-what each build used. The table shows the latest version at the last check (2026-12-22).
+what each build used. The table shows the latest version at the last check (2026-12-23).
 
 | Component | Policy | Latest at last check |
 |---|---|---|
