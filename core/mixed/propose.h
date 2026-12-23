@@ -42,14 +42,16 @@ void ProposeEnglish(const Input& input, Engines& engines, const Options& options
                     Lattice* lattice);
 
 /// Adds kPinyinJa and kEnJa edges for the spans that are keys of the cross-language lexicon,
-/// deduplicated by surface within each span: up to Options::cross_words entries for kPinyinJa
-/// and semantic kEnJa, up to Options::cross_loanwords katakana loanwords alongside them (with a
-/// singular-stem fallback for plurals when exact lookup finds no loanword), and at most one
-/// transliteration fallback when no loanword was found. An edge costs Mozc's word cost of the
-/// entry, plus `Costs::japanese_word`, plus the direction's penalty scaled by the level.
+/// deduplicated by surface within each span using KOLX v2 confidence gating and cost-margin
+/// adaptive pruning (PLAN.md §9.12, T10-Q04): up to Options::cross_words entries for kPinyinJa
+/// and semantic kEnJa and up to Options::cross_loanwords katakana loanwords within the span's
+/// cost margin (with a singular-stem fallback for plurals when exact lookup finds no loanword,
+/// and whole-input fuzzy English feeding En→Ja loanwords), and at most one transliteration
+/// fallback when no loanword was found.
 /// Notes: honors the pinyin → Japanese, English → Japanese and transliteration switches; a
 ///   one-syllable pinyin key and an English key of two or three letters are proposed only as
-///   the whole input.
+///   the whole input; unspaced in-sentence spans require `kCrossInSentence` so person names,
+///   dependent POS, rare proper nouns and low-confidence derivations stay out of chance splits.
 void ProposeCross(const Input& input, const CrossLexicon& lexicon, const Options& options,
                   Lattice* lattice);
 

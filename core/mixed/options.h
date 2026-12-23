@@ -46,6 +46,11 @@ struct Costs {
   int32_t english_to_japanese = 500;     // the penalty for an English word read as a Japanese word
   int32_t english_plural_stem = 350;     // on top, English → Japanese reached via a singular stem
   int32_t transliteration = 3000;        // on top, a made-up katakana spelling
+  int32_t cross_deriv_polyphone = 600;   // on top, low-confidence polyphone/weak cross derivation (T10-Q04)
+  int32_t cross_dependent_pos = 1200;    // on top, dependent/affix POS cross entry (T10-Q04)
+  int32_t cross_person_in_sentence = 900;  // on top, person-name cross entry inside a longer input
+  int32_t cross_margin_whole = 3500;     // adaptive cost margin above best per span (whole input)
+  int32_t cross_margin_inside = 2500;    // adaptive cost margin above best per span (in-sentence)
   int32_t kana_echo = 3000;              // per unknown kana echoed unchanged by Mozc (cost <= 1)
   int32_t english_in_chinese = 1500;     // an English word kept in a Chinese sentence
   int32_t english_in_japanese = 4000;    // an English word kept in a Japanese sentence
@@ -86,8 +91,8 @@ struct Options {
   std::string context_text;
   size_t beam = 16;             // partial paths kept per position
   size_t paths = 8;             // whole paths finished per target language
-  size_t cross_words = 3;       // cross-language words per span (semantic En→Ja and Pinyin→Ja)
-  size_t cross_loanwords = 2;   // katakana loanwords kept alongside semantic En→Ja matches
+  size_t cross_words = 5;       // adaptive upper cap per span for Pinyin→Ja and semantic En→Ja (T10-Q04)
+  size_t cross_loanwords = 3;   // adaptive upper cap per span for katakana loanwords (T10-Q04)
   size_t alternatives = 6;      // engine alternatives listed when one run covers the whole input
   size_t candidates = 20;       // candidates in a snapshot
   Costs costs;

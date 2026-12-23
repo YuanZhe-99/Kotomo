@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "cross_lexicon.h"
 #include "snapshot.h"
 
 namespace kotomo::mixed {
@@ -38,6 +39,11 @@ struct Edge {
   uint8_t units = 1;   // kKana only: the kana edges the span takes when read as typed (a fuzzy
                        // word edge stands for several), so the decoder's estimate matches theirs
   bool transliteration = false;  // kEnJa only: a made-up katakana spelling, not a dictionary word
+  CrossPos pos = CrossPos::kCommonNoun;  // kPinyinJa / kEnJa: Mozc POS class from KOLX v2 (T10-Q04)
+  uint8_t cross_common = 1;              // kPinyinJa / kEnJa: commonness tier (0..3)
+  uint8_t cross_deriv = 0;               // kPinyinJa / kEnJa: derivation tier (0..3)
+  uint8_t cross_flags = 0;               // kPinyinJa / kEnJa: CrossFlag bitmask
+  uint16_t base_cost = 0;                // kPinyinJa / kEnJa: pure Mozc word cost (KOLX v2)
   std::string text;     // the syllable or romaji as spelled, the English word as the dictionary
                         // writes it, or the Japanese surface
   std::string reading;  // hiragana, for the edges that enter a Japanese sentence

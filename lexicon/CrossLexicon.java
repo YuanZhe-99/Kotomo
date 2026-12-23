@@ -141,11 +141,33 @@ public final class CrossLexicon {
     /** The transliteration class ranks after every dictionary meaning (§5.9). */
     private static final int TRANSLIT = 4000;
 
-    /** One output row of either table; lid and rid are Mozc POS ids. */
-    private record Row(String key, String detail, String surface, String reading, int lid, int rid, int cost, String source) {}
+    // Structured POS classes exported into KOLX v2 (`core/mixed/cross_lexicon.h`, T10-Q04).
+    private static final int POS_COMMON_NOUN = 0;
+    private static final int POS_SURU_NOUN = 1;
+    private static final int POS_PLACE = 2;
+    private static final int POS_PERSON_NAME = 3;
+    private static final int POS_PROPER_OTHER = 4;
+    private static final int POS_CONTENT_OTHER = 5;
+    private static final int POS_DEPENDENT = 6;
 
-    /** A Mozc POS pair and cost for one surface and reading. */
-    private record MozcWord(int lid, int rid, int cost) {}
+    // Entry quality flag bits exported into KOLX v2 (`core/mixed/cross_lexicon.h`, T10-Q04).
+    private static final int FLAG_IN_SENTENCE = 1;
+    private static final int FLAG_IN_MOZC = 2;
+    private static final int FLAG_JMDICT_COMMON = 4;
+    private static final int FLAG_NON_ENGLISH_LOAN = 8;
+
+    /** One output row of either table; lid and rid are Mozc POS ids, baseCost is pure Mozc cost. */
+    private record Row(String key, String detail, String surface, String reading, int lid, int rid,
+                       int cost, String source, int baseCost, int posClass, int commonTier,
+                       int derivTier, int flags) {}
+
+    /** Intermediate English row before joining Mozc's cost and POS table. */
+    private record EnRaw(String key, String kind, String surface, String reading, int penalty,
+                         String source, boolean jmdictCommon, boolean archaic, boolean affixOnly,
+                         boolean nonEnglishLoan, int derivTier) {}
+
+    /** A Mozc POS pair, effective cost (for choosing best POS), and pure word cost. */
+    private record MozcWord(int lid, int rid, int effCost, int baseCost) {}
 
     /** A candidate Chinese reading: numbered syllables ("chi2 dai4") and its penalty. */
     private record Reading(String syllables, int penalty) {}
@@ -169,6 +191,7 @@ public final class CrossLexicon {
     private String cedictDate = "";
     private int nounId = -1;
     private final Set<Integer> dependentIds = new HashSet<>();
+    private final Map<Integer, Integer> posById = new HashMap<>();
 
     /**
      * Fetches or verifies the sources, then builds both tables and the metadata.
@@ -258,18 +281,18 @@ public final class CrossLexicon {
         loadCedict(DEPS.resolve("cc-cedict/cedict_1_0_ts_utf-8_mdbg.zip"));
         loadNounId(DEPS.resolve("mozc/id.def"));
 
-        List<Row> en = new ArrayList<>();
+        List<EnRaw> enRaw = new ArrayList<>();
         Set<String> wanted = new HashSet<>();
-        readJmdict(DEPS.resolve("jmdict/jmdict-eng-3.6.2+20261221203755.json.zip"), en, wanted);
+        readJmdict(DEPS.resolve("jmdict/jmdict-eng-3.6.2+20261221203755.json.zip"), enRaw, wanted);
 
         List<Row> pinyin = new ArrayList<>();
         Map<String, MozcWord> mozc = new HashMap<>();
         readMozc(pinyin, wanted, mozc);
-        en = joinMozc(en, mozc);
+        List<Row> en = joinMozc(enRaw, mozc);
 
         Files.createDirectories(OUT);
-        write(OUT.resolve("pinyin-ja.tsv"), "key\tsyllables\tsurface\treading\tlid\trid\tcost\tsource", pinyin);
-        write(OUT.resolve("en-ja.tsv"), "key\tclass\tsurface\treading\tlid\trid\tcost\tsource", en);
+        write(OUT.resolve("pinyin-ja.tsv"), "key\tsyllables\tsurface\treading\tlid\trid\tcost\tsource\tbase_cost\tmeta", pinyin);
+        write(OUT.resolve("en-ja.tsv"), "key\tclass\tsurface\treading\tlid\trid\tcost\tsource\tbase_cost\tmeta", en);
         writeMetadata(hashes);
         System.out.println("pinyin-ja: " + pinyin.size() + " rows, " + stats.get("pinyin.keys") + " keys");
         System.out.println("en-ja: " + en.size() + " rows, " + stats.get("en.keys") + " keys");
@@ -452,9 +475,9 @@ public final class CrossLexicon {
     }
 
     /**
-     * Reads Mozc's id.def to find the general noun POS id (§5.9) and the dependent/affix/name
-     * POS ids penalized when joining English → Japanese rows.
-     * Side effects: sets nounId and populates dependentIds.
+     * Reads Mozc's id.def to find the general noun POS id (§5.9), the dependent/affix/name POS ids
+     * penalized when joining English → Japanese rows, and the structured KOLX v2 POS class per id.
+     * Side effects: sets nounId and populates dependentIds and posById.
      */
     private void loadNounId(Path idDef) throws IOException {
         for (String line : Files.readAllLines(idDef)) {
@@ -469,17 +492,64 @@ public final class CrossLexicon {
             }
             boolean inflectedStem = (features.startsWith("動詞,") || features.startsWith("形容詞,"))
                     && !features.contains(",基本形,");
-            if (features.contains("接尾") || features.contains("接頭") || features.contains("非自立")
-                    || features.contains("人名") || features.contains("助詞")
-                    || features.contains("助動詞") || features.contains("記号") || inflectedStem) {
+            boolean dependent = features.contains("接尾") || features.contains("接頭")
+                    || features.contains("非自立") || features.contains("人名")
+                    || features.contains("助詞") || features.contains("助動詞")
+                    || features.contains("記号") || inflectedStem;
+            if (dependent) {
                 dependentIds.add(id);
             }
+            posById.put(id, classifyPos(features, inflectedStem));
         }
         if (nounId < 0) {
             throw new IOException("id.def has no general noun");
         }
         stats.put("mozc.generalNounId", nounId);
         stats.put("mozc.dependentPosIds", dependentIds.size());
+    }
+
+    /** Maps a Mozc id.def feature string to its structured KOLX v2 POS class (0–6). */
+    private static int classifyPos(String features, boolean inflectedStem) {
+        if (features.contains("接尾") || features.contains("接頭") || features.contains("非自立")
+                || features.startsWith("助詞,") || features.startsWith("助動詞,")
+                || features.startsWith("記号,") || features.startsWith("フィラー,")
+                || inflectedStem) {
+            return POS_DEPENDENT;
+        }
+        if (features.startsWith("名詞,固有名詞,人名,")) {
+            return POS_PERSON_NAME;
+        }
+        if (features.startsWith("名詞,固有名詞,地域,")) {
+            return POS_PLACE;
+        }
+        if (features.startsWith("名詞,固有名詞,")) {
+            return POS_PROPER_OTHER;
+        }
+        if (features.startsWith("名詞,サ変接続,")) {
+            return POS_SURU_NOUN;
+        }
+        if (features.startsWith("名詞,")) {
+            return POS_COMMON_NOUN;
+        }
+        if (features.startsWith("動詞,自立,") || features.startsWith("形容詞,自立,")
+                || features.startsWith("副詞,") || features.startsWith("連体詞,")
+                || features.startsWith("接続詞,") || features.startsWith("感動詞,")) {
+            return POS_CONTENT_OTHER;
+        }
+        return POS_DEPENDENT;
+    }
+
+    /** Combines Mozc left and right POS ids into one conservative KOLX v2 POS class. */
+    private int posOf(int lid, int rid) {
+        int lp = posById.getOrDefault(lid, POS_DEPENDENT);
+        int rp = posById.getOrDefault(rid, POS_DEPENDENT);
+        if (lp == POS_DEPENDENT || rp == POS_DEPENDENT) {
+            return POS_DEPENDENT;
+        }
+        if (lp == POS_PERSON_NAME || rp == POS_PERSON_NAME) {
+            return POS_PERSON_NAME;
+        }
+        return lp;
     }
 
     // ---------------------------------------------------------------- pinyin → Japanese
@@ -517,8 +587,8 @@ public final class CrossLexicon {
                     if (wanted.contains(pair)) {
                         int effCost = cost + (dependentIds.contains(lid) || dependentIds.contains(rid) ? DEPENDENT_POS : 0);
                         MozcWord old = mozc.get(pair);
-                        if (old == null || effCost < old.cost()) {
-                            mozc.put(pair, new MozcWord(lid, rid, effCost));
+                        if (old == null || effCost < old.effCost()) {
+                            mozc.put(pair, new MozcWord(lid, rid, effCost, cost));
                         }
                     }
                     if (!allKanji(surface)) {
@@ -534,9 +604,22 @@ public final class CrossLexicon {
                     }
                     mapped++;
                     bySource.merge(d.source(), 1, Integer::sum);
+                    int posClass = posOf(lid, rid);
+                    int commonTier = pinyinCommonTier(cost, posClass);
+                    boolean cedict = d.source().startsWith("cedict");
+                    boolean glyph = d.source().endsWith("+glyph");
                     for (Reading r : d.readings()) {
+                        int derivTier = pinyinDerivTier(cedict, glyph, r.penalty());
+                        int sylCount = 1 + (int) r.syllables().chars().filter(ch -> ch == ' ').count();
+                        boolean inSentence = sylCount >= 2
+                                && posClass != POS_DEPENDENT
+                                && posClass != POS_PERSON_NAME
+                                && !(posClass == POS_PLACE && cost > 6000)
+                                && !(posClass == POS_PROPER_OTHER && cost > 5500)
+                                && !(derivTier == 3 && cost > 5200);
+                        int flags = FLAG_IN_MOZC | (inSentence ? FLAG_IN_SENTENCE : 0);
                         pinyin.add(new Row(r.syllables().replaceAll("[1-5 ]", ""), r.syllables(), surface, reading,
-                                lid, rid, cost + r.penalty(), d.source()));
+                                lid, rid, cost + r.penalty(), d.source(), cost, posClass, commonTier, derivTier, flags));
                     }
                 }
             }
@@ -561,6 +644,27 @@ public final class CrossLexicon {
         stats.put("pinyin.unreadableCharsTop", top(unreadable, 30));
         stats.put("pinyin.rows", pinyin.size());
         stats.put("pinyin.keys", pinyin.stream().map(Row::key).distinct().count());
+        stats.put("pinyin.inSentenceRatio", ratio(pinyin.stream().filter(r -> (r.flags() & FLAG_IN_SENTENCE) != 0).count(), pinyin.size()));
+    }
+
+    /** Buckets a pinyin → Japanese Mozc word into a commonness tier (0 = very common … 3 = rare). */
+    private static int pinyinCommonTier(int baseCost, int posClass) {
+        if (baseCost <= 4500 && (posClass == POS_COMMON_NOUN || posClass == POS_SURU_NOUN
+                || posClass == POS_PLACE || posClass == POS_CONTENT_OTHER)) {
+            return 0;
+        }
+        if (baseCost <= 6500 && posClass != POS_DEPENDENT) {
+            return 1;
+        }
+        return baseCost <= 8500 ? 2 : 3;
+    }
+
+    /** Classifies pinyin reading derivation confidence (0 = exact CC-CEDICT … 3 = polyphone/alt). */
+    private static int pinyinDerivTier(boolean cedict, boolean glyph, int penalty) {
+        if (cedict) {
+            return (!glyph && penalty == 0) ? 0 : 1;
+        }
+        return penalty <= PER_CHAR + ALT_GLYPH ? 2 : 3;
     }
 
     /** Returns whether every character is a Han ideograph, 々 counting after the first. */
@@ -840,7 +944,7 @@ public final class CrossLexicon {
      * spec1/2, gai1) into one "common" flag, which is what NOT_COMMON reads.
      */
     @SuppressWarnings("unchecked")
-    private void readJmdict(Path zip, List<Row> en, Set<String> wanted) throws IOException {
+    private void readJmdict(Path zip, List<EnRaw> en, Set<String> wanted) throws IOException {
         Set<String> badKanji = Set.of("rK", "sK", "iK", "oK");
         Set<String> badKana = Set.of("rk", "sk", "ik", "ok");
         int[] words = {0};
@@ -871,12 +975,15 @@ public final class CrossLexicon {
                     boolean affixOnly = !pos.isEmpty() && pos.stream().allMatch(p ->
                             p.equals("suf") || p.equals("pref") || p.equals("n-suf") || p.equals("n-pref"));
                     boolean uk = misc.contains("uk");
+                    boolean archaic = misc.contains("arch") || misc.contains("obs") || misc.contains("rare");
                     int sensePenalty = SENSE_STEP * Math.min(si, 6)
-                            + (misc.contains("arch") || misc.contains("obs") || misc.contains("rare") ? ARCHAIC : 0)
+                            + (archaic ? ARCHAIC : 0)
                             + (misc.contains("abbr") ? ABBREVIATION : 0)
                             + (affixOnly ? AFFIX_POS : 0);
                     List<String[]> surfaces = new ArrayList<>();
                     List<Integer> surfacePenalty = new ArrayList<>();
+                    List<Boolean> surfaceCommon = new ArrayList<>();
+                    List<Boolean> surfaceWeakForm = new ArrayList<>();
                     for (Map<String, Object> k : kanji) {
                         List<String> tags = (List<String>) k.get("tags");
                         String kt = (String) k.get("text");
@@ -895,9 +1002,13 @@ public final class CrossLexicon {
                         if (reading == null) {
                             continue;
                         }
+                        boolean formCommon = Boolean.TRUE.equals(k.get("common"));
+                        boolean ateji = tags.contains("ateji");
                         surfaces.add(new String[] {kt, reading, katakana(kt) ? "gairaigo" : "semantic"});
-                        surfacePenalty.add((Boolean.TRUE.equals(k.get("common")) ? 0 : NOT_COMMON)
-                                + (uk ? USUALLY_KANA : 0) + (tags.contains("ateji") ? ATEJI : 0));
+                        surfacePenalty.add((formCommon ? 0 : NOT_COMMON)
+                                + (uk ? USUALLY_KANA : 0) + (ateji ? ATEJI : 0));
+                        surfaceCommon.add(common && formCommon);
+                        surfaceWeakForm.add(uk || ateji);
                     }
                     List<Map<String, Object>> langSources = (List<Map<String, Object>>) s.get("languageSource");
                     boolean loan = !langSources.isEmpty();
@@ -907,14 +1018,19 @@ public final class CrossLexicon {
                         if (((List<String>) r.get("tags")).stream().anyMatch(badKana::contains) || !applies(s.get("appliesToKana"), rt)) {
                             continue;
                         }
-                        int p = Boolean.TRUE.equals(r.get("common")) ? 0 : NOT_COMMON;
+                        boolean formCommon = Boolean.TRUE.equals(r.get("common"));
+                        int p = formCommon ? 0 : NOT_COMMON;
                         if (katakana(rt)) {
                             boolean gairaigo = kanji.isEmpty() || loan;
                             surfaces.add(new String[] {rt, hiragana(rt), gairaigo ? "gairaigo" : "semantic"});
                             surfacePenalty.add(p + (gairaigo ? (nonEnglishLoan ? NON_ENGLISH_LOAN : 0) : KANA_OF_KANJI_WORD));
+                            surfaceCommon.add(common && formCommon);
+                            surfaceWeakForm.add(!gairaigo || nonEnglishLoan);
                         } else if (kanji.isEmpty() || uk) {
                             surfaces.add(new String[] {rt, rt, "semantic"});
                             surfacePenalty.add(p);
+                            surfaceCommon.add(common && formCommon);
+                            surfaceWeakForm.add(false);
                         }
                     }
                     List<Map<String, Object>> glosses = (List<Map<String, Object>>) s.get("gloss");
@@ -930,11 +1046,25 @@ public final class CrossLexicon {
                             continue;
                         }
                         glossKeys.add(key);
-                        int p = sensePenalty + GLOSS_STEP * Math.min(gi, 6) + (text.contains("(") ? PAREN_GLOSS : 0)
+                        boolean paren = text.contains("(");
+                        int p = sensePenalty + GLOSS_STEP * Math.min(gi, 6) + (paren ? PAREN_GLOSS : 0)
                                 + (common ? 0 : NOT_COMMON);
                         for (int k = 0; k < surfaces.size(); k++) {
                             String[] sf = surfaces.get(k);
-                            en.add(new Row(key, sf[2], sf[0], sf[1], -1, -1, p + surfacePenalty.get(k), source));
+                            boolean weak = surfaceWeakForm.get(k);
+                            boolean nonEn = "gairaigo".equals(sf[2]) && nonEnglishLoan;
+                            int derivTier;
+                            if (si == 0 && gi <= 1 && !paren && !weak && !archaic && !affixOnly) {
+                                derivTier = 0;
+                            } else if (si <= 2 && !paren && !nonEn && !archaic) {
+                                derivTier = 1;
+                            } else if (si <= 3 && !archaic) {
+                                derivTier = 2;
+                            } else {
+                                derivTier = 3;
+                            }
+                            en.add(new EnRaw(key, sf[2], sf[0], sf[1], p + surfacePenalty.get(k), source,
+                                    surfaceCommon.get(k), archaic, affixOnly, nonEn, derivTier));
                             wanted.add(sf[0] + "\t" + sf[1]);
                         }
                     }
@@ -948,8 +1078,9 @@ public final class CrossLexicon {
                         for (Map<String, Object> r : kana) {
                             String rt = (String) r.get("text");
                             if (katakana(rt) && ((List<String>) r.get("tags")).stream().noneMatch(badKana::contains)) {
-                                en.add(new Row(key, "translit", rt, hiragana(rt), -1, -1,
-                                        TRANSLIT + (common ? 0 : NOT_COMMON), source));
+                                en.add(new EnRaw(key, "translit", rt, hiragana(rt),
+                                        TRANSLIT + (common ? 0 : NOT_COMMON), source,
+                                        common && Boolean.TRUE.equals(r.get("common")), false, false, false, 3));
                                 wanted.add(rt + "\t" + hiragana(rt));
                             }
                         }
@@ -1029,22 +1160,54 @@ public final class CrossLexicon {
      * NO_MOZC_COST when Mozc lacks the surface/reading pair or the surface is hiragana (§5.9).
      * Returns: the deduplicated rows; records Mozc match and class counts in the stats.
      */
-    private List<Row> joinMozc(List<Row> en, Map<String, MozcWord> mozc) {
+    private List<Row> joinMozc(List<EnRaw> en, Map<String, MozcWord> mozc) {
         List<Row> joined = new ArrayList<>(en.size());
-        for (Row r : en) {
+        for (EnRaw r : en) {
             MozcWord m = r.surface().equals(r.reading()) ? null : mozc.get(r.surface() + "\t" + r.reading());
-            joined.add(m == null
-                    ? new Row(r.key(), r.detail(), r.surface(), r.reading(), nounId, nounId, NO_MOZC_COST + r.cost(), r.source())
-                    : new Row(r.key(), r.detail(), r.surface(), r.reading(), m.lid(), m.rid(), m.cost() + r.cost(), r.source() + "+mozc"));
+            boolean inMozc = m != null;
+            int lid = inMozc ? m.lid() : nounId;
+            int rid = inMozc ? m.rid() : nounId;
+            int baseCost = inMozc ? m.baseCost() : NO_MOZC_COST;
+            int totalCost = (inMozc ? m.effCost() : NO_MOZC_COST) + r.penalty();
+            int posClass = r.affixOnly() ? POS_DEPENDENT : (inMozc ? posOf(lid, rid) : POS_COMMON_NOUN);
+            int commonTier;
+            if (r.archaic() || posClass == POS_DEPENDENT) {
+                commonTier = 3;
+            } else if (r.jmdictCommon() && inMozc && baseCost <= 5500) {
+                commonTier = 0;
+            } else if (r.jmdictCommon() || (inMozc && baseCost <= 6500)) {
+                commonTier = 1;
+            } else if (inMozc || totalCost < 11000) {
+                commonTier = 2;
+            } else {
+                commonTier = 3;
+            }
+            boolean isLoan = "gairaigo".equals(r.kind());
+            boolean isTranslit = "translit".equals(r.kind());
+            boolean inSentence = r.key().length() >= 4
+                    && !isTranslit
+                    && posClass != POS_DEPENDENT
+                    && posClass != POS_PERSON_NAME
+                    && (isLoan ? (commonTier <= 2 && r.derivTier() <= 2)
+                               : (commonTier <= 1 && r.derivTier() <= 1));
+            int flags = (inSentence ? FLAG_IN_SENTENCE : 0)
+                    | (inMozc ? FLAG_IN_MOZC : 0)
+                    | (r.jmdictCommon() ? FLAG_JMDICT_COMMON : 0)
+                    | (r.nonEnglishLoan() ? FLAG_NON_ENGLISH_LOAN : 0);
+            joined.add(new Row(r.key(), r.kind(), r.surface(), r.reading(), lid, rid, totalCost,
+                    inMozc ? r.source() + "+mozc" : r.source(), baseCost, posClass, commonTier,
+                    r.derivTier(), flags));
         }
         List<Row> out = dedupe(joined);
         Map<String, Integer> classes = new TreeMap<>();
-        long inMozc = out.stream().filter(r -> r.source().endsWith("+mozc")).count();
+        long inMozc = out.stream().filter(r -> (r.flags() & FLAG_IN_MOZC) != 0).count();
+        long inSentence = out.stream().filter(r -> (r.flags() & FLAG_IN_SENTENCE) != 0).count();
         out.forEach(r -> classes.merge(r.detail(), 1, Integer::sum));
         stats.put("en.rows", out.size());
         stats.put("en.keys", out.stream().map(Row::key).distinct().count());
         stats.put("en.rowsByClass", classes);
         stats.put("en.rowsInMozc", ratio(inMozc, out.size()));
+        stats.put("en.inSentenceRatio", ratio(inSentence, out.size()));
         return out;
     }
 
@@ -1057,7 +1220,12 @@ public final class CrossLexicon {
     private static List<Row> dedupe(List<Row> rows) {
         Map<String, Row> best = new HashMap<>();
         for (Row r : rows) {
-            best.merge(r.key() + "\t" + r.surface() + "\t" + r.reading(), r, (a, b) -> b.cost() < a.cost() ? b : a);
+            best.merge(r.key() + "\t" + r.surface() + "\t" + r.reading(), r, (a, b) -> {
+                if (b.cost() != a.cost()) {
+                    return b.cost() < a.cost() ? b : a;
+                }
+                return b.derivTier() < a.derivTier() ? b : a;
+            });
         }
         List<Row> out = new ArrayList<>(best.values());
         out.sort(Comparator.comparing(Row::key).thenComparingInt(Row::cost).thenComparing(Row::surface).thenComparing(Row::reading));
@@ -1070,7 +1238,8 @@ public final class CrossLexicon {
             w.write(header + "\n");
             for (Row r : rows) {
                 w.write(r.key() + "\t" + r.detail() + "\t" + r.surface() + "\t" + r.reading() + "\t" + r.lid() + "\t"
-                        + r.rid() + "\t" + r.cost() + "\t" + r.source() + "\n");
+                        + r.rid() + "\t" + r.cost() + "\t" + r.source() + "\t" + r.baseCost() + "\t"
+                        + r.posClass() + ":" + r.commonTier() + ":" + r.derivTier() + ":" + r.flags() + "\n");
             }
         }
     }
@@ -1080,7 +1249,7 @@ public final class CrossLexicon {
      * licenses of the outputs and the coverage stats.
      */
     private void writeMetadata(Map<String, String> hashes) throws IOException {
-        StringBuilder b = new StringBuilder("{\n  \"format\": 1,\n  \"generator\": \"lexicon/CrossLexicon.java\",\n");
+        StringBuilder b = new StringBuilder("{\n  \"format\": 2,\n  \"generator\": \"lexicon/CrossLexicon.java\",\n");
         b.append("  \"outputs\": {\n");
         b.append("    \"pinyin-ja.tsv\": {\"license\": \"CC-BY-SA-4.0 (CC-CEDICT readings) with the Mozc dictionary, Unihan and OpenCC notices\"},\n");
         b.append("    \"en-ja.tsv\": {\"license\": \"CC-BY-SA-4.0 (JMdict, EDRDG attribution required) with the Mozc dictionary notices\"}\n  },\n");

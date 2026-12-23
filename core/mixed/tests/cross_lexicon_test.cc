@@ -64,23 +64,27 @@ int main() {
   unsorted->PinyinJa("zz", &other);
   Check(found.size() == 2 && found[0].surface == "c" && other.size() == 1, "S6-cross-sorted-on-load");
 
-  // Q7: the compiled file (doc/en-us/lexicon-format.md). A file read from disk is a boundary.
+  // Q7 + Q12-C (KOLX v2): the compiled file (doc/en-us/lexicon-format.md). A file read from disk
+  // is a boundary.
   {
     const std::string bytes = *CompileLexicon(
         "h\naa\ts\ta\tあ\t1\t1\t9\tx\n", "h\nbb\tsemantic\ta\tあ\t1\t1\t7\tx\n", &error);
-    // The string あ and the string a are stored once each.
-    Check(bytes.size() == 32 + 4 * 8 + 2 * 12 + (1 + 2) + (1 + 1) + (1 + 3) + (1 + 2),
+    // The string あ and the string a are stored once each; KOLX v2 entries are 16 bytes.
+    Check(bytes.size() == 32 + 4 * 8 + 2 * 16 + (1 + 2) + (1 + 1) + (1 + 3) + (1 + 2),
           "Q7-lexicon-size-and-shared-strings");
     Check(!CrossLexicon::FromBytes(bytes.substr(0, bytes.size() - 1)) &&
               !CrossLexicon::FromBytes(bytes + "x") && !CrossLexicon::FromBytes("KOLX") &&
               !CrossLexicon::FromBytes(""),
           "Q7-lexicon-wrong-size-refused");
-    std::string version = bytes;
-    version[4] = 2;
+    std::string version_v1 = bytes;
+    version_v1[4] = 1;
+    std::string version_v3 = bytes;
+    version_v3[4] = 3;
     std::string magic = bytes;
     magic[0] = 'X';
-    Check(!CrossLexicon::FromBytes(version) && !CrossLexicon::FromBytes(magic),
-          "Q7-lexicon-other-version-refused");
+    Check(!CrossLexicon::FromBytes(version_v1) && !CrossLexicon::FromBytes(version_v3) &&
+              !CrossLexicon::FromBytes(magic),
+          "T10-Q04-v1-and-other-version-refused");
     // A damaged offset finds nothing instead of reading outside the file.
     std::string damaged = bytes;
     damaged[32] = damaged[33] = damaged[34] = damaged[35] = '\x7f';  // the first key's string
@@ -88,9 +92,17 @@ int main() {
     broken->PinyinJa("aa", &found);
     Check(broken && found.empty(), "Q7-lexicon-damaged-offset-finds-nothing");
     std::string entry = bytes;
-    entry[32 + 4 * 8 + 11] = 9;  // the first entry's class
+    entry[32 + 4 * 8 + 13] = 9;  // the first entry's class (byte 13 in KOLX v2)
     CrossLexicon::FromBytes(entry)->PinyinJa("aa", &found);
     Check(found.empty(), "Q7-lexicon-damaged-class-finds-nothing");
+    std::string bad_pos = bytes;
+    bad_pos[32 + 4 * 8 + 14] = 0x17;  // invalid CrossPos nibble 7 (> kDependent=6)
+    CrossLexicon::FromBytes(bad_pos)->PinyinJa("aa", &found);
+    Check(found.empty(), "T10-Q04-damaged-pos-finds-nothing");
+    std::string bad_tier = bytes;
+    bad_tier[32 + 4 * 8 + 15] = 0x15;  // invalid deriv_tier nibble 5 (> 3)
+    CrossLexicon::FromBytes(bad_tier)->PinyinJa("aa", &found);
+    Check(found.empty(), "T10-Q04-damaged-deriv-finds-nothing");
     // Mapped from a file at an offset, as from an uncompressed APK asset.
     const std::string path = "kotomo_lexicon_test.klx";
     {
@@ -99,7 +111,8 @@ int main() {
     }
     const auto mapped = CrossLexicon::Map(path, 5000, bytes.size());
     if (mapped) mapped->EnJa("bb", &found);
-    Check(mapped && found.size() == 1 && found[0].surface == "a" && found[0].cost == 7,
+    Check(mapped && found.size() == 1 && found[0].surface == "a" && found[0].cost == 7 &&
+              found[0].base_cost == 7,
           "Q7-lexicon-mapped-at-offset");
     Check(!CrossLexicon::Map(path, 5000, bytes.size() + 100) && !CrossLexicon::Map(path, 4999, bytes.size()),
           "Q7-lexicon-wrong-range-refused");
@@ -221,6 +234,67 @@ int main() {
     bool plural_power = false;
     for (const Edge& e : p_lattice.From(0)) plural_power |= (e.text == "パワー");
     Check(plural_power, "Q7-propose-cross-plural-stem-fallback");
+  }
+  {
+    // Q12-C (T10-Q04): KOLX v2 structured metadata round-trip, in-sentence gating of person names
+    // & dependent POS, and cost-margin adaptive pruning (allowing a close 4th entry while dropping
+    // weak tail entries).
+    const auto v2 = CrossLexicon::FromBytes(*CompileLexicon(
+        "key\tsyllables\tsurface\treading\tlid\trid\tcost\tsource\tbase_cost\tmeta\n"
+        "zhongtian\tzhong1 tian2\t中田\tなかた\t1923\t1923\t4200\tunihan\t3900\t3:1:2:2\n"
+        "mianjie\tmian4 jie1\t面接\tめんせつ\t1841\t1841\t3200\tcedict\t3200\t1:0:0:3\n"
+        "mianjie\tmian4 jie1\t面結\tめんけつ\t1851\t1851\t3600\tunihan\t3300\t0:1:2:3\n"
+        "mianjie\tmian4 jie1\t免節\tめんせつ\t1851\t1851\t4100\tunihan\t3800\t0:1:2:3\n"
+        "mianjie\tmian4 jie1\t綿節\tめんせつ\t1851\t1851\t4700\tunihan\t4400\t0:1:2:3\n"
+        "mianjie\tmian4 jie1\t遠詞\tとおし\t1851\t1851\t9500\tunihan\t8600\t0:3:3:3\n",
+        "key\tclass\tsurface\treading\tlid\trid\tcost\tsource\tbase_cost\tmeta\n"
+        "card\tgairaigo\tカード\tかーど\t1851\t1851\t3100\tjmdict:1+mozc\t3100\t0:0:0:7\n"
+        "card\tsemantic\t札\tふだ\t1851\t1851\t5000\tjmdict:2+mozc\t4500\t0:1:1:3\n"
+        "card\tsemantic\t接尾札\tふだ\t10\t10\t5200\tjmdict:3+mozc\t4800\t6:3:2:2\n",
+        &error));
+    Check(v2 != nullptr, "T10-Q04-v2-compile-and-load");
+    v2->PinyinJa("zhongtian", &found);
+    Check(found.size() == 1 && found[0].base_cost == 3900 &&
+              found[0].pos == CrossPos::kPersonName && found[0].common_tier == 1 &&
+              found[0].deriv_tier == 2 && (found[0].flags & kCrossInSentence) == 0 &&
+              (found[0].flags & kCrossInMozc) != 0,
+          "T10-Q04-v2-metadata-roundtrip");
+    // Person name is offered when typed as whole input or explicitly delimited, never inside an
+    // unspaced sentence.
+    const Input whole_name = *ParseInput("zhongtian");
+    Lattice wn_lat(whole_name.size());
+    ProposeCross(whole_name, *v2, options, &wn_lat);
+    const Input unspaced = *ParseInput("zhongtianniiku");
+    Lattice us_lat(unspaced.size());
+    ProposeCross(unspaced, *v2, options, &us_lat);
+    const Input delimited = *ParseInput("zhongtian niiku");
+    Lattice dl_lat(delimited.size());
+    ProposeCross(delimited, *v2, options, &dl_lat);
+    Check(Count(wn_lat, EdgeKind::kPinyinJa, 0, 9) == 1 &&
+              Count(us_lat, EdgeKind::kPinyinJa, 0, 9) == 0 &&
+              Count(dl_lat, EdgeKind::kPinyinJa, 0, 9) == 1 &&
+              wn_lat.From(0)[0].pos == CrossPos::kPersonName,
+          "T10-Q04-person-name-in-sentence-gating");
+    // Adaptive margin pruning keeps 4 close entries (cost 3200..4700 within 3500 margin) and
+    // prunes the distant 5th entry (9500 > 3200 + 3500).
+    const Input mj = *ParseInput("mianjie");
+    Lattice mj_lat(mj.size());
+    ProposeCross(mj, *v2, options, &mj_lat);
+    Check(Count(mj_lat, EdgeKind::kPinyinJa, 0, 7) == 4 &&
+              mj_lat.From(0)[0].pos == CrossPos::kSuruNoun,
+          "T10-Q04-adaptive-margin-pruning");
+    // Dependent POS stays out of sentences even when delimited.
+    const Input sent_card = *ParseInput("my card");
+    Lattice sc_lat(sent_card.size());
+    ProposeCross(sent_card, *v2, options, &sc_lat);
+    bool has_dependent = false;
+    for (const Edge& e : sc_lat.From(2)) has_dependent |= (e.text == "接尾札");
+    Check(!has_dependent && Count(sc_lat, EdgeKind::kEnJa, 2, 6) == 2,
+          "T10-Q04-dependent-pos-excluded-in-sentence");
+    // Malformed v2 metadata column is refused by CompileLexicon.
+    Check(!CompileLexicon(
+              "h\naa\ta a\t漢\tかん\t1\t1\t100\ts\t100\t9:0:0:3\n", "h\n", &error),
+          "T10-Q04-bad-meta-refused");
   }
   return kotomo::mixed::test::Result();
 }

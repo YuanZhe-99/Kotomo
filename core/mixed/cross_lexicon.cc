@@ -11,8 +11,8 @@ namespace kotomo::mixed {
 namespace {
 
 constexpr size_t kHeaderSize = 32;
-constexpr size_t kKeySize = 8;     // u32 string offset, u32 first entry
-constexpr size_t kEntrySize = 12;  // u32 surface, u32 reading, u16 cost, u8 syllables, u8 class
+constexpr size_t kKeySize = 8;      // u32 string offset, u32 first entry
+constexpr size_t kEntrySize = 16;   // u32 surface, u32 reading, u16 cost, u16 base_cost, u8 syllables, u8 kind, u8 pos_common, u8 deriv_flags
 
 /// Reads a little-endian integer of 4 bytes.
 uint32_t U32(const uint8_t* p) {
@@ -115,13 +115,28 @@ void CrossLexicon::Find(size_t first_key, size_t keys, std::string_view key,
       if (begin > end || end > entries_) return;
       for (size_t i = begin; i < end; ++i) {
         const uint8_t* entry = records_ + i * kEntrySize;
-        CrossEntry e{.cost = static_cast<int32_t>(U16(entry + 8)), .syllables = entry[10]};
-        if (entry[11] > static_cast<uint8_t>(CrossClass::kTransliteration) ||
+        const uint8_t kind = entry[13];
+        const uint8_t pos = entry[14] & 0x0f;
+        const uint8_t common_tier = (entry[14] >> 4) & 0x0f;
+        const uint8_t deriv_tier = entry[15] & 0x0f;
+        const uint8_t flags = (entry[15] >> 4) & 0x0f;
+        CrossEntry e{
+            .cost = static_cast<int32_t>(U16(entry + 8)),
+            .base_cost = static_cast<int32_t>(U16(entry + 10)),
+            .syllables = entry[12],
+            .common_tier = common_tier,
+            .deriv_tier = deriv_tier,
+            .flags = flags,
+        };
+        if (kind > static_cast<uint8_t>(CrossClass::kTransliteration) ||
+            pos > static_cast<uint8_t>(CrossPos::kDependent) ||
+            common_tier > 3 || deriv_tier > 3 ||
             !String(U32(entry), &e.surface) || !String(U32(entry + 4), &e.reading)) {
           out->clear();
           return;
         }
-        e.kind = static_cast<CrossClass>(entry[11]);
+        e.kind = static_cast<CrossClass>(kind);
+        e.pos = static_cast<CrossPos>(pos);
         out->push_back(e);
       }
       return;

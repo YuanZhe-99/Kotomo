@@ -15,7 +15,7 @@
 namespace kotomo::mixed {
 
 /// Names the version of the compiled format; a reader refuses any other.
-inline constexpr uint32_t kLexiconVersion = 1;
+inline constexpr uint32_t kLexiconVersion = 2;
 
 /// Names what kind of mapping an entry is (the generator's `class` column for English keys).
 enum class CrossClass : uint8_t {
@@ -25,13 +25,38 @@ enum class CrossClass : uint8_t {
   kTransliteration = 3,  // English → Japanese: a made-up katakana spelling, no dictionary word
 };
 
-/// Holds one cross-language entry: a Japanese word under the key it can be typed by.
+/// Coarse Japanese part-of-speech class preserved from Mozc's `id.def` (KOLX v2, T10-Q04).
+enum class CrossPos : uint8_t {
+  kCommonNoun = 0,    // 名詞,一般 / 代名詞 / 数 / 副詞可能 / 形容動詞語幹
+  kSuruNoun = 1,      // 名詞,サ変接続 (`面接`, `在留`, `会議`)
+  kPlace = 2,         // 名詞,固有名詞,地域 (`池袋`, `東京`, `新宿`)
+  kPersonName = 3,    // 名詞,固有名詞,人名 (surname / given name)
+  kProperOther = 4,   // 名詞,固有名詞,一般 / 組織
+  kContentOther = 5,  // 自立動詞・形容詞基本形・副詞・連体詞・接続詞・感動詞
+  kDependent = 6,     // 接尾 / 接頭 / 非自立 / 助詞 / 助動詞 / 記号 / 活用途中
+};
+
+/// Bit flags stored in each KOLX v2 entry's high nibble of `deriv_flags`.
+enum CrossFlag : uint8_t {
+  kCrossInSentence = 1 << 0,      // eligible inside an unspaced mixed sentence without delimiters
+  kCrossInMozc = 1 << 1,          // backed by a Mozc dictionary entry (not synthetic NO_MOZC_COST)
+  kCrossJmdictCommon = 1 << 2,    // JMdict priority-marked common word/form (En→Ja)
+  kCrossNonEnglishLoan = 1 << 3,  // katakana loanword from a non-English language source (En→Ja)
+};
+
+/// Holds one cross-language entry: a Japanese word under the key it can be typed by, together
+/// with its KOLX v2 base Mozc cost and structured quality attributes (PLAN.md §9.12, T10-Q04).
 struct CrossEntry {
   std::string_view surface;  // the Japanese word
   std::string_view reading;  // its hiragana reading
-  int32_t cost = 0;          // Mozc's word cost of the entry; lower is more common
+  int32_t cost = 0;          // total rank cost (base Mozc cost + derivation/sense penalties)
+  int32_t base_cost = 0;     // pure Mozc word cost before derivation penalties (9000 if absent)
   uint8_t syllables = 0;     // pinyin → Japanese only: the syllables of the key
   CrossClass kind = CrossClass::kPinyin;
+  CrossPos pos = CrossPos::kCommonNoun;  // Mozc POS class (0–6)
+  uint8_t common_tier = 1;               // 0 = very common … 3 = rare/archaic
+  uint8_t deriv_tier = 0;                // 0 = exact/primary … 3 = polyphone/weak/translit
+  uint8_t flags = 0;                     // CrossFlag bitmask (0–15)
 };
 
 /// The two tables of one compiled lexicon, keys sorted, entries of a key cheapest first.
