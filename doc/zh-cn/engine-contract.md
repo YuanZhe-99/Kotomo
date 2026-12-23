@@ -161,7 +161,7 @@ Mozc 查不到词、原样回显的假名段（`cost <= 1`）按假名数加回�
 
 ## 协调层背后的引擎
 
-协调层不链接任何引擎，也不解析其它库的任何符号。它只问七个问题（`core/mixed/engines.h`）。每个引擎库都有
+协调层不链接任何引擎，也不解析其它库的任何符号。它只问八个问题（`core/mixed/engines.h`）。每个引擎库都有
 一张静态的普通 C 函数表来回答自己的问题，并通过一个 JNI 取值函数返回这张表的地址（`Rime.api()`、
 `Mozc.api()`、`English.api()`）；`Core.open` 把这些地址连同 Mozc 与英文引擎的句柄交给协调层的库，后者
 经由它们调用（`core/mixed/device/api_engines.h`）。每张表以版本号开头，协调层拒绝不是为它构建的版本。
@@ -171,12 +171,13 @@ Mozc 查不到词、原样回显的假名段（`cost <= 1`）按假名数加回�
 | 问题 | 由谁回答 | 函数表 |
 |---|---|---|
 | 这些字母的开头拼出哪些拼音音节 | 会话所用方案的 librime 拼写表（prism），在会话打开时映射，所以模糊音与纠错规则同中文模式一样生效；未完成的音节（方案的简拼，以及整串字母只是某个音节开头的情况）带标记列出 | `core/rime/jni/kotomo_rime_api.h`：`spellings` |
-| 转换这一串音节 | librime 的会话，音节之间用撇号连接（同时以去掉撇号的键补充查询 Kotomo 运行时词表中的 `user_table` 条目） | `kotomo_rime_api.h`：`convert` |
+| 转换这一串音节 | librime 的会话，音节之间用撇号连接（同时以去掉撇号的键补充查询 Kotomo 运行时词表中的 `user_table` 条目，并在中文按键纠错抢占 Poet 唯一整句时做精确拆分恢复），返回每个候选量化后的 `rime::Phrase::weight()`（`weight_milli`）与 `KotomoRimeSource` 来源枚举（`user_phrase`、`user_table`、`phrase`、`sentence`、`completion`；函数表第 3 版，`T10-Q02`） | `kotomo_rime_api.h`：`convert` |
 | 把这段罗马字映射为平假名 | Mozc 的罗马字表 | `core/mozc/kotomo_mozc_api.h`：`hiragana` |
-| 在固定这些片段、并让这些片段各自保持为一个文节的前提下转换这段读音 | Mozc 的转换器（`MozcEngine::PinnedConvert`） | `kotomo_mozc_api.h`：`convert` |
+| 在固定这些片段、并让这些片段各自保持为一个文节的前提下转换这段读音 | Mozc 的转换器（`MozcEngine::PinnedConvert`，函数表第 3 版）；英文词与非假名锁定片段作为 `FIXED_VALUE` 片段（缺省普通名词词性）进入同一次调用以保留完整前后文并返回逐文节 N-best 候选（`T10-Q03`） | `kotomo_mozc_api.h`：`convert` |
 | 这个读音是不是一个词，有多常用 | Mozc 的词典，按键精确查找（`MozcEngine::WordCost`）；只为日语模糊音规则产生的读音而问（函数表第 3 版） | `kotomo_mozc_api.h`：`known` |
 | 这是不是一个英文词，有多常用 | 英文词典，精确查找 | `core/english/jni/english_api.h`：`lookup` |
 | 这个英文词跟在前一个词后面有多常见 | 英文词典，二元搭配查找（`getWordAttributesInContext`，函数表第 2 版） | `core/english/jni/english_api.h`：`bigram` |
+| 这个词段有哪些英文拼写纠错、补全或双词切分建议 | LatinIME 完整建议引擎（`Dictionary::getSuggestions` 配合内置 QWERTY `ProximityInfo`、可选触点坐标与前词，返回分数与精确/纠错/补全/切分/自动更正标志；函数表第 3 版，`T08-Q01`） | `core/english/jni/english_api.h`：`suggest` |
 
 任何回答都不学习，除 librime 之外也都不在调用之间保留状态：协调层在 librime 唯一的会话里转换，会替换并
 清空它的组合，所以混合模式把自己的组合保存在协调层中，中文模式的组合从不与它同时存在。在主机上，转换语料

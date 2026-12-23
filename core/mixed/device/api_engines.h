@@ -46,6 +46,9 @@ class ApiEngines : public Engines {
                                                        bool incognito) override;
   std::vector<EnglishForm> English(std::string_view word) override;
   int EnglishBigram(std::string_view prev, std::string_view word) override;
+  std::vector<EnglishSuggestion> EnglishSuggest(std::string_view word, const int32_t* xs,
+                                                const int32_t* ys, std::string_view prev,
+                                                size_t limit) override;
 
   /// The most romaji spellings remembered.
   static constexpr size_t kKanaMemory = 4096;

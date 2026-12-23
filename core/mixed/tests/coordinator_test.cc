@@ -328,13 +328,16 @@ int main() {
       Check(cause == FailureCause::kRankedTooLow, "T10-Q01-attr-ranked-too-low",
             FailureCauseName(cause));
     }
-    // 3. finish_truncated: mixed sentence `shunote` (`shu` + `note`) truncates `shu` sub-run to
-    //    limit=1 ("书note"), dropping 2nd conversion "树note".
+    // 3. finish_truncated: with `alternatives = 1`, `shu` truncates after rank 0 ("书"), dropping
+    //    the 2nd conversion "树" until finish expansion checks wider alternatives.
     {
+      Options cut_one;
+      cut_one.alternatives = 1;
+      Coordinator tight_finish(engines, *lexicon, cut_one);
       ConvertTrace trace;
-      coordinator.Convert("shunote", 1, {}, &trace);
+      tight_finish.Convert("shu", 1, {}, &trace);
       const FailureCause cause =
-          coordinator.DiagnoseFailure("shunote", {"树note"}, nullptr, 3, false, trace);
+          tight_finish.DiagnoseFailure("shu", {"树"}, nullptr, 3, false, trace);
       Check(cause == FailureCause::kFinishTruncated, "T10-Q01-attr-finish-truncated",
             FailureCauseName(cause));
     }
@@ -370,6 +373,97 @@ int main() {
       Check(cause == FailureCause::kNegativeTooHigh, "T10-Q01-attr-negative-too-high",
             FailureCauseName(cause));
     }
+  }
+
+  // Q12-B (T10-Q02, T10-Q03, T08-Q01): native score passthrough, in-sentence N-best recall,
+  // single-call Mozc PinnedConvert across English/locked spans, and LatinIME English suggestions.
+  {
+    // T10-Q02: rare Chinese homophone (weight_milli = -54464) loses to common English word, while
+    // mixed sentence sub-runs recall top-k Chinese homophones (`书note` and `树note`).
+    class WeightedEngines : public test::FakeEngines {
+     public:
+      std::vector<ChineseWord> Chinese(std::string_view syllables, size_t limit) override {
+        if (syllables == "book") {
+          return {{.text = "罕词", .composed = false, .weight_milli = -54464, .has_weight = true,
+                   .source = ChineseSource::kPhrase}};
+        }
+        return test::FakeEngines::Chinese(syllables, limit);
+      }
+      void Spellings(std::string_view letters, std::vector<Spelling>* out) override {
+        test::FakeEngines::Spellings(letters, out);
+        if (letters.substr(0, 4) == "book") out->push_back({4, false, false});
+      }
+    };
+    WeightedEngines weighted;
+    Coordinator wcoord(weighted, *lexicon);
+    const Snapshot ws = wcoord.Convert("book", 1);
+    Check(Place(ws, "book") == 0 && Place(ws, "罕词") > 0, "T10-Q02-rare-zh-loses-to-common-en",
+          Shown(ws));
+    const Snapshot sub = coordinator.Convert("shunote", 1);
+    Check(Place(sub, "书note") >= 0 && Place(sub, "树note") >= 0,
+          "T10-Q02-mixed-subrun-nbest-recalled", Shown(sub));
+
+    // T10-Q03: English word and locked non-kana piece enter the SAME single Mozc PinnedConvert
+    // call as `FIXED_VALUE` spans instead of splitting `ConvertStretch`, and multi-segment
+    // Japanese sentences emit multi-segment N-best combinations.
+    engines.asked.clear();
+    const Snapshot en_ja = coordinator.Convert("book o kau", 1);
+    bool single_call_en = false;
+    for (const auto& spans : engines.asked) {
+      if (spans.size() == 3 && spans[0].surface == "book" && spans[1].surface == "を" &&
+          spans[2].reading == "かう" && spans[2].surface.empty()) {
+        single_call_en = true;
+      }
+    }
+    Check(single_call_en && Place(en_ja, "bookを買う") >= 0,
+          "T10-Q03-english-enters-single-mozc-pinned-convert", Shown(en_ja));
+
+    engines.asked.clear();
+    const Piece locked_raw{.begin = 0, .end = 4, .text = "book", .reading = "",
+                           .typed = Lang::kEnglish, .origin = Origin::kEnglish, .locked = true};
+    const Snapshot lock_ja = coordinator.Convert("book yomu", 1, {&locked_raw, 1});
+    bool single_call_locked = false;
+    for (const auto& spans : engines.asked) {
+      if (spans.size() == 2 && spans[0].surface == "book" && spans[1].reading == "よむ" &&
+          spans[1].surface.empty()) {
+        single_call_locked = true;
+      }
+    }
+    Check(single_call_locked && Place(lock_ja, "book読む") >= 0,
+          "T10-Q03-locked-nonkana-enters-single-mozc-pinned-convert", Shown(lock_ja));
+
+    const Snapshot multi = coordinator.Convert("nekoyomu", 1);
+    Check(Place(multi, "猫読む") >= 0 && Place(multi, "ねこ読む") >= 0,
+          "T10-Q03-japanese-multisegment-nbest", Shown(multi));
+
+    // T08-Q01: high-confidence LatinIME suggestions propose fuzzy English (with T08-P01 raw
+    // spelling slot-0 guard when no non-fuzzy candidate exists) and feed En->Ja loanwords, while
+    // low/negative-score noise on exact Chinese words is filtered out.
+    class SuggestingEngines : public test::FakeEngines {
+     public:
+      std::vector<EnglishSuggestion> EnglishSuggest(std::string_view word, const int32_t*,
+                                                    const int32_t*, std::string_view,
+                                                    size_t) override {
+        if (word == "boko") {
+          return {{.text = "book", .score = 320000, .correction = true, .autocorrect = true}};
+        }
+        if (word == "nihao") {
+          return {{.text = "Nihon", .score = -296000, .correction = true}};
+        }
+        return {};
+      }
+    };
+    SuggestingEngines sug_eng;
+    Coordinator sug_coord(sug_eng, *lexicon);
+    const Snapshot typo = sug_coord.Convert("boko", 1);
+    Check(Place(typo, "boko") == 0 && Place(typo, "book") > 0 && Place(typo, "book") < 3 &&
+              (Get(typo, "book").flags & kFuzzy) != 0,
+          "T08-Q01-english-typo-and-slot0-guard", Shown(typo));
+    Check(Place(typo, "本") >= 0 && (Get(typo, "本").flags & (kFuzzy | kCross)) == (kFuzzy | kCross),
+          "T08-Q01-english-typo-feeds-en2ja", Shown(typo));
+    const Snapshot exact_zh = sug_coord.Convert("nihao", 1);
+    Check(Place(exact_zh, "你好") == 0 && Place(exact_zh, "Nihon") < 0,
+          "T08-Q01-negative-score-suggestion-filtered", Shown(exact_zh));
   }
   return kotomo::mixed::test::Result();
 }

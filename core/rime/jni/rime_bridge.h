@@ -23,6 +23,8 @@ struct Candidate {
   bool whole = false;  // whether it converts the input to its end, not only a prefix of it
   bool corrected = false;  // whether it takes a key for its neighbour (`no` read as ni); only
                            // with the schema's key correction on
+  double weight = 0.0;     // librime Phrase::weight() (log probability, higher is likelier)
+  bool has_weight = false; // true when genuine candidate is a rime::Phrase or rime::Sentence
 };
 
 /// Starts librime on the given data directories and opens the session.

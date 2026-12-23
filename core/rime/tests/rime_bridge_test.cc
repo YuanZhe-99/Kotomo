@@ -110,16 +110,35 @@ int main(int argc, char** argv) {
     struct Words {
       std::vector<std::string> texts;
       std::vector<int> composed;
+      std::vector<int32_t> weights;
+      std::vector<uint8_t> sources;
     } words;
-    const KotomoRimeWordSink sink = [](void* context, const char* text, size_t size, int composed) {
+    const KotomoRimeWordSink sink = [](void* context, const char* text, size_t size, int composed,
+                                       int32_t weight_milli, uint8_t source) {
       auto* out = static_cast<Words*>(context);
       out->texts.emplace_back(text, size);
       out->composed.push_back(composed);
+      out->weights.push_back(weight_milli);
+      out->sources.push_back(source);
     };
     table->convert("ni'hao", 6, 3, &words, sink);
     Check(!words.texts.empty() && words.texts[0] == "你好" && words.composed[0] == 0 &&
               words.texts.size() <= 3,
           "Q7-rime-api-convert", "ni'hao -> 你好 first, a dictionary entry, at most 3");
+    Check(!words.weights.empty() && words.weights[0] != KOTOMO_RIME_WEIGHT_UNKNOWN &&
+              words.sources[0] == KOTOMO_RIME_SOURCE_PHRASE,
+          "T10-Q02-rime-api-weight",
+          "ni'hao weight_milli=" + std::to_string(words.weights[0]) +
+              " source=" + std::to_string(words.sources[0]));
+    // Rare homophone (chan'ge -> 刬革 / 嫦娥) carries a strictly lower log weight than 你好.
+    Words rare;
+    table->convert("chan'ge", 7, 3, &rare, sink);
+    Check(!rare.weights.empty() && rare.weights[0] != KOTOMO_RIME_WEIGHT_UNKNOWN &&
+              rare.weights[0] < words.weights[0],
+          "T10-Q02-rime-api-rare-weight",
+          "chan'ge[0]=" + (rare.texts.empty() ? std::string("-") : rare.texts[0]) +
+              " weight_milli=" + std::to_string(rare.weights.empty() ? 0 : rare.weights[0]) +
+              " < ni'hao=" + std::to_string(words.weights[0]));
     Check(rb::Composition().empty(), "Q7-rime-api-convert-clears",
           "the session's composition is empty after a conversion");
     words = {};
@@ -362,7 +381,7 @@ int main(int argc, char** argv) {
       ApiWords out;
       KotomoRimeGetApi()->convert(
           input.data(), input.size(), limit, &out,
-          [](void* context, const char* text, size_t size, int composed) {
+          [](void* context, const char* text, size_t size, int composed, int32_t, uint8_t) {
             auto* w = static_cast<ApiWords*>(context);
             w->texts.emplace_back(text, size);
             w->composed.push_back(composed);
@@ -432,7 +451,8 @@ int main(int argc, char** argv) {
     // The coordinator's Chinese conversions leave corrected readings out (it corrects by touch).
     struct Texts { std::vector<std::string> texts; } words;
     KotomoRimeGetApi()->convert("no'hao", 6, 50, &words,
-                               [](void* context, const char* text, size_t size, int) {
+                               [](void* context, const char* text, size_t size, int, int32_t,
+                                  uint8_t) {
                                  static_cast<Texts*>(context)->texts.emplace_back(text, size);
                                });
     Check(std::find(words.texts.begin(), words.texts.end(), "你好") == words.texts.end(),

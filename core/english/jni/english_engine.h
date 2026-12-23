@@ -24,6 +24,11 @@ struct Engine {
     ~Engine() { latinime::DicTraverseSession::releaseSessionInstance(session); }
 };
 
+/// Opens a LatinIME dictionary file into a standalone `Engine` (including built-in QWERTY
+/// `ProximityInfo` and `DicTraverseSession`) without needing a JVM, for host tests and tools.
+/// Returns: nullptr if the file cannot be mapped or opened.
+std::unique_ptr<Engine> OpenHost(const char *path);
+
 /// Looks a word up exactly in a dictionary and passes its spellings to `sink`.
 /// Inputs: `word` in lower-case ASCII letters, at most MAX_WORD_LENGTH; anything else finds
 ///   nothing.
@@ -38,6 +43,12 @@ void Lookup(const latinime::DictionaryStructureWithBufferPolicy *dictionary, std
 /// `prev` in `dictionary` (API v2, T10-C04).
 int Bigram(const latinime::DictionaryStructureWithBufferPolicy *dictionary, std::string_view prev,
         std::string_view word);
+
+/// Queries LatinIME's full suggestion engine on `engine` without touching a JVM (API v3, T08-Q01).
+/// Inputs: `xs`/`ys` are optional QWERTY 1000x600 coordinates (same length as `word`, or nullptr);
+///   `prev` is optional preceding word; emits at most `limit` unique non-offensive suggestions.
+void Suggest(Engine *engine, std::string_view word, const int32_t *xs, const int32_t *ys,
+        std::string_view prev, size_t limit, void *context, KotomoEnglishSuggestionSink sink);
 
 } // namespace kotomo::english
 

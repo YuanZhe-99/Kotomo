@@ -1,15 +1,31 @@
 #include <algorithm>
+#include <queue>
+#include <set>
+#include <string>
+#include <unordered_set>
+#include <vector>
 
 #include "finish.h"
 
 namespace kotomo::mixed {
 namespace {
 
-/// Decides whether an edge stands outside Mozc's conversion: an English word, pending letters,
-/// or a locked piece that is not Japanese (it has no reading), kept as it is between conversions.
+/// Decides whether an edge must stay outside Mozc's single-call `PinnedConvert` (Q12-B, T10-Q03).
+/// Notes: only trailing pending romaji (`kPending`) or edges whose text cannot cross the host
+///   span wire format (`:` / whitespace controls) stay outside. English words and locked non-kana
+///   pieces enter Mozc as `FIXED_VALUE` spans so Mozc evaluates the full sentence context.
 bool Outside(const Edge& edge) {
-  return edge.kind == EdgeKind::kEnglish || edge.kind == EdgeKind::kPending ||
-         (edge.locked != nullptr && edge.reading.empty());
+  if (edge.kind == EdgeKind::kPending) return true;
+  if (edge.kind != EdgeKind::kKana && edge.reading.empty()) {
+    if (edge.text.empty() || edge.text.find_first_of(":\t\r\n") != std::string::npos) return true;
+  }
+  return false;
+}
+
+/// Returns the reading string sent to Mozc for `edge` (its hiragana reading when present, or its
+/// verbatim surface for English / non-kana locked spans entering as `FIXED_VALUE`).
+std::string_view SpanReading(const Edge& edge) {
+  return edge.reading.empty() ? std::string_view(edge.text) : std::string_view(edge.reading);
 }
 
 /// The most Mozc reports for a segment it has no word for and only echoes in kana (0 for the
@@ -30,19 +46,26 @@ Origin PinnedOrigin(EdgeKind kind) {
                                      : Origin::kRule;
 }
 
-/// Converts the edges [first, last) of a path, none of them English, in one Mozc conversion and
-/// appends one piece per segment.
+/// Per-piece alternative choices retained from Mozc's per-segment candidate lists (T10-Q03).
+struct PieceChoices {
+  struct Alt {
+    std::string text;
+    int32_t delta = 0;  // monotonic cost delta above candidate 0 (>= 0)
+  };
+  std::vector<Alt> alts;  // index 0 is always the top-1 text with delta 0
+};
+
+/// Converts the edges [first, last) of a path in one Mozc `PinnedConvert` call, appends one piece
+/// per segment, and records per-piece Mozc alternatives for N-best whole-sentence expansion.
 /// Returns: Mozc's cost of the free segments, or a negative number when Mozc converts nothing.
 /// Notes: a run of kana is one free span, cut where the person typed a delimiter: the spans on
-///   both sides of it are fixed, so `ni kai` is に and かい and never 二階. A segment boundary Mozc puts inside a kana edge moves to the end of that edge, and a
-///   segment left without letters joins the piece before it, so pieces always tile the input.
-///   A stretch read through a Japanese fuzzy rule must be words Mozc knows: where Mozc only
-///   echoes the kana (it reports such a segment at no cost) the reading is dropped, or every
-///   fuzzy reading that is no word would rank first (feedback B4). On non-fuzzy paths an echoed
-///   segment pays `Costs::kana_echo` per echoed kana so unknown romaji never beat real words at 0.
+///   both sides of it are fixed, so `ni kai` is に and かい and never 二階. English words and
+///   locked non-kana pieces enter as `FIXED_VALUE` spans so Mozc preserves left/right context
+///   across them (T10-Q03), while their original text/origin/locked metadata stay unchanged.
 int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_t last,
                        Engines& engines, bool incognito, const Costs& costs,
-                       std::vector<Piece>* pieces, std::vector<JapaneseWord>* only) {
+                       std::vector<Piece>* pieces, std::vector<PieceChoices>* piece_choices,
+                       std::vector<JapaneseWord>* only) {
   std::vector<JapaneseSpan> spans;
   bool free_run = false;
   bool fuzzy = false;
@@ -58,7 +81,7 @@ int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_
       free_run = true;
     } else {
       if (free_run && edge.begin > 0 && input.hint[edge.begin]) spans.back().fixed = true;
-      spans.push_back({.reading = edge.reading, .surface = edge.text});
+      spans.push_back({.reading = std::string(SpanReading(edge)), .surface = edge.text});
       free_run = false;
     }
   }
@@ -89,9 +112,9 @@ int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_
   }
 
   int32_t cost = 0;
-  size_t edge_index = first;      // the first edge not yet given to a piece
-  size_t reading_covered = 0;     // reading bytes of the edges before edge_index
-  size_t reading_wanted = 0;      // reading bytes of the segments so far
+  size_t edge_index = first;   // the first edge not yet given to a piece
+  size_t reading_covered = 0;  // SpanReading bytes of the edges before edge_index
+  size_t reading_wanted = 0;   // reading bytes of the segments so far
   const size_t pieces_before = pieces->size();
   for (size_t s = 0; s < segments->size(); ++s) {
     const JapaneseSegment& segment = (*segments)[s];
@@ -102,7 +125,7 @@ int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_
     const size_t begin_edge = edge_index;
     while (edge_index < last &&
            (reading_covered < reading_wanted || s + 1 == segments->size())) {
-      reading_covered += path.edges[edge_index]->reading.size();
+      reading_covered += SpanReading(*path.edges[edge_index]).size();
       ++edge_index;
     }
     if (!segment.pinned) {
@@ -112,11 +135,23 @@ int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_
     if (begin_edge == edge_index) {  // no letters left for this segment
       if (pieces->size() == pieces_before) return -1;
       pieces->back().text += segment.words.front().text;
+      if (!piece_choices->empty() && !piece_choices->back().alts.empty()) {
+        piece_choices->back().alts.front().text = pieces->back().text;
+        piece_choices->back().alts.resize(1);
+      }
       continue;
     }
     const Edge& head = *path.edges[begin_edge];
     if (head.locked != nullptr && segment.pinned && edge_index == begin_edge + 1) {
       pieces->push_back(*head.locked);  // exactly as the person chose it
+      piece_choices->push_back({.alts = {{.text = head.locked->text, .delta = 0}}});
+      continue;
+    }
+    if (head.kind == EdgeKind::kEnglish && segment.pinned && edge_index == begin_edge + 1) {
+      Piece piece = MakePiece(input, head.begin, head.end, head.text, Lang::kEnglish,
+                              Origin::kEnglish, false);
+      pieces->push_back(std::move(piece));
+      piece_choices->push_back({.alts = {{.text = head.text, .delta = 0}}});
       continue;
     }
     const bool pinned = segment.pinned && edge_index == begin_edge + 1 && Pinned(head.kind);
@@ -125,6 +160,37 @@ int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_
                             pinned ? PinnedOrigin(head.kind) : Origin::kMozc, pinned);
     piece.reading = segment.reading;
     pieces->push_back(std::move(piece));
+
+    PieceChoices choices;
+    choices.alts.push_back({.text = segment.words.front().text, .delta = 0});
+    const bool has_fixed_boundary =
+        std::any_of(spans.begin(), spans.end(), [](const JapaneseSpan& sp) { return sp.fixed; });
+    if (!segment.pinned && !pinned && !fuzzy && !has_fixed_boundary) {
+      int32_t floor_delta = 0;
+      const int32_t top_cost = segment.words.front().cost;
+      constexpr size_t kMaxSegAlts = 4;
+      constexpr int32_t kMaxSegDelta = 3500;
+      for (size_t k = 1; k < segment.words.size() && choices.alts.size() < kMaxSegAlts; ++k) {
+        const JapaneseWord& w = segment.words[k];
+        if (w.text.empty()) continue;
+        bool dup = false;
+        for (const auto& prev : choices.alts) {
+          if (prev.text == w.text) {
+            dup = true;
+            break;
+          }
+        }
+        if (dup) continue;
+        int32_t raw_delta = w.cost - top_cost;
+        if (w.cost <= kEchoCost && top_cost > kEchoCost) {
+          raw_delta += costs.kana_echo * CodePoints(segment.reading);
+        }
+        if (raw_delta > kMaxSegDelta) continue;
+        floor_delta = std::max(floor_delta + 1, raw_delta);
+        choices.alts.push_back({.text = w.text, .delta = floor_delta});
+      }
+    }
+    piece_choices->push_back(std::move(choices));
   }
   if (only != nullptr && segments->size() == 1 && !segments->front().pinned) {
     *only = segments->front().words;
@@ -144,16 +210,19 @@ void FinishJapanese(const Input& input, const Path& path, Engines& engines, cons
     return e->kind == EdgeKind::kKana;
   });  // false with any locked piece: a lock is never offered alternatives
   std::vector<JapaneseWord> alternatives;
+  std::vector<PieceChoices> piece_choices;
   for (size_t i = 0; i < path.edges.size();) {
     const Edge& edge = *path.edges[i];
     if (Outside(edge)) {
-      sentence.pieces.push_back(edge.locked != nullptr
-                                    ? *edge.locked
-                                : edge.kind == EdgeKind::kPending
-                                    ? MakePiece(input, edge.begin, edge.end, edge.text,
-                                                Lang::kJapanese, Origin::kRule, false)
-                                    : MakePiece(input, edge.begin, edge.end, edge.text,
-                                                Lang::kEnglish, Origin::kEnglish, false));
+      Piece p = edge.locked != nullptr
+                    ? *edge.locked
+                : edge.kind == EdgeKind::kPending
+                    ? MakePiece(input, edge.begin, edge.end, edge.text, Lang::kJapanese,
+                                Origin::kRule, false)
+                    : MakePiece(input, edge.begin, edge.end, edge.text, Lang::kEnglish,
+                                Origin::kEnglish, false);
+      piece_choices.push_back({.alts = {{.text = p.text, .delta = 0}}});
+      sentence.pieces.push_back(std::move(p));
       ++i;
       continue;
     }
@@ -166,24 +235,88 @@ void FinishJapanese(const Input& input, const Path& path, Engines& engines, cons
         has_free = true;
       }
     }
-    const int32_t mozc_cost = ConvertStretch(input, path, i, end, engines, options.incognito, costs,
-                                             &sentence.pieces,
-                                             one_free_run ? &alternatives : nullptr);
+    const int32_t mozc_cost = ConvertStretch(
+        input, path, i, end, engines, options.incognito, costs, &sentence.pieces, &piece_choices,
+        one_free_run ? &alternatives : nullptr);
     if (mozc_cost < 0) return;
     sentence.cost += mozc_cost + (has_free ? costs.japanese_bias : 0);
     i = end;
   }
   for (const Piece& piece : sentence.pieces) sentence.text += piece.text;
   out->push_back(sentence);
-  int32_t floor = sentence.cost;
-  for (size_t rank = 1; rank < alternatives.size() && rank < options.alternatives; ++rank) {
+
+  // Single-segment free kana path: preserve full Mozc candidate list (up to options.alternatives).
+  if (!alternatives.empty()) {
+    int32_t floor = sentence.cost;
+    for (size_t rank = 1; rank < alternatives.size() && rank < options.alternatives; ++rank) {
+      Candidate other = sentence;
+      other.text = alternatives[rank].text;
+      other.pieces.front().text = alternatives[rank].text;
+      // Mozc's rewriters reorder its list without changing costs: keep the list's order.
+      floor = std::max(floor + 1,
+                       sentence.cost - alternatives.front().cost + alternatives[rank].cost);
+      other.cost = floor;
+      out->push_back(std::move(other));
+    }
+    return;
+  }
+
+  // Multi-segment N-best combinations (Q12-B, T10-Q03): vary non-pinned segments while keeping
+  // pinned/English/locked pieces intact, emitting up to min(options.alternatives, 4) total.
+  const bool has_multi_alt =
+      piece_choices.size() == sentence.pieces.size() &&
+      std::any_of(piece_choices.begin(), piece_choices.end(),
+                  [](const PieceChoices& pc) { return pc.alts.size() > 1; });
+  if (!has_multi_alt || options.alternatives <= 1) return;
+
+  const size_t max_total = std::min<size_t>(options.alternatives, 4);
+  struct State {
+    int32_t delta = 0;
+    std::vector<size_t> idx;
+    bool operator>(const State& o) const { return delta > o.delta; }
+  };
+  std::priority_queue<State, std::vector<State>, std::greater<State>> pq;
+  std::set<std::vector<size_t>> visited;
+  std::unordered_set<std::string> emitted_texts;
+  emitted_texts.insert(sentence.text);
+
+  std::vector<size_t> init(piece_choices.size(), 0);
+  visited.insert(init);
+  for (size_t p = 0; p < piece_choices.size(); ++p) {
+    if (piece_choices[p].alts.size() <= 1) continue;
+    std::vector<size_t> next_idx = init;
+    next_idx[p] = 1;
+    if (visited.insert(next_idx).second) {
+      pq.push({piece_choices[p].alts[1].delta, std::move(next_idx)});
+    }
+  }
+
+  size_t emitted = 1;
+  while (!pq.empty() && emitted < max_total) {
+    State cur = pq.top();
+    pq.pop();
     Candidate other = sentence;
-    other.text = alternatives[rank].text;
-    other.pieces.front().text = alternatives[rank].text;
-    // Mozc's rewriters reorder its list without changing costs: keep the list's order.
-    floor = std::max(floor + 1, sentence.cost - alternatives.front().cost + alternatives[rank].cost);
-    other.cost = floor;
-    out->push_back(std::move(other));
+    other.text.clear();
+    for (size_t p = 0; p < other.pieces.size(); ++p) {
+      other.pieces[p].text = piece_choices[p].alts[cur.idx[p]].text;
+      other.text += other.pieces[p].text;
+    }
+    other.cost = sentence.cost + cur.delta;
+    if (emitted_texts.insert(other.text).second) {
+      out->push_back(std::move(other));
+      ++emitted;
+    }
+    if (emitted < max_total) {
+      for (size_t p = 0; p < piece_choices.size(); ++p) {
+        if (cur.idx[p] + 1 >= piece_choices[p].alts.size()) continue;
+        std::vector<size_t> next_idx = cur.idx;
+        next_idx[p] += 1;
+        if (!visited.insert(next_idx).second) continue;
+        const int32_t next_delta = cur.delta - piece_choices[p].alts[cur.idx[p]].delta +
+                                   piece_choices[p].alts[next_idx[p]].delta;
+        pq.push({next_delta, std::move(next_idx)});
+      }
+    }
   }
 }
 

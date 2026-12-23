@@ -2,8 +2,61 @@
 
 #include <algorithm>
 #include <limits>
+#include <queue>
+#include <set>
+#include <vector>
 
 namespace kotomo::mixed {
+namespace {
+
+/// Converts librime's native log-probability weight (`word.weight_milli`) and source type into an
+/// additive surprisal cost penalty in Mozc cost units (Q12-B, T10-Q02).
+/// Returns: 0 when `has_weight` is false or the word is a user dictionary / common entry; larger
+///   positive penalty for rare dictionary entries (`刬革`, `讷口`, `染革`) and low-probability
+///   composed sentences (`在刘`, `产个`).
+int32_t ChineseWeightPenalty(const ChineseWord& word, size_t syllables, const Costs& costs) {
+  if (!word.has_weight) return 0;
+  if (word.source == ChineseSource::kUserPhrase || word.source == ChineseSource::kUserTable) {
+    return 0;
+  }
+  const int32_t neg_w = std::max<int32_t>(0, -word.weight_milli);
+  if (word.composed || word.source == ChineseSource::kSentence) {
+    const int32_t baseline =
+        std::max<int32_t>(1, static_cast<int32_t>(syllables)) * costs.chinese_composed_base;
+    const int32_t excess = std::max<int32_t>(0, neg_w - baseline);
+    return std::min<int32_t>(14000, static_cast<int32_t>((static_cast<int64_t>(excess) *
+                                                          costs.chinese_weight_scale) /
+                                                         1000));
+  }
+  const int32_t excess = std::max<int32_t>(0, neg_w - costs.chinese_weight_base);
+  return std::min<int32_t>(14000, static_cast<int32_t>((static_cast<int64_t>(excess) *
+                                                        costs.chinese_weight_scale) /
+                                                       1000));
+}
+
+/// Computes the extra cost of candidate `rank` within one pinyin run of `syllables` syllables.
+int32_t ChineseRunCost(const ChineseWord& word, size_t rank, size_t syllables,
+                       int32_t prev_cost, const Costs& costs) {
+  const int32_t composed = word.composed ? costs.chinese_composed : 0;
+  if (!word.has_weight) {
+    return composed + static_cast<int32_t>(rank) * costs.chinese_rank;
+  }
+  const int32_t weight_pen = ChineseWeightPenalty(word, syllables, costs);
+  const int32_t rank_pen = static_cast<int32_t>(rank) * costs.chinese_rank_weighted;
+  const int32_t raw = composed + weight_pen + rank_pen;
+  return rank == 0 ? raw : std::max(prev_cost + 1, raw);
+}
+
+/// Holds one piece slot of a decoded Chinese path and its N-best realizations.
+struct ChineseSlot {
+  struct Choice {
+    Piece piece;
+    int32_t extra_cost = 0;  // relative to the slot's best choice (0 for index 0)
+  };
+  std::vector<Choice> choices;
+};
+
+}  // namespace
 
 Piece MakePiece(const Input& input, size_t begin, size_t end, std::string text, Lang typed,
                 Origin origin, bool pinned) {
@@ -28,21 +81,23 @@ uint8_t PathFlags(const Path& path) {
 
 void FinishChinese(const Input& input, const Path& path, Engines& engines, const Options& options,
                    std::vector<Candidate>* out, bool* cut) {
-  Candidate sentence{.text = {}, .target = Lang::kChinese, .cost = path.cost,
-                     .flags = PathFlags(path), .pieces = {}};
-  std::vector<ChineseWord> whole_input_run;  // librime's list when one run is the whole input
+  const Costs& costs = options.costs;
+  const uint8_t flags = PathFlags(path);
+  std::vector<ChineseSlot> slots;
+  int32_t base_cost = path.cost;
+  bool whole_run_only = false;
+
   for (size_t i = 0; i < path.edges.size();) {
     const Edge& first = *path.edges[i];
     if (first.locked != nullptr) {
-      sentence.pieces.push_back(*first.locked);
-      sentence.text += first.text;
+      slots.push_back({.choices = {{.piece = *first.locked, .extra_cost = 0}}});
       ++i;
       continue;
     }
     if (first.kind != EdgeKind::kPinyin) {
-      sentence.pieces.push_back(MakePiece(input, first.begin, first.end, first.text,
-                                          Lang::kEnglish, Origin::kEnglish, false));
-      sentence.text += first.text;
+      slots.push_back({.choices = {{.piece = MakePiece(input, first.begin, first.end, first.text,
+                                                       Lang::kEnglish, Origin::kEnglish, false),
+                                    .extra_cost = 0}}});
       ++i;
       continue;
     }
@@ -52,29 +107,102 @@ void FinishChinese(const Input& input, const Path& path, Engines& engines, const
       if (!syllables.empty()) syllables += '\'';
       syllables += path.edges[end]->text;
     }
+    const size_t syl_count = end - i;
     const bool whole_run = (i == 0 && end == path.edges.size());
-    std::vector<ChineseWord> conversions =
-        engines.Chinese(syllables, whole_run ? options.alternatives : 1);
+    whole_run_only = whole_run;
+    // Adaptive in-sentence N-best recall (Q12-B, T10-Q02): query top 4 homophones for pinyin
+    // sub-runs inside mixed sentences instead of hardcoded 1, pruned by librime weight margin.
+    const size_t sub_limit = std::min<size_t>(options.alternatives, 4);
+    const size_t limit = whole_run ? options.alternatives : std::max<size_t>(1, sub_limit);
+    std::vector<ChineseWord> conversions = engines.Chinese(syllables, limit);
     if (conversions.empty()) return;
-    sentence.pieces.push_back(MakePiece(input, first.begin, path.edges[end - 1]->end,
-                                        conversions.front().text, Lang::kChinese, Origin::kRime,
-                                        false));
-    sentence.text += conversions.front().text;
-    if (conversions.front().composed) sentence.cost += options.costs.chinese_composed;
-    if (whole_run) whole_input_run = std::move(conversions);
+    if (whole_run && conversions.size() >= options.alternatives) *cut = true;
+
+    ChineseSlot slot;
+    const size_t span_begin = first.begin;
+    const size_t span_end = path.edges[end - 1]->end;
+    const int32_t best_weight = conversions.front().weight_milli;
+    const bool best_has_weight = conversions.front().has_weight;
+    int32_t best_run_cost = 0;
+    int32_t prev_run_cost = 0;
+    constexpr int32_t kSubRunWeightMargin = 7000;  // ~7 nats below best in mixed sub-runs
+
+    for (size_t rank = 0; rank < conversions.size(); ++rank) {
+      const ChineseWord& w = conversions[rank];
+      if (!whole_run && rank > 0 && best_has_weight && w.has_weight &&
+          (best_weight - w.weight_milli) > kSubRunWeightMargin) {
+        continue;
+      }
+      const int32_t run_cost = ChineseRunCost(w, rank, syl_count, prev_run_cost, costs);
+      if (rank == 0) {
+        best_run_cost = run_cost;
+        base_cost += best_run_cost;
+      }
+      prev_run_cost = run_cost;
+      slot.choices.push_back(
+          {.piece = MakePiece(input, span_begin, span_end, w.text, Lang::kChinese, Origin::kRime,
+                              false),
+           .extra_cost = run_cost - best_run_cost});
+    }
+    slots.push_back(std::move(slot));
     i = end;
   }
-  out->push_back(sentence);
-  if (whole_input_run.size() >= options.alternatives) *cut = true;
-  const int32_t composed = options.costs.chinese_composed;
-  for (size_t rank = 1; rank < whole_input_run.size(); ++rank) {
-    Candidate other = sentence;
-    other.text = whole_input_run[rank].text;
-    other.pieces.front().text = other.text;
-    other.cost += static_cast<int32_t>(rank) * options.costs.chinese_rank +
-                  (whole_input_run[rank].composed ? composed : 0) -
-                  (whole_input_run.front().composed ? composed : 0);
-    out->push_back(std::move(other));
+
+  if (slots.empty()) return;
+  if (whole_run_only) {
+    // Fast path: single whole-input pinyin run emits every conversion in order.
+    for (const ChineseSlot::Choice& ch : slots.front().choices) {
+      out->push_back(Candidate{.text = ch.piece.text,
+                               .target = Lang::kChinese,
+                               .cost = base_cost + ch.extra_cost,
+                               .flags = flags,
+                               .pieces = {ch.piece}});
+    }
+    return;
+  }
+
+  // Multi-slot mixed Chinese sentence: best-first N-best expansion across slots (capped cleanly).
+  const size_t max_emit = std::min<size_t>(std::max<size_t>(1, options.alternatives), 6);
+  struct State {
+    int32_t extra = 0;
+    std::vector<size_t> idx;
+    bool operator>(const State& o) const { return extra > o.extra; }
+  };
+  std::priority_queue<State, std::vector<State>, std::greater<State>> pq;
+  std::set<std::vector<size_t>> visited;
+  std::vector<size_t> init(slots.size(), 0);
+  visited.insert(init);
+  pq.push({0, std::move(init)});
+
+  size_t emitted = 0;
+  while (!pq.empty() && emitted < max_emit) {
+    State cur = pq.top();
+    pq.pop();
+    Candidate sentence{.text = {},
+                       .target = Lang::kChinese,
+                       .cost = base_cost + cur.extra,
+                       .flags = flags,
+                       .pieces = {}};
+    sentence.pieces.reserve(slots.size());
+    for (size_t s = 0; s < slots.size(); ++s) {
+      const Piece& p = slots[s].choices[cur.idx[s]].piece;
+      sentence.text += p.text;
+      sentence.pieces.push_back(p);
+    }
+    out->push_back(std::move(sentence));
+    ++emitted;
+
+    if (emitted < max_emit) {
+      for (size_t s = 0; s < slots.size(); ++s) {
+        if (cur.idx[s] + 1 >= slots[s].choices.size()) continue;
+        std::vector<size_t> next_idx = cur.idx;
+        next_idx[s] += 1;
+        if (!visited.insert(next_idx).second) continue;
+        const int32_t next_extra = cur.extra - slots[s].choices[cur.idx[s]].extra_cost +
+                                   slots[s].choices[next_idx[s]].extra_cost;
+        pq.push({next_extra, std::move(next_idx)});
+      }
+    }
   }
 }
 
@@ -124,7 +252,7 @@ void FinishChinesePrefixes(const Input& input, const Lattice& lattice, std::span
     size_t kept = 0;
     std::string_view prev[3];
     for (const auto& [cost, text] : whole_sentences) {
-      if (cost > any_best + 5500) break;
+      if (cost > any_best + 3500) break;
       bool dup = false;
       for (size_t k = 0; k < kept; ++k) dup = dup || prev[k] == text;
       if (dup) continue;
@@ -163,7 +291,8 @@ void FinishChinesePrefixes(const Input& input, const Lattice& lattice, std::span
     const int32_t length_step = static_cast<int32_t>(kMaxPrefixSyllables - count) * 400;
     for (size_t rank = 0; rank < conversions.size(); ++rank) {
       if (count >= 2 && conversions[rank].composed) continue;
-      const int32_t cost = base + length_step + static_cast<int32_t>(rank) * 1200 +
+      const int32_t weight_pen = ChineseWeightPenalty(conversions[rank], count, options.costs) / 4;
+      const int32_t cost = base + length_step + static_cast<int32_t>(rank) * 1200 + weight_pen +
                            (conversions[rank].composed ? options.costs.chinese_composed : 0);
       std::string text = std::move(conversions[rank].text);
       Candidate candidate{.text = text,

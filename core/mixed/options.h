@@ -17,7 +17,11 @@ namespace kotomo::mixed {
 struct Costs {
   int32_t pinyin_syllable = 1000;   // one syllable of a Chinese run
   int32_t fuzzy = 3000;             // on top, a syllable reached only through a rule or correction
-  int32_t chinese_rank = 2500;      // each place further down librime's list for a run
+  int32_t chinese_rank = 2500;      // each place further down librime's list when weights are absent
+  int32_t chinese_weight_base = 9000;   // librime phrase -weight_milli baseline (common words pay 0)
+  int32_t chinese_composed_base = 10500;  // per-syllable -weight_milli baseline for composed sentences
+  int32_t chinese_weight_scale = 350;   // cost units per nat above baseline (T10-Q02)
+  int32_t chinese_rank_weighted = 2200; // intra-run spacing when librime weights are present
   int32_t chinese_composed = 4000;  // a run librime has no entry for and composes from words
   int32_t chinese_prefix = 7600;    // floor cost of a leading Chinese prefix candidate
   int32_t chinese_prefix_margin = 500;  // margin above the best whole Chinese sentence cost
@@ -32,6 +36,9 @@ struct Costs {
   int32_t english_min_probability = 80;  // rarer words are not proposed
   int32_t english_short_probability = 150;  // the floor for two or three letters inside an input
   int32_t english_recased = 800;         // on top, a spelling in another case than typed
+  int32_t english_correction = 4600;     // on top, LatinIME spelling correction / completion (T08-Q01)
+  int32_t english_suggest_min_score = 180000;    // minimum LatinIME score for whole-input suggestions
+  int32_t english_suggest_inner_score = 320000;  // minimum LatinIME score for in-sentence tokens
   // A cross-language word costs Mozc's word cost of it, plus what Mozc's connection costs add
   // to a word on average (a pinned word reports none), plus the direction's penalty.
   int32_t japanese_word = 1500;          // the connection share of a pinned Japanese word

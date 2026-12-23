@@ -81,8 +81,11 @@ bool ExpandedJapaneseHits(const Input& input, const Path& path, Engines& engines
   std::vector<std::string> partial = {""};
   constexpr size_t kMaxCombo = 256;
   const auto is_outside = [](const Edge& e) {
-    return e.kind == EdgeKind::kEnglish || e.kind == EdgeKind::kPending ||
-           (e.locked != nullptr && e.reading.empty());
+    if (e.kind == EdgeKind::kPending) return true;
+    if (e.kind != EdgeKind::kKana && e.reading.empty()) {
+      if (e.text.empty() || e.text.find_first_of(":\t\r\n") != std::string::npos) return true;
+    }
+    return false;
   };
   for (size_t i = 0; i < path.edges.size();) {
     const Edge& edge = *path.edges[i];
@@ -105,7 +108,7 @@ bool ExpandedJapaneseHits(const Input& input, const Path& path, Engines& engines
         free_run = true;
       } else {
         if (free_run && e.begin > 0 && input.hint[e.begin]) spans.back().fixed = true;
-        spans.push_back({.reading = e.reading, .surface = e.text});
+        spans.push_back({.reading = e.reading.empty() ? e.text : e.reading, .surface = e.text});
         free_run = false;
       }
     }
@@ -227,6 +230,41 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
   }
   if (wanted(Lang::kChinese) && locks.empty()) {
     FinishChinesePrefixes(*input, lattice, chinese_paths, engines_, options_, &found, &cut);
+  }
+  // T08-P01 / T08-Q01: when every whole-sentence candidate is an unlearned English fuzzy
+  // correction/completion (no exact word in any language), preserve the raw spelling at slot 0 so
+  // suggestions remain opt-in and never hijack slot 0.
+  if (locks.empty() && !found.empty()) {
+    bool has_sentence = false;
+    bool all_en_fuzzy = true;
+    int32_t min_cost = std::numeric_limits<int32_t>::max();
+    for (const Candidate& c : found) {
+      if (!(c.flags & kSentence)) continue;
+      has_sentence = true;
+      min_cost = std::min(min_cost, c.cost);
+      const bool from_en_fuzzy =
+          (c.flags & kFuzzy) != 0 && !(c.flags & kLearned) && !c.pieces.empty() &&
+          std::all_of(c.pieces.begin(), c.pieces.end(), [](const Piece& p) {
+            return p.typed == Lang::kEnglish;
+          });
+      if (!from_en_fuzzy) all_en_fuzzy = false;
+    }
+    if (has_sentence && all_en_fuzzy) {
+      found.push_back(Candidate{
+          .text = input->raw,
+          .target = Lang::kEnglish,
+          .cost = min_cost - 1,
+          .flags = kSentence,
+          .pieces = {Piece{
+              .begin = 0,
+              .end = static_cast<uint16_t>(input->raw.size()),
+              .text = input->raw,
+              .reading = input->letters,
+              .typed = Lang::kEnglish,
+              .origin = Origin::kRule,
+          }},
+      });
+    }
   }
 
   for (Candidate& candidate : found) candidate.cost += options_.bias[static_cast<int>(candidate.target)];

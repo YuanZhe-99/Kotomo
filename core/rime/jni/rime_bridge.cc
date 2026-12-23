@@ -297,6 +297,10 @@ std::vector<Candidate> Candidates(std::size_t limit) {
             result[i].type = genuine->type();
             result[i].whole = cand->end() == context->input().size();
             result[i].corrected = correcting && Corrected(genuine, context->input());
+            if (const auto phrase = rime::As<rime::Phrase>(genuine)) {
+              result[i].weight = phrase->weight();
+              result[i].has_weight = true;
+            }
           }
         }
       }
@@ -341,9 +345,13 @@ std::vector<Candidate> WholeCandidates(std::size_t max_scan, std::size_t stop_af
     std::string text = cand->text();
     std::string type = genuine->type();
     const bool corrected = correcting && Corrected(genuine, input);
+    const auto phrase = rime::As<rime::Phrase>(genuine);
+    const double weight = phrase ? phrase->weight() : 0.0;
+    const bool has_weight = phrase != nullptr;
     const bool count_match =
         !corrected && type != "sentence" && (code_points == 0 || CodePoints(text) == code_points);
-    result.push_back({std::move(text), {}, std::move(type), /*whole=*/true, corrected});
+    result.push_back(
+        {std::move(text), {}, std::move(type), /*whole=*/true, corrected, weight, has_weight});
     if (stop_after_exact > 0 && count_match && ++exact >= stop_after_exact) break;
   }
   return result;

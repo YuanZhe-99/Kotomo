@@ -218,7 +218,7 @@ clearing the engine (`T09-P04`).
 
 ## The engines behind the coordinator
 
-The coordinator links no engine and resolves no symbol of another library. It asks seven
+The coordinator links no engine and resolves no symbol of another library. It asks eight
 questions (`core/mixed/engines.h`). Each engine library holds a static table of plain C functions
 that answer its questions and returns the table's address through a JNI getter (`Rime.api()`,
 `Mozc.api()`, `English.api()`); `Core.open` passes the addresses, with Mozc's and the English
@@ -231,12 +231,13 @@ nothing and the other languages keep working.
 | Question | Answered by | Table |
 |---|---|---|
 | which pinyin syllables does the start of these letters spell | librime's spelling table (prism) of the session's schema, mapped when the session opens, so fuzzy rules and corrections apply as in Chinese mode; unfinished syllables (the schema's abbreviations, and the letters as a whole when they only begin a syllable) are listed with a mark | `core/rime/jni/kotomo_rime_api.h`: `spellings` |
-| convert this run of syllables | librime's session with the syllables joined by apostrophes (also querying the un-apostrophed key for `user_table` entries in Kotomo's run-time tables) | `kotomo_rime_api.h`: `convert` |
+| convert this run of syllables | librime's session with the syllables joined by apostrophes (also querying the un-apostrophed key for `user_table` entries in Kotomo's run-time tables, recovering an exact split if Chinese-mode key correction hijacked Poet's single sentence), emitting each candidate's quantized `rime::Phrase::weight()` (`weight_milli`) and `KotomoRimeSource` (`user_phrase`, `user_table`, `phrase`, `sentence`, `completion`; table version 3, `T10-Q02`) | `kotomo_rime_api.h`: `convert` |
 | map this romaji to hiragana | Mozc's romaji table | `core/mozc/kotomo_mozc_api.h`: `hiragana` |
-| convert this reading with these spans pinned, and these spans kept as one segment each | Mozc's converter (`MozcEngine::PinnedConvert`) | `kotomo_mozc_api.h`: `convert` |
+| convert this reading with these spans pinned, and these spans kept as one segment each | Mozc's converter (`MozcEngine::PinnedConvert`, table version 3); English words and locked non-kana spans enter the same single call as `FIXED_VALUE` spans (falling back to general-noun POS) so Mozc preserves full left/right context and returns per-segment N-best lists (`T10-Q03`) | `kotomo_mozc_api.h`: `convert` |
 | is this reading a word, and how common | Mozc's dictionary, exact lookup of the key (`MozcEngine::WordCost`); asked only for the readings of the Japanese fuzzy rules (table version 3) | `kotomo_mozc_api.h`: `known` |
 | is this an English word, and how common | the English dictionary, exact lookup | `core/english/jni/english_api.h`: `lookup` |
 | how likely is this English word after the previous word | the English dictionary, bigram lookup (`getWordAttributesInContext`, table version 2) | `core/english/jni/english_api.h`: `bigram` |
+| what English corrections, completions or splits match this token | LatinIME's full suggestion engine (`Dictionary::getSuggestions` with built-in QWERTY `ProximityInfo`, optional touch points and previous word, returning score and exact/correction/completion/split/autocorrect flags; table version 3, `T08-Q01`) | `core/english/jni/english_api.h`: `suggest` |
 
 No answer learns, and none keeps state between calls except librime's: the coordinator converts
 in librime's one session, replacing and clearing its composition, so Mixed mode keeps its

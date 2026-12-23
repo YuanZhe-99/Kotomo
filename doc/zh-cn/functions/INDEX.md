@@ -66,7 +66,7 @@
 | `app/src/main/java/com/yuanzhe/kotomo/dictionary/JpRefDict.kt` | 分层日语释义词典（[dictionaries.md](../dictionaries.md)）：流式 JSON 读取器与磁盘缓冲 `"KJPD"` `.kdic` 编译器，支持 `jmdict-simplified` 下载及 Yomitan `.zip` / JMdict / `.kdic` 本地导入（带 zip-slip 与字节上限校验）、持久化优先级存储 `JpRefStore` 与后台下载 `JpRefDownloads`（有单元测试） | `JpRefSources`、`JpRefCompiler`、`KdicWriter`、`JpRefStore`、`JpRefDownloads` |
 | `app/src/main/java/com/yuanzhe/kotomo/settings/DictionariesPage.kt` | 词库页：来源与开关、用户的词（搜索、添加、编辑、删除）、带预览与确认的导入、导出、回滚、可下载的词库（进度、取消与第一次下载前的说明）、日语释义词典（`JpRefDictionariesSection`：优先级调整、Yomitan `.zip`/JMdict/`.kdic` 导入、JMdict 下载）、LLM 提示词；未完成的操作在界面重建后保留 | `DictionariesPage`、`ImportSection`、`EntryDialog`、`DownloadsSection`、`JpRefDictionariesSection`、`NoticeDialog` |
 | `core/CMakeLists.txt` | 应用的顶层原生构建；每个引擎库一个子目录 | — |
-| `core/english/` | 英文引擎（S4）：LatinIME 核心与 Kotomo 的 JNI 桥接的 CMake 构建；主机测试 | `jni/english_jni.cpp`、`jni/english_api.h`（交给协调层的函数表）、`tests/run-host.sh` |
+| `core/english/` | 英文引擎（S4）：LatinIME 核心与 Kotomo JNI 桥接的 CMake 构建（`KotomoEnglishApi` v3 暴露精确 `lookup`、`bigram` 及配合内置 QWERTY `ProximityInfo` 的无 JVM `suggest`）；主机测试 | `jni/english_jni.cpp`、`jni/english_api.h`（交给协调层的函数表）、`tests/run-host.sh` |
 | `app/src/main/java/com/yuanzhe/kotomo/engine/English.kt` | `libkotomo_english.so` 的 Kotlin 外观（只在引擎线程上调用） | `English.open`、`suggestions` |
 | `tool/BuildEnglishDict.java` | 用 AOSP 的 dicttool 从锁定的词表构建英文词典 | `main` |
 | `tool/BuildRimeDict.java` | 预编译时将经过校验、经 OpenCC 简繁转换并按 `essay.txt` 权重尺度缩放的 `rime-ice` `8105`/`base`/`ext` 条目并入暂存的 `luna_pinyin.dict.yaml` | `main` |

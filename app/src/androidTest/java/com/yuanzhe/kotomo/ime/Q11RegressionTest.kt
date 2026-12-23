@@ -26,7 +26,9 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -282,6 +284,7 @@ class Q11RegressionTest {
     @Test
     fun malformedSettingsImportPreservesIncognito() = runBlocking { // T19-S02
         store.update { it.copy(incognito = true) }
+        withTimeout(3_000) { store.flow.first { it.incognito } }
         assertTrue(store.current.incognito)
         val bad = """{"format_version":1,"values":{"layout.height_percent":{"type":"int","value":"not_a_number"}}}"""
         assertFalse("invalid integer entry must be rejected", store.importRaw(bad))

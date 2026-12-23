@@ -17,7 +17,20 @@ extern "C" {
 #endif
 
 /** Names the layout of KotomoRimeApi; a caller refuses a table with another version. */
-#define KOTOMO_RIME_API_VERSION 2u
+#define KOTOMO_RIME_API_VERSION 3u
+
+/** Sentinel `weight_milli` passed when a candidate has no native `rime::Phrase::weight()`. */
+#define KOTOMO_RIME_WEIGHT_UNKNOWN (-2147483647 - 1)
+
+/** Translation source of a librime candidate (API v3, T10-Q02). */
+typedef enum KotomoRimeSource {
+  KOTOMO_RIME_SOURCE_UNKNOWN = 0,
+  KOTOMO_RIME_SOURCE_USER_PHRASE = 1,
+  KOTOMO_RIME_SOURCE_USER_TABLE = 2,
+  KOTOMO_RIME_SOURCE_PHRASE = 3,
+  KOTOMO_RIME_SOURCE_SENTENCE = 4,
+  KOTOMO_RIME_SOURCE_COMPLETION = 5,
+} KotomoRimeSource;
 
 /** Holds one pinyin syllable spelled by a prefix of the letters asked about. */
 typedef struct KotomoRimeSpelling {
@@ -28,8 +41,11 @@ typedef struct KotomoRimeSpelling {
 } KotomoRimeSpelling;
 
 /** Receives one conversion of a pinyin run: UTF-8 `text` of `size` bytes (not terminated);
- * `composed` is 1 when librime made the text up from shorter words. */
-typedef void (*KotomoRimeWordSink)(void* context, const char* text, size_t size, int composed);
+ * `composed` is 1 when librime made the text up from shorter words; `weight_milli` is
+ * `round(phrase->weight() * 1000)` (natural log probability scaled by 1000, higher is likelier,
+ * or `KOTOMO_RIME_WEIGHT_UNKNOWN`); `source` is a `KotomoRimeSource` value (API v3). */
+typedef void (*KotomoRimeWordSink)(void* context, const char* text, size_t size, int composed,
+                                   int32_t weight_milli, uint8_t source);
 
 /** The functions; every pointer is set. */
 typedef struct KotomoRimeApi {

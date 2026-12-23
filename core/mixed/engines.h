@@ -46,10 +46,23 @@ struct JapaneseSegment {
   std::vector<JapaneseWord> words;
 };
 
+/// Names which librime translator produced a Chinese candidate (KotomoRimeApi v3, T10-Q02).
+enum class ChineseSource : uint8_t {
+  kUnknown = 0,
+  kUserPhrase = 1,
+  kUserTable = 2,
+  kPhrase = 3,
+  kSentence = 4,
+  kCompletion = 5,
+};
+
 /// Holds one conversion of a pinyin run.
 struct ChineseWord {
   std::string text;
-  bool composed = false;  // librime made it up from shorter words; false: a dictionary entry
+  bool composed = false;      // librime made it up from shorter words; false: a dictionary entry
+  int32_t weight_milli = 0;   // round(1000 * librime Phrase::weight()); higher is likelier
+  bool has_weight = false;    // false when engine supplies no native log weight
+  ChineseSource source = ChineseSource::kUnknown;
 };
 
 /// Holds one spelling of an English word in the dictionary.
@@ -57,6 +70,17 @@ struct EnglishForm {
   std::string text;     // as the dictionary writes it (`AI`, `apple`)
   int probability = 0;  // the dictionary's unigram probability, 0–255; higher is more common
   bool sensitive = false;  // the dictionary marks it possibly offensive
+};
+
+/// Holds one suggestion from LatinIME's full suggestion engine (KotomoEnglishApi v3, T08-Q01).
+struct EnglishSuggestion {
+  std::string text;
+  int32_t score = 0;
+  bool exact = false;
+  bool correction = false;
+  bool completion = false;
+  bool split = false;
+  bool autocorrect = false;
 };
 
 /// The questions the coordinator asks the engines, on the engine thread only.
@@ -105,6 +129,16 @@ class Engines {
 
   /// Returns conditional bigram probability (0..255, 0 if absent) of `word` after `prev` (API v2).
   virtual int EnglishBigram(std::string_view /*prev*/, std::string_view /*word*/) { return 0; }
+
+  /// Queries LatinIME's full suggestion engine (corrections, completions, splits) for `word` with
+  /// optional QWERTY 1000x600 touch coordinates (`xs`/`ys`) and preceding word `prev` (API v3).
+  virtual std::vector<EnglishSuggestion> EnglishSuggest(std::string_view /*word*/,
+                                                        const int32_t* /*xs*/,
+                                                        const int32_t* /*ys*/,
+                                                        std::string_view /*prev*/,
+                                                        size_t /*limit*/) {
+    return {};
+  }
 };
 
 }  // namespace kotomo::mixed

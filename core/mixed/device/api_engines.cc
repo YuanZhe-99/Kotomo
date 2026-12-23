@@ -36,11 +36,21 @@ void ApiEngines::Spellings(std::string_view letters, std::vector<Spelling>* out)
 std::vector<ChineseWord> ApiEngines::Chinese(std::string_view syllables, size_t limit) {
   std::vector<ChineseWord> out;
   if (tables_.rime == nullptr) return out;
-  tables_.rime->convert(syllables.data(), syllables.size(), limit, &out,
-                        [](void* context, const char* text, size_t size, int composed) {
-                          static_cast<std::vector<ChineseWord>*>(context)->push_back(
-                              {.text = std::string(text, size), .composed = composed != 0});
-                        });
+  tables_.rime->convert(
+      syllables.data(), syllables.size(), limit, &out,
+      [](void* context, const char* text, size_t size, int composed, int32_t weight_milli,
+         uint8_t source) {
+        const bool has_weight = weight_milli != KOTOMO_RIME_WEIGHT_UNKNOWN;
+        static_cast<std::vector<ChineseWord>*>(context)->push_back(
+            {.text = std::string(text, size),
+             .composed = composed != 0,
+             .weight_milli = has_weight ? weight_milli : 0,
+             .has_weight = has_weight,
+             .source = static_cast<ChineseSource>(
+                 source <= static_cast<uint8_t>(KOTOMO_RIME_SOURCE_COMPLETION)
+                     ? source
+                     : static_cast<uint8_t>(KOTOMO_RIME_SOURCE_UNKNOWN))});
+      });
   return out;
 }
 
@@ -119,6 +129,27 @@ int ApiEngines::EnglishBigram(std::string_view prev, std::string_view word) {
   if (tables_.english == nullptr || tables_.english->bigram == nullptr) return 0;
   return tables_.english->bigram(tables_.english_engine, prev.data(), prev.size(), word.data(),
                                  word.size());
+}
+
+std::vector<EnglishSuggestion> ApiEngines::EnglishSuggest(std::string_view word, const int32_t* xs,
+                                                          const int32_t* ys, std::string_view prev,
+                                                          size_t limit) {
+  std::vector<EnglishSuggestion> out;
+  if (tables_.english == nullptr || tables_.english->suggest == nullptr || limit == 0) return out;
+  tables_.english->suggest(
+      tables_.english_engine, word.data(), word.size(), xs, ys,
+      prev.empty() ? nullptr : prev.data(), prev.size(), limit, &out,
+      [](void* context, const char* text, size_t size, int32_t score, uint32_t flags) {
+        static_cast<std::vector<EnglishSuggestion>*>(context)->push_back(
+            {.text = std::string(text, size),
+             .score = score,
+             .exact = (flags & KOTOMO_ENGLISH_FLAG_EXACT) != 0,
+             .correction = (flags & KOTOMO_ENGLISH_FLAG_CORRECTION) != 0,
+             .completion = (flags & KOTOMO_ENGLISH_FLAG_COMPLETION) != 0,
+             .split = (flags & KOTOMO_ENGLISH_FLAG_SPLIT) != 0,
+             .autocorrect = (flags & KOTOMO_ENGLISH_FLAG_AUTOCORRECT) != 0});
+      });
+  return out;
 }
 
 }  // namespace kotomo::mixed::device
