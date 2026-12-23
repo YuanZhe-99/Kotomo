@@ -168,16 +168,19 @@ void PluralStems(std::string_view key, std::vector<std::string>* out) {
 }  // namespace
 
 void ProposeCross(const Input& input, const CrossLexicon& lexicon, const Options& options,
-                  Lattice* lattice) {
+                  Lattice* lattice, size_t min_end) {
   const bool english = options.english_to_kanji || options.english_to_katakana;
   if (!options.pinyin_to_japanese && !english) return;
   const std::string_view letters = input.letters;
   std::vector<CrossEntry> entries;
   std::vector<std::string> seen;
   std::vector<std::string> stems;
-  for (size_t begin = 0; begin < input.size(); ++begin) {
-    const size_t longest = std::min(input.size() - begin, lexicon.longest_key());
-    for (size_t length = 1; length <= longest; ++length) {
+  const size_t max_key = lexicon.longest_key();
+  const size_t start_begin = min_end > max_key ? min_end - max_key : 0;
+  for (size_t begin = start_begin; begin < input.size(); ++begin) {
+    const size_t longest = std::min(input.size() - begin, max_key);
+    const size_t start_len = std::max<size_t>(1, min_end > begin ? min_end - begin : 1);
+    for (size_t length = start_len; length <= longest; ++length) {
       const size_t end = begin + length;
       const bool whole = begin == 0 && end == input.size();
       if (!whole && !options.whole_sentence) continue;

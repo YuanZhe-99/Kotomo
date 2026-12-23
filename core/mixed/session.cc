@@ -278,7 +278,7 @@ void Session::DropPrefix(size_t bytes) {
   locks_ = std::move(kept);
 }
 
-Snapshot Session::Handle(const Request& request, ConvertTrace* trace) {
+Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToken cancel) {
   std::string commit;
   bool alternatives = false;
   const bool answers_last = request.shown == last_generation_;
@@ -482,9 +482,11 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace) {
       } else {
         learned_.Upsert(LearnItem{.input = request.text, .chosen = request.chosen, .adjust = request.adjust});
       }
+      ++learn_epoch_;
       break;
     case Command::kLearnBatch:
       learned_.ApplyBatch(request.clear_first, request.learn_items);
+      ++learn_epoch_;
       break;
     case Command::kRefine:
       break;  // nothing changes: the composition converts in full below
@@ -543,15 +545,22 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace) {
     quick.stage0_chinese_paths = 2;
     quick.candidates = std::min<size_t>(options.candidates, 6);
     snapshot = Coordinator(engines_, lexicon_, quick, &learned_, collocations_)
-                   .Convert(composition_, request.generation, locks_, trace);
+                   .Convert(composition_, request.generation, locks_, trace, &lattice_cache_,
+                            learn_epoch_);
     snapshot.more = !snapshot.candidates.empty();
   } else {
     // A refinement is the later stage of the generation it was asked for, and lists everything;
     // any other answer says so (Snapshot::more) when it was cut short.
     const bool refine = request.command == Command::kRefine;
     const Options listed = refine ? options.Full() : options;
+    const CancelToken active_cancel = refine ? cancel : CancelToken{};
     snapshot = Coordinator(engines_, lexicon_, listed, &learned_, collocations_)
-                   .Convert(composition_, request.generation, locks_, trace);
+                   .Convert(composition_, request.generation, locks_, trace, &lattice_cache_,
+                            learn_epoch_, active_cancel);
+    if (refine && active_cancel.Cancelled()) {
+      // Cooperatively cancelled mid-flight (T15-Q01): leave Stage-0 state untouched.
+      return Snapshot{.generation = request.generation, .stage = 1, .more = true};
+    }
     AddKeyCorrections(options, &snapshot);
     if (snapshot.candidates.size() > listed.candidates) snapshot.candidates.resize(listed.candidates);
     if (refine) {
@@ -560,7 +569,10 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace) {
     }
   }
   snapshot.commit = std::move(commit);
-  if (composition_.empty()) engines_.Clear();  // the next composition asks afresh
+  if (composition_.empty()) {
+    engines_.Clear();  // the next composition asks afresh
+    lattice_cache_.Clear();
+  }
   if (snapshot.generation != last_generation_) {
     last_stages_[0].clear();
     last_stages_[1].clear();

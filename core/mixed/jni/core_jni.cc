@@ -6,6 +6,7 @@
 
 #include <jni.h>
 
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -26,6 +27,7 @@ struct Core {
   std::unique_ptr<CrossLexicon> lexicon;
   std::unique_ptr<kotomo::mixed::Collocations> collocations;
   std::unique_ptr<kotomo::mixed::Session> session;
+  std::atomic<uint64_t> cancel_epoch{0};
 };
 
 }  // namespace
@@ -93,12 +95,26 @@ JNIEXPORT jbyteArray JNICALL Java_com_yuanzhe_kotomo_engine_Core_nativeCall(
                           reinterpret_cast<jbyte*>(bytes.data()));
   const auto decoded = kotomo::mixed::DecodeRequest(bytes);
   if (!decoded) return nullptr;
-  const std::string snapshot = kotomo::mixed::Encode(core->session->Handle(*decoded));
+  kotomo::mixed::CancelToken cancel;
+  if (decoded->command == kotomo::mixed::Command::kRefine) {
+    cancel = {&core->cancel_epoch, core->cancel_epoch.load(std::memory_order_relaxed)};
+  }
+  const std::string snapshot = kotomo::mixed::Encode(core->session->Handle(*decoded, nullptr, cancel));
   jbyteArray out = env->NewByteArray(static_cast<jsize>(snapshot.size()));
   if (out == nullptr) return nullptr;  // OutOfMemoryError is pending
   env->SetByteArrayRegion(out, 0, static_cast<jsize>(snapshot.size()),
                           reinterpret_cast<const jbyte*>(snapshot.data()));
   return out;
+}
+
+/// Atomically signals any in-flight `kRefine` call to abort cooperatively (T15-Q01).
+/// Notes: lock-free atomic increment safe to invoke from the UI thread while the engine thread
+///   executes `nativeCall`; synchronized against `nativeClose` by `Core.kt`.
+JNIEXPORT void JNICALL Java_com_yuanzhe_kotomo_engine_Core_nativeCancel(JNIEnv*, jclass,
+                                                                        jlong handle) {
+  Core* core = reinterpret_cast<Core*>(handle);
+  if (core == nullptr) return;
+  core->cancel_epoch.fetch_add(1, std::memory_order_relaxed);
 }
 
 /// Closes a coordinator; 0 is ignored. Side effects: unmaps the lexicon.

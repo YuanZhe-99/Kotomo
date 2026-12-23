@@ -275,7 +275,9 @@ ScoreFeatures JapanesePathFeatures(const Path& path, const Costs& costs) {
 }  // namespace
 
 void FinishJapanese(const Input& input, const Path& path, Engines& engines, const Options& options,
-                    std::vector<Candidate>* out, std::vector<ScoreFeatures>* features) {
+                    std::vector<Candidate>* out, std::vector<ScoreFeatures>* features,
+                    CancelToken cancel) {
+  if (cancel.Cancelled()) return;
   const Costs& costs = options.costs;
   Candidate sentence{.text = {}, .target = Lang::kJapanese, .cost = path.cost,
                      .flags = PathFlags(path), .pieces = {}};
@@ -288,6 +290,7 @@ void FinishJapanese(const Input& input, const Path& path, Engines& engines, cons
   std::vector<JapaneseWord> alternatives;
   std::vector<PieceChoices> piece_choices;
   for (size_t i = 0; i < path.edges.size();) {
+    if (cancel.Cancelled()) return;
     const Edge& edge = *path.edges[i];
     if (Outside(edge)) {
       Piece p = edge.locked != nullptr
@@ -383,6 +386,7 @@ void FinishJapanese(const Input& input, const Path& path, Engines& engines, cons
 
   size_t emitted = 1;
   while (!pq.empty() && emitted < max_total) {
+    if (cancel.Cancelled()) return;
     State cur = pq.top();
     pq.pop();
     Candidate other = sentence;

@@ -4,6 +4,7 @@
 #ifndef KOTOMO_CORE_MIXED_OPTIONS_H_
 #define KOTOMO_CORE_MIXED_OPTIONS_H_
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -11,6 +12,20 @@
 #include "calibration.h"
 
 namespace kotomo::mixed {
+
+/// Lock-free cooperative cancellation token checked during `Command::kRefine` (PLAN.md §9.12
+/// Q12-F, T15-Q01).
+/// Notes: `counter` is incremented atomically from the UI/service thread when a newer key arrives;
+///   cancellation triggers once `counter->load(std::memory_order_relaxed) > threshold`.
+struct CancelToken {
+  const std::atomic<uint64_t>* counter = nullptr;
+  uint64_t threshold = 0;
+
+  /// Returns true when a newer key has superseded this refinement pass.
+  bool Cancelled() const {
+    return counter != nullptr && counter->load(std::memory_order_relaxed) > threshold;
+  }
+};
 
 /// The prior costs, in Mozc's cost units (500 × −ln p), so Mozc's own costs add to them directly.
 ///

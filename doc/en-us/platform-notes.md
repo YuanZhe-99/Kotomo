@@ -7,6 +7,36 @@
 | Android tablets and foldables | P1 code in place (not yet run on a device): window size classes, a centred maximum width, keys below the hinge when half-folded, split halves and two space bars beside a vertical hinge (unit-tested). 2026-11-13 on the emulator with `wm size`/`wm density` (2560×1600 and 1600×2560 at 320 dpi, 2208×1840 at 420 dpi): the letters split into two halves at the sides (g and v on both, as designed) over a full-width bottom row; screenshots looked at, light only. Not run on a tablet, a foldable or with a real hinge. |
 | Desktop hosts (Linux, macOS) | Build and test the engines and the app; the development host is x86_64 Linux (Debian 13). Never a product target. |
 
+## Q12 verification (2026-12-23)
+
+Verified on `main` across `Q12-U` through `Q12-F` (baseline version `0.3.0`, `versionCode` 13;
+contract v12 with cooperative `Core.cancel()`, `KotomoRimeApi` v3, `KotomoMozcApi` v3,
+`KotomoEnglishApi` v3, `KOLX` v2, `KCOL` v1, `LearnedFormat` v2; `librime` `1.19.0`, CC-CEDICT
+`2026-12-22T09:02:27Z`, JMdict `3.6.2+20261221203755`). Host: Windows ARM64 (OpenJDK 21.0.13.1,
+Android NDK 30.0.16248370, platform 37.2, Gradle 9.9.4, AGP 9.5.3, Kotlin 2.5.0) and WSL2 Debian
+13 `aarch64` (`g++ 14.2`, `cmake`, `ninja`). Emulator: `Pixel_9a_API_36` (Android 16 / API 36,
+Google Play Store `arm64-v8a`, WHPX native ARM64, debug instrumentation & R8 release smoke test).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Documentation parity (`java tool/CheckDocs.java`) | PASS | `docs: ok` |
+| Host `core/rime`, `core/english`, `core/mozc` | PASS | `core/rime` 2/2 (`librime` 1.19.0 + `KotomoRimeApi` v3), `core/english` 13/13 (`KotomoEnglishApi` v3 with `suggest`), `core/mozc` 19/19 (Mozc `24.11.oss`, prebuilt Android libraries unchanged & SHA-256 verified) |
+| Cross-language lexicon (`KOLX` v2, `CheckSamples`) | PASS | Coverage 40/40 (100.0%), error rate 0/8 (0.0%); `cross.klx` v2 46,291,867 bytes (+4.36 MiB vs v1; 16-byte entries with pure Mozc `base_cost`, 7-class `CrossPos`, commonness/derivation tiers, `kCrossInSentence` ratios 16.2% pinyin / 32.8% English) |
+| Host `core/mixed` (`ctest --test-dir build/host/mixed`) | PASS | 11/11 executables, 0 failures (0.62 s), covering `T10-Q01`–`T10-Q08`, `T08-Q01`, `T15-Q01` (incremental parity, prefix proposer savings, zero-proposer Stage-1 `kRefine` reuse, mid-loop cooperative cancellation) |
+| Real-engine `T15-Q01` host benchmark (`kotomo_mixed_corpus . --bench-q12`) | PASS (host only) | 2000 learned items (`learn_batch_2000 = 1.09 ms`), three 31–37 letter mixed sentences: Stage-0 per key `n=101` p50 `13.90 ms` / p95 `28.74 ms` / max `62.74 ms`; backspace `n=18` p50 `0.16 ms` / p95 `0.38 ms` / max `0.41 ms`; Stage-1 `kRefine` `n=3` p50 `19.89 ms` / max `51.22 ms`; pre-cancelled `kRefine` `0.001 ms`; `incremental_vs_fresh_parity = PASS` (host only; never device latency) |
+| Conversion corpus (`bash tests/conversion/run.sh`) | PASS | `OK (10 tests)` including real-engine `SequenceReplayTest` (`T10-L02`, `T10-C01..C04`, `T10-Q07`, `T10-Q08`). Baseline JVM: 312/313 (0 regressions, `ALL` Top-1 64.5%, Top-3 87.5%, MRR 0.7711 vs 0.7517 in v0.3.0; `mixed` Top-1 56.6%, Top-3 82.8%, MRR 0.7119 vs 0.6787, flip 0.0%). Baseline Coordinator: Mixed 138/138 (0 regressions, `mixed` Top-1 58.4%, Top-3 92.0%, MRR 0.7410, flip 0.0%). `calibration.tsv`: 32/50 → **50/50** (Top-1 95.2%, Top-3 100.0%, pool 100.0%, MRR 0.9683, flip 0.0%, xnoise 0.0%). Frozen `holdout.tsv` (`a8325068…`, summary-only, never tuned): 35/50 → **44/50** (Top-1 58.1% → **86.0%**, Top-3 83.7% → **95.3%**, pool 83.7% → **97.7%**, Stage-0 hit 42/43, Stage-0→1 flip 5.6% → **0.0%**, MRR 0.7054 → **0.9109**, `lattice_missing_edge=0`, `beam_pruned=1`, `finish_truncated=0`, `ranked_too_low=5`, `display_reranked=0`, `negative_too_high=0`) |
+| Windows Gradle `check assembleDebug assembleRelease` | PASS | 18m46s (`KOTOMO_REQUIRE_RIME_PREBUILT=1`, `KOTOMO_REQUIRE_MOZC=1`, `KOTOMO_REQUIRE_LEXICON=1`). JVM unit tests: 369 total, 360 passed, 0 failed, 9 host-only skipped (57 suites). `lintDebug` passed. Release APKs built with R8; `cross.klx`, `collocations.kcol`, and `main_en_us.dict` verified stored uncompressed |
+| Emulator `MixedTypingTest`, `Q11RegressionTest`, `FieldTypingTest`, `LatencyTest` | PASS | `Pixel_9a_API_36` (Android 16 `arm64-v8a`, debug): `MixedTypingTest` 38/38, `Q11RegressionTest` 9/9, `LatencyTest` 4/4 (plus `FieldTypingTest` 41/41 in Q12-B). Emulator-only `LatencyTest` probes (never device latency): cold start 293 ms, PSS 262–286 MB (in-process instrumentation), Mixed candidates `n=184` p50 63 / p95 127 / max 158 ms (engine p50 50 / p95 117 ms), Chinese candidates `n=174` p50 102 / p95 213 ms (engine p50 67 / p95 174 ms), Japanese candidates `n=132` p50 62 / p95 145 ms (engine p50 51 / p95 139 ms), English candidates `n=96` p50 47 / p95 161 ms (engine p50 37 / p95 144 ms) |
+| Emulator R8 release smoke test | PASS | `app-arm64-v8a-release-unsigned.apk` (signed temporarily in scratch with SDK debug key) installed on `Pixel_9a_API_36`: launcher starts, `KotomoService` enabled & bound (`mInputShown=true`), 0 fatal/JNI/R8 errors in logcat |
+| Optional local neural reranker ADR assessment (`PLAN.md` §9.12 item 6) | Deferred (not triggered) | Untouched frozen holdout reached 86.0% Top-1, 95.3% Top-3, 97.7% pool, 0.9109 MRR, and 0.0% Stage-0→1 flip using calibrated linear scoring (`calibration.h`, 44 bytes) + `KOLX` v2 + native N-best; adding a quantized local neural reranker model is unnecessary and would add APK size and inference latency without clear benefit |
+| Physical device (p95 ≤ 50 ms, Stage-1 latency, PSS, signed R8, Gemini Nano, voice, stylus, G0–G5) | NOT_RUN | Requires a real device; host and emulator numbers never stand in for device latency or memory |
+
+Q12-F built APK sizes and SHA-256 hashes (version still `0.3.0` / `versionCode` 13; unsigned release APK grew by +4.41 MiB vs `v0.3.0`, of which `KOLX` v2 `cross.klx` accounts for +4.36 MiB and calibration/code under 60 KB):
+- `app-arm64-v8a-debug.apk` (169,360,622 bytes): `57a251d6650e725a1825445ba0179907f9b62cbbce96e8dbea48302684a18532`
+- `app-x86_64-debug.apk` (170,534,718 bytes): `c47ad7cf1f756bc54b07e31b798a12c1ec829ad99d8ba6e68514c850eb804695`
+- `app-arm64-v8a-release-unsigned.apk` (104,675,444 bytes): `49fe12353ab402d41141d6a60a570e47daea6325aea9c27765cc98c522f2e992`
+- `app-x86_64-release-unsigned.apk` (105,630,584 bytes): `ba33fd69c10bad826cbe14192889eacf2c5f85f417dca1f3e63b1d759d56ae20`
+
 ## Q11 / 0.3.0 verification (2026-12-17)
 
 Verified on `main` for `v0.3.0` (`versionCode` 13; contract v12, English API v2, `LearnedFormat` v2,

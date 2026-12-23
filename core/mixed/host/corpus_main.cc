@@ -511,6 +511,7 @@ int main(int argc, char** argv) {
   std::string baseline_path, corpus_path, convert_arg, refine_arg, out_prefix = "mixed";
   std::string split_cal, split_holdout, split_freeze, dump_features_path;
   bool compare = false, update = false, summary_only = false, verify_split = false, explain = false;
+  bool bench_q12 = false;
   for (int i = 2; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--baseline" && i + 1 < argc) {
@@ -524,6 +525,8 @@ int main(int argc, char** argv) {
       summary_only = true;
     } else if (arg == "--explain") {
       explain = true;
+    } else if (arg == "--bench-q12") {
+      bench_q12 = true;
     } else if (arg == "--dump-features" && i + 1 < argc) {
       dump_features_path = argv[++i];
     } else if (arg == "--verify-split" && i + 3 < argc) {
@@ -603,6 +606,91 @@ int main(int argc, char** argv) {
     Print(snap, explain ? &trace : nullptr, explain);
     std::printf("%.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     return 0;
+  }
+  if (bench_q12) {
+    // T15-Q01 host benchmark over real librime + Mozc + LatinIME + KOLX v2 + KCOL v1:
+    // 2000 learned items, 30+ letter rapid typing, backspace edits, Stage-0 vs Stage-1 refine,
+    // incremental-vs-fresh parity, and pre-triggered cancel. Host only; never device latency.
+    Session session(*engines, *lexicon, collocations.get());
+    std::vector<LearnItem> items;
+    items.reserve(2000);
+    for (int i = 0; i < 2000; ++i) {
+      std::string key = "aaaa";
+      int v = i;
+      for (int k = 0; k < 4; ++k) {
+        key[static_cast<size_t>(k)] = static_cast<char>('a' + (v % 26));
+        v /= 26;
+      }
+      items.push_back({.input = std::move(key), .chosen = "詞", .adjust = -1500});
+    }
+    uint64_t gen = 0;
+    const auto lb0 = std::chrono::steady_clock::now();
+    session.Handle({.generation = ++gen, .command = Command::kLearnBatch, .clear_first = true,
+                    .learn_items = std::move(items)});
+    const double batch_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - lb0).count();
+
+    const std::vector<std::string> sentences = {
+        "chidai ni kai ni ikou chocolate o kau",
+        "womingtianqubeijingmaichocolate",
+        "ashitameetinggaarunodecoffeewokau",
+    };
+    std::vector<double> key_ms, bs_ms, refine_ms;
+    bool parity_ok = true;
+    for (const std::string& sentence : sentences) {
+      session.Handle({.generation = ++gen, .command = Command::kClear});
+      Snapshot last_s0;
+      for (const char c : sentence) {
+        const auto t0 = std::chrono::steady_clock::now();
+        last_s0 = session.Handle({.generation = ++gen, .command = Command::kKey,
+                                  .code_point = static_cast<uint32_t>(c)});
+        key_ms.push_back(
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0)
+                .count());
+      }
+      const auto r0 = std::chrono::steady_clock::now();
+      const Snapshot s1 = session.Handle({.generation = last_s0.generation, .command = Command::kRefine});
+      refine_ms.push_back(
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - r0).count());
+      // Verify real-engine incremental-vs-fresh Stage-0 and Stage-1 exact parity.
+      Session fresh(*engines, *lexicon, collocations.get());
+      fresh.Handle({.generation = 1, .command = Command::kSet, .text = sentence});
+      const Snapshot fresh_s1 = fresh.Handle({.generation = 1, .command = Command::kRefine});
+      if (s1.candidates != fresh_s1.candidates) parity_ok = false;
+      for (int b = 0; b < 6; ++b) {
+        const auto b0 = std::chrono::steady_clock::now();
+        session.Handle({.generation = ++gen, .command = Command::kBackspace});
+        bs_ms.push_back(
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - b0)
+                .count());
+      }
+    }
+    // Verify pre-cancelled kRefine aborts immediately (~0 ms).
+    std::atomic<uint64_t> cancel_epoch{1};
+    const auto c0 = std::chrono::steady_clock::now();
+    const Snapshot cancelled = session.Handle({.generation = gen, .command = Command::kRefine},
+                                              nullptr, CancelToken{&cancel_epoch, 0});
+    const double cancel_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - c0).count();
+    const auto pct = [](std::vector<double> v, double p) {
+      if (v.empty()) return 0.0;
+      std::sort(v.begin(), v.end());
+      return v[std::min(v.size() - 1, static_cast<size_t>(p * static_cast<double>(v.size() - 1)))];
+    };
+    std::printf(
+        "T15-Q01 real-engine host bench (2000 learned, 3x31-37ch; host only, never device latency):\n"
+        "  learn_batch_2000=%.2f ms\n"
+        "  key_stage0 (n=%zu): p50=%.2f ms p95=%.2f ms max=%.2f ms\n"
+        "  backspace  (n=%zu): p50=%.2f ms p95=%.2f ms max=%.2f ms\n"
+        "  refine_s1  (n=%zu): p50=%.2f ms max=%.2f ms\n"
+        "  cancelled_refine=%.3f ms (stage=%u more=%d cands=%zu)\n"
+        "  incremental_vs_fresh_parity=%s\n",
+        batch_ms, key_ms.size(), pct(key_ms, 0.50), pct(key_ms, 0.95), pct(key_ms, 1.0),
+        bs_ms.size(), pct(bs_ms, 0.50), pct(bs_ms, 0.95), pct(bs_ms, 1.0),
+        refine_ms.size(), pct(refine_ms, 0.50), pct(refine_ms, 1.0),
+        cancel_ms, cancelled.stage, cancelled.more ? 1 : 0, cancelled.candidates.size(),
+        parity_ok ? "PASS" : "FAIL");
+    return (parity_ok && cancelled.stage == 1 && cancelled.more && cancelled.candidates.empty()) ? 0 : 1;
   }
   if (!refine_arg.empty()) {
     Session session(*engines, *lexicon, collocations.get());

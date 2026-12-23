@@ -18,6 +18,7 @@
 #include "collocations.h"
 #include "cross_lexicon.h"
 #include "engines.h"
+#include "lattice.h"
 #include "options.h"
 #include "request.h"
 #include "snapshot.h"
@@ -191,6 +192,45 @@ struct ConvertTrace {
   std::vector<ScoreFeatures> final_features; // Parallel 7-feature breakdown for returned snapshot
 };
 
+/// Per-session incremental lattice cache (PLAN.md §9.12 Q12-F, T15-Q01): retains the unlocked
+/// lattice of the previous composition so appending a key reuses invariant prefix edges and
+/// proposes only spans touching the new tail, backspace truncates without prefix re-proposing,
+/// and `kRefine` reuses the Stage-0 lattice directly with zero proposer calls.
+struct LatticeCache {
+  std::string raw;
+  std::string letters;
+  std::vector<uint16_t> offset;
+  std::vector<bool> hint;
+  Level level = Level::kBalanced;
+  bool pinyin_to_japanese = true;
+  bool english_to_kanji = true;
+  bool english_to_katakana = true;
+  bool transliteration = true;
+  bool whole_sentence = true;
+  bool abbreviation = true;
+  bool incognito = false;
+  uint16_t japanese_fuzzy = 0;
+  bool targets[3] = {true, true, true};
+  size_t cross_words = 0;
+  size_t cross_loanwords = 0;
+  std::string prev_en_word;
+  uint64_t learn_epoch = 0;
+  bool has_recallable = false;
+  Lattice lattice{0};
+  bool valid = false;
+
+  /// Drops the cached lattice (called when the composition clears or becomes empty).
+  void Clear() {
+    valid = false;
+    raw.clear();
+    letters.clear();
+    offset.clear();
+    hint.clear();
+    prev_en_word.clear();
+    lattice = Lattice(0);
+  }
+};
+
 /// Converts typed letters into a snapshot of whole-input candidates in three target languages.
 ///
 /// Notes: not thread-safe; the engine thread owns it, as it owns the engines. The prototype
@@ -225,8 +265,14 @@ class Coordinator {
   ///   `composition`; every candidate keeps them as they are and converts the rest around them.
   ///   A lock that does not start and end at letters of the composition is ignored. They must
   ///   outlive the call.
+  ///   `cache` (optional, owned by `Session`) enables incremental prefix lattice reuse on key
+  ///   appends, backspaces, and Stage-1 `kRefine` (T15-Q01); `learn_epoch` invalidates cached
+  ///   fragments when personal history changes; `cancel` enables cooperative early abort during
+  ///   `kRefine` without mutating caller state.
   Snapshot Convert(std::string_view composition, uint64_t generation,
-                   std::span<const Piece> locks = {}, ConvertTrace* trace = nullptr);
+                   std::span<const Piece> locks = {}, ConvertTrace* trace = nullptr,
+                   LatticeCache* cache = nullptr, uint64_t learn_epoch = 0,
+                   CancelToken cancel = {});
 
   /// Attributes a failed corpus line to one of the five mechanistic failure categories (or
   /// `kNegativeTooHigh` for a failed negative line, T10-Q01). Never called on the typing key path.

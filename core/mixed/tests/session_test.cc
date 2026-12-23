@@ -723,5 +723,165 @@ int main() {
           "T10-Q08-incognito-zero-personal-boost");
   }
 
+  // Q12-F (T15-Q01): incremental Lattice prefix cache produces bit-for-bit identical Stage-0 and
+  // Stage-1 snapshots to fresh kSet across 30+ letter typing, backspaces, retyping, and fuzzy mode;
+  // skips prefix proposers on kKey/kRefine; cooperative atomic cancel aborts kRefine mid-loop
+  // without corrupting Stage-0 state.
+  {
+    // 1. Incremental key-by-key + backspace + retype matches fresh kSet bit-for-bit.
+    Session inc(engines, *lexicon);
+    const std::string long_seq = "tushuguan book tushuguan book tushu";
+    for (const char c : long_seq) Key(&inc, c);
+    for (int i = 0; i < 6; ++i) Send(&inc, Command::kBackspace);
+    for (const char c : std::string(" book")) Key(&inc, c);
+    const Snapshot inc_s0 = Key(&inc, 's');
+    const Snapshot inc_s1 = inc.Handle({.generation = inc_s0.generation, .command = Command::kRefine});
+
+    Session fresh(engines, *lexicon);
+    const Snapshot fresh_s0 = fresh.Handle({.generation = ++generation, .command = Command::kSet,
+                                            .text = inc.composition()});
+    const Snapshot fresh_s1 =
+        fresh.Handle({.generation = fresh_s0.generation, .command = Command::kRefine});
+    Check(inc_s0.candidates == fresh_s0.candidates && inc_s1.candidates == fresh_s1.candidates &&
+              !inc_s1.candidates.empty(),
+          "T15-Q01-incremental-matches-fresh");
+
+    // Also verify with Japanese fuzzy enabled.
+    inc.Handle({.generation = ++generation, .command = Command::kClear});
+    inc.Handle({.generation = ++generation, .command = Command::kOptions, .fuzzy = kFuzzyVoiced});
+    for (const char c : std::string("tushuguan igu")) Key(&inc, c);
+    const Snapshot fz_inc = Send(&inc, Command::kBackspace);
+    const Snapshot fz_inc2 = Key(&inc, 'u');
+    fresh.Handle({.generation = ++generation, .command = Command::kClear});
+    fresh.Handle({.generation = ++generation, .command = Command::kOptions, .fuzzy = kFuzzyVoiced});
+    const Snapshot fz_fresh = fresh.Handle({.generation = ++generation, .command = Command::kSet,
+                                            .text = fz_inc2.input});
+    (void)fz_inc;
+    Check(fz_inc2.candidates == fz_fresh.candidates, "T15-Q01-incremental-fuzzy-matches-fresh");
+
+    // 2. Prefix proposer savings on kKey and zero proposer calls on Stage-1 kRefine.
+    class ProposerCounter : public test::FakeEngines {
+     public:
+      void Spellings(std::string_view letters, std::vector<Spelling>* out) override {
+        ++spellings_calls;
+        test::FakeEngines::Spellings(letters, out);
+      }
+      std::vector<EnglishForm> English(std::string_view word) override {
+        ++english_calls;
+        return test::FakeEngines::English(word);
+      }
+      int spellings_calls = 0;
+      int english_calls = 0;
+    };
+    ProposerCounter pc;
+    Session counted_sess(pc, *lexicon);
+    int sp_before_last = 0;
+    for (const char c : std::string("tushuguanbooktushug")) {
+      sp_before_last = pc.spellings_calls;
+      Key(&counted_sess, c);
+    }
+    const int sp_last = pc.spellings_calls - sp_before_last;
+    Check(sp_last > 0 && sp_last <= 9, "T15-Q01-incremental-skips-prefix-spellings");
+    const Snapshot stage0 = Key(&counted_sess, 'u');
+    Check(stage0.more, "T15-Q01-setup-staged-long-input");
+    const int sp_before_refine = pc.spellings_calls;
+    const int en_before_refine = pc.english_calls;
+    const Snapshot stage1 =
+        counted_sess.Handle({.generation = stage0.generation, .command = Command::kRefine});
+    Check(stage1.stage == 1 && !stage1.more &&
+              pc.spellings_calls == sp_before_refine && pc.english_calls == en_before_refine,
+          "T15-Q01-refine-reuses-stage0-lattice");
+
+    // 3. Cooperative mid-loop kRefine cancellation aborts early without corrupting Stage 0.
+    class CancellingEngines : public test::FakeEngines {
+     public:
+      std::atomic<uint64_t> epoch{0};
+      bool trigger_on_japanese = false;
+      std::optional<std::vector<JapaneseSegment>> Japanese(
+          const std::vector<JapaneseSpan>& spans, bool incognito) override {
+        if (trigger_on_japanese) {
+          epoch.fetch_add(1, std::memory_order_relaxed);
+          trigger_on_japanese = false;
+        }
+        return test::FakeEngines::Japanese(spans, incognito);
+      }
+    };
+    CancellingEngines ce;
+    Session csess(ce, *lexicon);
+    const Snapshot cs0 = csess.Handle({.generation = ++generation, .command = Command::kSet,
+                                       .text = "tushuguan book tushuguan"});
+    Check(cs0.stage == 0 && cs0.more && !cs0.candidates.empty(), "T15-Q01-cancel-setup");
+    // Pre-triggered cancel aborts immediately with zero engine calls.
+    const int ja_pre = ce.japanese_calls;
+    ce.epoch.store(1, std::memory_order_relaxed);
+    const Snapshot pre_cancelled = csess.Handle(
+        {.generation = cs0.generation, .command = Command::kRefine}, nullptr,
+        CancelToken{&ce.epoch, 0});
+    Check(pre_cancelled.stage == 1 && pre_cancelled.more && pre_cancelled.candidates.empty() &&
+              ce.japanese_calls == ja_pre,
+          "T15-Q01-pre-cancelled-refine-zero-calls");
+    // Mid-loop cancel fires on the first Stage-1 uncached Mozc path and stops before remaining paths.
+    const uint64_t threshold = ce.epoch.load(std::memory_order_relaxed);
+    ce.trigger_on_japanese = true;
+    const int ja_before_mid = ce.japanese_calls;
+    const Snapshot cancelled = csess.Handle(
+        {.generation = cs0.generation, .command = Command::kRefine}, nullptr,
+        CancelToken{&ce.epoch, threshold});
+    const int ja_during_cancel = ce.japanese_calls - ja_before_mid;
+    Check(cancelled.stage == 1 && cancelled.more && cancelled.candidates.empty() &&
+              ja_during_cancel == 1,
+          "T15-Q01-cancellable-refine-aborts-mid-loop");
+    // Session Stage-0 state remains completely intact after mid-loop cancel.
+    const Snapshot uncancelled =
+        csess.Handle({.generation = cs0.generation, .command = Command::kRefine});
+    Check(uncancelled.stage == 1 && !uncancelled.more && !uncancelled.candidates.empty() &&
+              uncancelled.candidates[0].text == cs0.candidates[0].text,
+          "T15-Q01-session-intact-after-cancelled-refine");
+
+    // 4. Host microbenchmark: 2000 learned items + 34-letter rapid typing + 6 backspaces.
+    std::vector<LearnItem> learned_2k;
+    learned_2k.reserve(2000);
+    for (int i = 0; i < 2000; ++i) {
+      std::string key = "aaaa";
+      int v = i;
+      for (int k = 0; k < 4; ++k) {
+        key[static_cast<size_t>(k)] = static_cast<char>('a' + (v % 26));
+        v /= 26;
+      }
+      learned_2k.push_back({.input = std::move(key), .chosen = "詞", .adjust = -1500});
+    }
+    Session bench(engines, *lexicon);
+    bench.Handle({.generation = ++generation, .command = Command::kLearnBatch,
+                  .clear_first = true, .learn_items = std::move(learned_2k)});
+    const std::string rapid = "tushuguan book tushuguan book book";
+    long long key_total_us = 0, key_max_us = 0;
+    Snapshot last_rapid;
+    for (const char c : rapid) {
+      const auto t0 = std::chrono::steady_clock::now();
+      last_rapid = Key(&bench, c);
+      const auto dt = std::chrono::duration_cast<std::chrono::microseconds>(
+                          std::chrono::steady_clock::now() - t0)
+                          .count();
+      key_total_us += dt;
+      if (dt > key_max_us) key_max_us = dt;
+    }
+    const auto r0 = std::chrono::steady_clock::now();
+    bench.Handle({.generation = last_rapid.generation, .command = Command::kRefine});
+    const auto refine_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                               std::chrono::steady_clock::now() - r0)
+                               .count();
+    long long bs_total_us = 0;
+    for (int i = 0; i < 6; ++i) {
+      const auto b0 = std::chrono::steady_clock::now();
+      Send(&bench, Command::kBackspace);
+      bs_total_us += std::chrono::duration_cast<std::chrono::microseconds>(
+                         std::chrono::steady_clock::now() - b0)
+                         .count();
+    }
+    std::printf("T15-Q01 host-fake bench (2000 learned, len=%zu): key_mean_us=%lld key_max_us=%lld refine_us=%lld bs_mean_us=%lld\n",
+                rapid.size(), key_total_us / static_cast<long long>(rapid.size()), key_max_us,
+                refine_us, bs_total_us / 6);
+  }
+
   return kotomo::mixed::test::Result();
 }

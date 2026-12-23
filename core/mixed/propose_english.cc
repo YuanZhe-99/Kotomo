@@ -67,15 +67,17 @@ bool CleanSuggestion(std::string_view text, bool allow_split) {
 }  // namespace
 
 void ProposeEnglish(const Input& input, Engines& engines, const Options& options,
-                    Lattice* lattice) {
+                    Lattice* lattice, size_t min_end) {
   const Costs& costs = options.costs;
   const std::string_view letters = input.letters;
   const std::string prev_word =
       options.incognito ? std::string() : LastAsciiWord(options.context_text);
 
-  for (size_t begin = 0; begin < input.size(); ++begin) {
+  const size_t start_begin = min_end > kMaxWord ? min_end - kMaxWord : 0;
+  for (size_t begin = start_begin; begin < input.size(); ++begin) {
     const size_t longest = std::min(input.size() - begin, kMaxWord);
-    for (size_t length = 2; length <= longest; ++length) {
+    const size_t start_len = std::max<size_t>(2, min_end > begin ? min_end - begin : 2);
+    for (size_t length = start_len; length <= longest; ++length) {
       const size_t end = begin + length;
       const std::string_view typed = letters.substr(begin, length);
       std::vector<EnglishForm> forms = engines.English(typed);

@@ -243,7 +243,7 @@ bool LearnedSwitchAllows(const LearnItem& item, const Options& options) {
 /// even when `KOLX` v2 in-sentence gating or pruning would otherwise omit them (PLAN.md §9.12
 /// Q12-E, T10-Q08). Runs only when `!options.incognito && learned.has_recallable()`.
 void ProposeLearnedFragments(const Input& input, const Learned& learned, const Options& options,
-                             Lattice* lattice) {
+                             Lattice* lattice, size_t min_end = 0) {
   if (options.incognito || !options.whole_sentence || !learned.has_recallable()) return;
   const size_t n = input.size();
   if (n < 4) return;
@@ -251,9 +251,11 @@ void ProposeLearnedFragments(const Input& input, const Learned& learned, const O
   if (max_len < 2) return;
   const std::string_view letters = input.letters;
   std::string key_buf, pattern_buf;
-  for (size_t begin = 0; begin < n; ++begin) {
+  const size_t start_begin = min_end > max_len ? min_end - max_len : 0;
+  for (size_t begin = start_begin; begin < n; ++begin) {
     const size_t limit = std::min(n - begin, max_len);
-    for (size_t len = 2; len <= limit; ++len) {
+    const size_t start_len = std::max<size_t>(2, min_end > begin ? min_end - begin : 2);
+    for (size_t len = start_len; len <= limit; ++len) {
       const size_t end = begin + len;
       if (begin == 0 && end == n) continue;
       const bool left_bound = begin == 0 || input.hint[begin];
@@ -373,16 +375,62 @@ void DisplayMerge(const std::vector<PoolEntry>& pool, size_t limit,
   }
 }
 
+/// Extracts the trailing ASCII word from `context_text` (matching `ProposeEnglish`) so
+/// `LatticeCache` invalidates cleanly whenever English suggestion context changes.
+std::string CachePrevEnglishWord(const Options& options) {
+  if (options.incognito || options.context_text.empty()) return {};
+  const std::string_view ctx = options.context_text;
+  size_t end = ctx.size();
+  while (end > 0 && ctx[end - 1] == ' ') --end;
+  size_t begin = end;
+  while (begin > 0) {
+    const unsigned char c = static_cast<unsigned char>(ctx[begin - 1]);
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '\'') --begin;
+    else break;
+  }
+  return std::string(ctx.substr(begin, end - begin));
+}
+
+/// Returns whether `cache` holds lattice edges built under the exact same lattice-affecting
+/// options, English context word, and personal-index state.
+bool CacheKeyMatches(const LatticeCache& cache, const Options& options,
+                     std::string_view prev_en, uint64_t learn_epoch, bool has_recallable) {
+  return cache.valid && cache.level == options.level &&
+         cache.pinyin_to_japanese == options.pinyin_to_japanese &&
+         cache.english_to_kanji == options.english_to_kanji &&
+         cache.english_to_katakana == options.english_to_katakana &&
+         cache.transliteration == options.transliteration &&
+         cache.whole_sentence == options.whole_sentence &&
+         cache.abbreviation == options.abbreviation &&
+         cache.incognito == options.incognito &&
+         cache.japanese_fuzzy == options.japanese_fuzzy &&
+         cache.targets[0] == options.targets[0] &&
+         cache.targets[1] == options.targets[1] &&
+         cache.targets[2] == options.targets[2] &&
+         cache.cross_words == options.cross_words &&
+         cache.cross_loanwords == options.cross_loanwords &&
+         cache.prev_en_word == prev_en &&
+         cache.learn_epoch == learn_epoch &&
+         cache.has_recallable == has_recallable;
+}
+
+/// Returns a cancelled Stage-1 sentinel snapshot (empty candidates, `stage = 1`, `more = true`).
+Snapshot CancelledRefine(uint64_t generation) {
+  return Snapshot{.generation = generation, .stage = 1, .more = true};
+}
+
 }  // namespace
 
 Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
-                              std::span<const Piece> locks, ConvertTrace* trace) {
+                              std::span<const Piece> locks, ConvertTrace* trace,
+                              LatticeCache* cache, uint64_t learn_epoch, CancelToken cancel) {
   if (trace != nullptr) {
     trace->pool.clear();
     trace->pool_features.clear();
     trace->pre_display.clear();
     trace->final_features.clear();
   }
+  if (cancel.Cancelled()) return CancelledRefine(generation);
   Snapshot snapshot{.generation = generation, .stage = 0, .input = {}, .cursor = 0,
                     .candidates = {}};
   const auto input = ParseInput(composition);
@@ -395,21 +443,77 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
   snapshot.input = input->raw;
   snapshot.cursor = static_cast<uint16_t>(input->raw.size());
 
+  const bool has_recallable = learned_ != nullptr && !options_.incognito && learned_->has_recallable();
+  const std::string prev_en = CachePrevEnglishWord(options_);
+  const bool can_use_cache = cache != nullptr && locks.empty();
+  bool reused_full = false;
   Lattice lattice(input->size());
-  for (const Piece& lock : locks) {
-    // Byte offsets back to letter positions; the proposers then add nothing over the span.
-    const auto begin = std::find(input->offset.begin(), input->offset.end() - 1, lock.begin);
-    const auto last = std::find(input->offset.begin(), input->offset.end() - 1, lock.end - 1);
-    if (lock.begin >= lock.end || begin == input->offset.end() - 1 || last == input->offset.end() - 1) continue;
-    lattice.Lock(begin - input->offset.begin(), last - input->offset.begin() + 1, lock);
+  if (can_use_cache &&
+      CacheKeyMatches(*cache, options_, prev_en, learn_epoch, has_recallable)) {
+    if (cache->raw == input->raw) {
+      // Exact cache hit (e.g. Stage-1 `kRefine` immediately following Stage 0): reuse the entire
+      // lattice with zero proposer or cross-lexicon calls (T15-Q01).
+      lattice = cache->lattice;
+      reused_full = true;
+    } else {
+      // Incremental prefix reuse (append key / backspace): find the longest prefix whose letters,
+      // raw byte offsets, casing, and preceding delimiter hints are identical, copy every edge
+      // strictly invariant to suffix changes, and only propose spans touching the new tail.
+      size_t common = 0;
+      const size_t min_n = std::min(cache->letters.size(), input->size());
+      while (common < min_n &&
+             cache->letters[common] == input->letters[common] &&
+             cache->hint[common] == input->hint[common] &&
+             cache->offset[common] == input->offset[common] &&
+             cache->raw[cache->offset[common]] == input->raw[input->offset[common]]) {
+        ++common;
+      }
+      if (common >= 2) {
+        const size_t safe_end = common - 1;  // strictly < both old and new lengths
+        constexpr size_t kMaxPinyinLookahead = 7;
+        const size_t pinyin_recompute =
+            safe_end > kMaxPinyinLookahead ? safe_end - kMaxPinyinLookahead : 0;
+        for (size_t pos = 0; pos < safe_end; ++pos) {
+          for (const Edge& e : cache->lattice.From(pos)) {
+            if (e.kind == EdgeKind::kPending || e.kind == EdgeKind::kLocked) continue;
+            if (e.end > safe_end) continue;
+            if (e.kind == EdgeKind::kPinyin && e.begin >= pinyin_recompute) continue;
+            lattice.Add(e);
+          }
+        }
+        ProposePinyin(*input, engines_, options_, &lattice, pinyin_recompute);
+        ProposeJapanese(*input, engines_, options_, &lattice, safe_end + 1);
+        ProposeEnglish(*input, engines_, options_, &lattice, safe_end + 1);
+        ProposeCross(*input, lexicon_, options_, &lattice, safe_end + 1);
+        if (has_recallable) {
+          ProposeLearnedFragments(*input, *learned_, options_, &lattice, safe_end + 1);
+        }
+        reused_full = false;
+        goto lattice_ready;
+      }
+    }
   }
-  ProposePinyin(*input, engines_, options_, &lattice);
-  ProposeJapanese(*input, engines_, options_, &lattice);
-  ProposeEnglish(*input, engines_, options_, &lattice);
-  ProposeCross(*input, lexicon_, options_, &lattice);
-  if (learned_ != nullptr && !options_.incognito && learned_->has_recallable()) {
-    ProposeLearnedFragments(*input, *learned_, options_, &lattice);
+  if (!reused_full) {
+    for (const Piece& lock : locks) {
+      // Byte offsets back to letter positions; the proposers then add nothing over the span.
+      const auto begin = std::find(input->offset.begin(), input->offset.end() - 1, lock.begin);
+      const auto last = std::find(input->offset.begin(), input->offset.end() - 1, lock.end - 1);
+      if (lock.begin >= lock.end || begin == input->offset.end() - 1 ||
+          last == input->offset.end() - 1) {
+        continue;
+      }
+      lattice.Lock(begin - input->offset.begin(), last - input->offset.begin() + 1, lock);
+    }
+    ProposePinyin(*input, engines_, options_, &lattice);
+    ProposeJapanese(*input, engines_, options_, &lattice);
+    ProposeEnglish(*input, engines_, options_, &lattice);
+    ProposeCross(*input, lexicon_, options_, &lattice);
+    if (has_recallable) {
+      ProposeLearnedFragments(*input, *learned_, options_, &lattice);
+    }
   }
+lattice_ready:
+  if (cancel.Cancelled()) return CancelledRefine(generation);
 
   std::vector<Candidate> found;
   std::vector<ScoreFeatures> feats;
@@ -426,9 +530,11 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
       chinese_paths = Decode(lattice, Lang::kChinese, options_, &*input);
     }
     for (const Path& path : chinese_paths) {
-      FinishChinese(*input, path, engines_, options_, &found, &cut, &feats);
+      if (cancel.Cancelled()) return CancelledRefine(generation);
+      FinishChinese(*input, path, engines_, options_, &found, &cut, &feats, cancel);
     }
   }
+  if (cancel.Cancelled()) return CancelledRefine(generation);
   if (wanted(Lang::kJapanese)) {
     std::vector<Path> japanese_paths;
     if (options_.stage0_japanese_paths > options_.paths) {
@@ -440,16 +546,48 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
       japanese_paths = Decode(lattice, Lang::kJapanese, options_, &*input);
     }
     for (const Path& path : japanese_paths) {
-      FinishJapanese(*input, path, engines_, options_, &found, &feats);
+      if (cancel.Cancelled()) return CancelledRefine(generation);
+      FinishJapanese(*input, path, engines_, options_, &found, &feats, cancel);
     }
   }
+  if (cancel.Cancelled()) return CancelledRefine(generation);
   if (wanted(Lang::kEnglish)) {
     for (const Path& path : Decode(lattice, Lang::kEnglish, options_, &*input)) {
+      if (cancel.Cancelled()) return CancelledRefine(generation);
       FinishEnglish(*input, path, &found, &feats);
     }
   }
-  if (wanted(Lang::kChinese) && locks.empty()) {
-    FinishChinesePrefixes(*input, lattice, chinese_paths, engines_, options_, &found, &cut, &feats);
+  if (wanted(Lang::kChinese) && locks.empty() && !cancel.Cancelled()) {
+    FinishChinesePrefixes(*input, lattice, chinese_paths, engines_, options_, &found, &cut, &feats,
+                          cancel);
+  }
+  if (cancel.Cancelled()) return CancelledRefine(generation);
+
+  // Save the freshly built unlocked lattice into the session cache for the next key / kRefine.
+  if (can_use_cache && !reused_full) {
+    cache->raw = input->raw;
+    cache->letters = input->letters;
+    cache->offset = input->offset;
+    cache->hint = input->hint;
+    cache->level = options_.level;
+    cache->pinyin_to_japanese = options_.pinyin_to_japanese;
+    cache->english_to_kanji = options_.english_to_kanji;
+    cache->english_to_katakana = options_.english_to_katakana;
+    cache->transliteration = options_.transliteration;
+    cache->whole_sentence = options_.whole_sentence;
+    cache->abbreviation = options_.abbreviation;
+    cache->incognito = options_.incognito;
+    cache->japanese_fuzzy = options_.japanese_fuzzy;
+    cache->targets[0] = options_.targets[0];
+    cache->targets[1] = options_.targets[1];
+    cache->targets[2] = options_.targets[2];
+    cache->cross_words = options_.cross_words;
+    cache->cross_loanwords = options_.cross_loanwords;
+    cache->prev_en_word = prev_en;
+    cache->learn_epoch = learn_epoch;
+    cache->has_recallable = has_recallable;
+    cache->lattice = std::move(lattice);
+    cache->valid = true;
   }
 
   // Apply calibrated linear weights (PLAN.md §9.12 Q12-D, T10-Q06) on whole-input candidates.

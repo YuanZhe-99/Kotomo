@@ -107,7 +107,9 @@ uint8_t PathFlags(const Path& path) {
 }
 
 void FinishChinese(const Input& input, const Path& path, Engines& engines, const Options& options,
-                   std::vector<Candidate>* out, bool* cut, std::vector<ScoreFeatures>* features) {
+                   std::vector<Candidate>* out, bool* cut, std::vector<ScoreFeatures>* features,
+                   CancelToken cancel) {
+  if (cancel.Cancelled()) return;
   const Costs& costs = options.costs;
   const uint8_t flags = PathFlags(path);
   const ScoreFeatures path_feat = ChinesePathFeatures(path, costs);
@@ -116,6 +118,7 @@ void FinishChinese(const Input& input, const Path& path, Engines& engines, const
   bool whole_run_only = false;
 
   for (size_t i = 0; i < path.edges.size();) {
+    if (cancel.Cancelled()) return;
     const Edge& first = *path.edges[i];
     if (first.locked != nullptr) {
       slots.push_back({.choices = {{.piece = *first.locked, .extra_cost = 0}}});
@@ -213,6 +216,7 @@ void FinishChinese(const Input& input, const Path& path, Engines& engines, const
 
   size_t emitted = 0;
   while (!pq.empty() && emitted < max_emit) {
+    if (cancel.Cancelled()) return;
     State cur = pq.top();
     pq.pop();
     Candidate sentence{.text = {},
@@ -249,7 +253,8 @@ void FinishChinese(const Input& input, const Path& path, Engines& engines, const
 
 void FinishChinesePrefixes(const Input& input, const Lattice& lattice, std::span<const Path> paths,
                            Engines& engines, const Options& options, std::vector<Candidate>* out,
-                           bool* cut, std::vector<ScoreFeatures>* features) {
+                           bool* cut, std::vector<ScoreFeatures>* features, CancelToken cancel) {
+  if (cancel.Cancelled()) return;
   if (options.paths == 1 && input.size() >= 16) return;
   constexpr size_t kMaxPrefixSyllables = 3;
   std::vector<const Edge*> leading;
@@ -317,6 +322,7 @@ void FinishChinesePrefixes(const Input& input, const Lattice& lattice, std::span
        options.costs.chinese_prefix});
 
   for (size_t count = leading.size(); count >= 1; --count) {
+    if (cancel.Cancelled()) return;
     const size_t end = leading[count - 1]->end;
     if (end >= input.size()) continue;
     std::string syllables;

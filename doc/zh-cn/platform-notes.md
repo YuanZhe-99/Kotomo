@@ -7,6 +7,36 @@
 | Android 平板和折叠屏 | P1 代码已就位（尚未在设备上运行）：窗口尺寸类别、居中的最大宽度、半折叠时按键位于铰链下方、竖向铰链两侧的分离两半与两个空格键（有单元测试）。2026-11-13 在模拟器上用 `wm size`/`wm density`（320 dpi 下 2560×1600 与 1600×2560，420 dpi 下 2208×1840）：字母键分成左右两半（g 与 v 两边都有，与设计一致），底行占满宽度；已查看截图，只有浅色。没有在平板、折叠屏或真实铰链上运行。 |
 | 桌面主机（Linux、macOS） | 构建和测试各引擎与应用；开发主机是 x86_64 Linux（Debian 13）。从不作为产品目标平台。 |
 
+## Q12 验证结果（2026-12-23）
+
+在 `main` 分支完成 `Q12-U` 至 `Q12-F` 全部子步骤验证（当前版本号保持 `0.3.0` / `versionCode` 13；契约第 12 版
+新增协作式 `Core.cancel()`、`KotomoRimeApi` v3、`KotomoMozcApi` v3、`KotomoEnglishApi` v3、`KOLX` v2、
+`KCOL` v1、`LearnedFormat` v2；`librime` `1.19.0`、CC-CEDICT `2026-12-22T09:02:27Z`、JMdict
+`3.6.2+20261221203755`）。主机：Windows ARM64（OpenJDK 21.0.13.1、Android NDK 30.0.16248370、platform
+37.2、Gradle 9.9.4、AGP 9.5.3、Kotlin 2.5.0）与 WSL2 Debian 13 `aarch64`（`g++ 14.2`、`cmake`、`ninja`）。
+模拟器：`Pixel_9a_API_36`（Android 16 / API 36，Google Play Store `arm64-v8a`，WHPX 原生 ARM64 加速，debug
+插桩测试与 R8 release 冒烟测试）。
+
+| 检查 | 结果 | 证据 |
+|---|---|---|
+| 文档镜像（`java tool/CheckDocs.java`） | PASS | `docs: ok` |
+| 主机 `core/rime`、`core/english`、`core/mozc` | PASS | `core/rime` 2/2（`librime` 1.19.0 + `KotomoRimeApi` v3）、`core/english` 13/13（`KotomoEnglishApi` v3 含 `suggest`）、`core/mozc` 19/19（Mozc `24.11.oss`，预构建 Android 库未变且 SHA-256 校验通过） |
+| 跨语言词库（`KOLX` v2，`CheckSamples`） | PASS | 覆盖率 40/40（100.0%），错误率 0/8（0.0%）；`cross.klx` v2 46,291,867 字节（较 v1 增 +4.36 MiB；16 字节条目，含纯 Mozc `base_cost`、7 类 `CrossPos`、常用度与派生分级及 `kCrossInSentence` 句内比例：拼音 16.2% / 英文 32.8%） |
+| 主机 `core/mixed`（`ctest --test-dir build/host/mixed`） | PASS | 11/11 可执行文件，0 失败（0.62 s），覆盖 `T10-Q01`–`T10-Q08`、`T08-Q01`、`T15-Q01`（增量与全量逐字节一致、前缀提议跳过、Stage-1 `kRefine` 零提议复用与中途协作取消） |
+| 实引擎 `T15-Q01` 主机基准（`kotomo_mixed_corpus . --bench-q12`） | PASS（仅主机） | 2000 条学习数据（`learn_batch_2000 = 1.09 ms`）、3 条 31–37 字母混合长句：Stage-0 每键 `n=101` p50 `13.90 ms` / p95 `28.74 ms` / max `62.74 ms`；退格 `n=18` p50 `0.16 ms` / p95 `0.38 ms` / max `0.41 ms`；Stage-1 `kRefine` `n=3` p50 `19.89 ms` / max `51.22 ms`；预取消 `kRefine` `0.001 ms`；`incremental_vs_fresh_parity = PASS`（仅主机，不代表真机延迟） |
+| 转换语料（`bash tests/conversion/run.sh`） | PASS | `OK (10 tests)`，含实引擎 `SequenceReplayTest`（`T10-L02`、`T10-C01..C04`、`T10-Q07`、`T10-Q08`）。原基线 JVM：312/313（0 回退，`ALL` 首选 64.5%、前三 87.5%、MRR 0.7711，v0.3.0 为 0.7517；`mixed` 首选 56.6%、前三 82.8%、MRR 0.7119，v0.3.0 为 0.6787，翻转 0.0%）。原基线协调层：混合 138/138（0 回退，`mixed` 首选 58.4%、前三 92.0%、MRR 0.7410，翻转 0.0%）。`calibration.tsv`：32/50 → **50/50**（首选 95.2%、前三 100.0%、pool 100.0%、MRR 0.9683、翻转 0.0%、xnoise 0.0%）。冻结 `holdout.tsv`（`a8325068…`，仅汇总、从未调参）：35/50 → **44/50**（首选 58.1% → **86.0%**、前三 83.7% → **95.3%**、pool 83.7% → **97.7%**、Stage-0 命中 42/43、Stage-0→1 翻转 5.6% → **0.0%**、MRR 0.7054 → **0.9109**，`lattice_missing_edge=0`、`beam_pruned=1`、`finish_truncated=0`、`ranked_too_low=5`、`display_reranked=0`、`negative_too_high=0`） |
+| Windows Gradle `check assembleDebug assembleRelease` | PASS | 18m46s（`KOTOMO_REQUIRE_RIME_PREBUILT=1`、`KOTOMO_REQUIRE_MOZC=1`、`KOTOMO_REQUIRE_LEXICON=1`）。JVM 单测：369 项（360 通过、0 失败、9 主机专用跳过，57 套件）。`lintDebug` 通过。Release APK 启用 R8；确认 `cross.klx`、`collocations.kcol` 与 `main_en_us.dict` 无压缩存储 |
+| 模拟器 `MixedTypingTest`、`Q11RegressionTest`、`FieldTypingTest`、`LatencyTest` | PASS | `Pixel_9a_API_36`（Android 16 `arm64-v8a`，debug）：`MixedTypingTest` 38/38、`Q11RegressionTest` 9/9、`LatencyTest` 4/4（另 Q12-B 阶段 `FieldTypingTest` 41/41）。仅作模拟器观测的 `LatencyTest` 探针（不代表真机延迟）：冷启动 293 ms，PSS 262–286 MB（含同进程插桩），混合候选 `n=184` p50 63 / p95 127 / max 158 ms（引擎 p50 50 / p95 117 ms），中文候选 `n=174` p50 102 / p95 213 ms（引擎 p50 67 / p95 174 ms），日文候选 `n=132` p50 62 / p95 145 ms（引擎 p50 51 / p95 139 ms），英文候选 `n=96` p50 47 / p95 161 ms（引擎 p50 37 / p95 144 ms） |
+| 模拟器 R8 release 冒烟测试 | PASS | `app-arm64-v8a-release-unsigned.apk`（在临时目录用 SDK debug 密钥签名）安装到 `Pixel_9a_API_36`：主入口正常启动，`KotomoService` 启用并绑定（`mInputShown=true`），logcat 中 0 条崩溃/JNI/R8 错误 |
+| 可选本地量化重排小模型 ADR 评估（`PLAN.md` §9.12 第 6 项） | 暂缓（未触发） | 未触碰的冻结留出集经校准线性排序（`calibration.h`，44 字节）+ `KOLX` v2 + 原生 N-best 已达首选 86.0%、前三 95.3%、pool 97.7%、MRR 0.9109、Stage-0→1 翻转 0.0%；暂无需引入本地神经重排小模型，避免无明确收益的 APK 体积与推理耗时增量 |
+| 真机项（p95 ≤ 50 ms、Stage-1 耗时、PSS、签名 R8、Gemini Nano、语音、手写笔、G0–G5） | NOT_RUN | 需真机验证；主机与模拟器数字从不代替真机延迟或内存结论 |
+
+Q12-F 构建的 APK 大小与 SHA-256（版本号保持 `0.3.0` / `versionCode` 13；未签名 release APK 较 `v0.3.0` 增 +4.41 MiB，其中 `KOLX` v2 `cross.klx` 占 +4.36 MiB，校准表与代码增量低于 60 KB）：
+- `app-arm64-v8a-debug.apk`（169,360,622 字节）：`57a251d6650e725a1825445ba0179907f9b62cbbce96e8dbea48302684a18532`
+- `app-x86_64-debug.apk`（170,534,718 字节）：`c47ad7cf1f756bc54b07e31b798a12c1ec829ad99d8ba6e68514c850eb804695`
+- `app-arm64-v8a-release-unsigned.apk`（104,675,444 字节）：`49fe12353ab402d41141d6a60a570e47daea6325aea9c27765cc98c522f2e992`
+- `app-x86_64-release-unsigned.apk`（105,630,584 字节）：`ba33fd69c10bad826cbe14192889eacf2c5f85f417dca1f3e63b1d759d56ae20`
+
 ## Q11 / 0.3.0 验证结果（2026-12-17）
 
 在 `main` 分支针对 `v0.3.0`（`versionCode` 13；契约第 12 版、英文 API 第 2 版、`LearnedFormat` v2、`KCOL` v1）

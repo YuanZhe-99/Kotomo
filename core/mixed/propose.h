@@ -17,8 +17,9 @@ namespace kotomo::mixed {
 /// more: what is still being typed converts as it does in Chinese mode. With
 /// `Options::abbreviation` an initial (`t` of `tq`) is an edge before the end too, at the same
 /// cost, unless its letters go on to spell a whole syllable (feedback B6).
-/// Side effects: one Engines::Spellings call per position.
-void ProposePinyin(const Input& input, Engines& engines, const Options& options, Lattice* lattice);
+/// Side effects: one Engines::Spellings call per position from `min_begin`.
+void ProposePinyin(const Input& input, Engines& engines, const Options& options, Lattice* lattice,
+                   size_t min_begin = 0);
 
 /// Adds kKana edges for the shortest romaji spellings Mozc's table maps to kana (one to four
 /// letters; `kai` is ka + i, not an edge of its own), and kParticle edges for wa, o and e after
@@ -27,19 +28,22 @@ void ProposePinyin(const Input& input, Engines& engines, const Options& options,
 /// With Options::japanese_fuzzy, also the fuzzy readings of feedback B4: a kana edge for a
 /// respelled romaji (`cu` → つ) and one kKana edge per word a kana rule finds in Mozc's
 /// dictionary (`tokyo` → とうきょう), marked fuzzy.
+/// Inputs: `min_end` skips non-pending spans ending strictly before `min_end` (incremental
+///   lattice reuse, Q12-F T15-Q01).
 /// Side effects: Engines::Hiragana calls, a bounded number per position; with fuzzy rules,
 ///   Engines::Known calls, at most 48 per span and rule.
 void ProposeJapanese(const Input& input, Engines& engines, const Options& options,
-                     Lattice* lattice);
+                     Lattice* lattice, size_t min_end = 0);
 
 /// Adds kEnglish edges for every span of two or more letters that is a word of the English
 /// dictionary above the probability floor (a higher one for two and three letters inside a longer
 /// input, where possibly offensive words are not proposed either): matching the cased slice the
 /// person typed (`Power` or `POWER`) first when applicable, otherwise the dictionary's most
 /// common spelling, and other spellings at `Costs::english_recased` more.
+/// Inputs: `min_end` skips spans ending strictly before `min_end` (incremental lattice reuse).
 /// Side effects: Engines::English calls.
 void ProposeEnglish(const Input& input, Engines& engines, const Options& options,
-                    Lattice* lattice);
+                    Lattice* lattice, size_t min_end = 0);
 
 /// Adds kPinyinJa and kEnJa edges for the spans that are keys of the cross-language lexicon,
 /// deduplicated by surface within each span using KOLX v2 confidence gating and cost-margin
@@ -48,12 +52,13 @@ void ProposeEnglish(const Input& input, Engines& engines, const Options& options
 /// cost margin (with a singular-stem fallback for plurals when exact lookup finds no loanword,
 /// and whole-input fuzzy English feeding En→Ja loanwords), and at most one transliteration
 /// fallback when no loanword was found.
+/// Inputs: `min_end` skips spans ending strictly before `min_end` (incremental lattice reuse).
 /// Notes: honors the pinyin → Japanese, English → Japanese and transliteration switches; a
 ///   one-syllable pinyin key and an English key of two or three letters are proposed only as
 ///   the whole input; unspaced in-sentence spans require `kCrossInSentence` so person names,
 ///   dependent POS, rare proper nouns and low-confidence derivations stay out of chance splits.
 void ProposeCross(const Input& input, const CrossLexicon& lexicon, const Options& options,
-                  Lattice* lattice);
+                  Lattice* lattice, size_t min_end = 0);
 
 }  // namespace kotomo::mixed
 

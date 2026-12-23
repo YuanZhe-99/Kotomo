@@ -55,8 +55,11 @@ class Session {
   ///   always answered in full.
   ///   kLearn sets, forgets (adjust 0) or clears (both strings empty) what history adds to a
   ///   reading's cost.
+  ///   `cancel` (optional) enables lock-free cooperative early abort during `Command::kRefine`
+  ///   when a newer key arrives (T15-Q01); an aborted `kRefine` returns an empty Stage-1 snapshot
+  ///   with `more = true` without modifying session state.
   /// Side effects: asks the engines through the coordinator.
-  Snapshot Handle(const Request& request, ConvertTrace* trace = nullptr);
+  Snapshot Handle(const Request& request, ConvertTrace* trace = nullptr, CancelToken cancel = {});
 
   /// Attributes a failed conversion of the active composition to one of the five failure causes
   /// (T10-Q01). Only called by host evaluation tools; never on the typing key path.
@@ -112,6 +115,8 @@ class Session {
   std::vector<Piece> locks_;             // in input order, never overlapping
   std::optional<State> undo_;            // the state before the last commit
   Learned learned_;                      // what the person's history adds to readings' costs
+  uint64_t learn_epoch_ = 0;             // incremented on kLearn / kLearnBatch for LatticeCache
+  LatticeCache lattice_cache_;           // incremental prefix lattice cache (Q12-F, T15-Q01)
 };
 
 }  // namespace kotomo::mixed

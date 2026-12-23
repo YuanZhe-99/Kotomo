@@ -5,10 +5,10 @@
 namespace kotomo::mixed {
 
 void ProposePinyin(const Input& input, Engines& engines, const Options& options,
-                   Lattice* lattice) {
+                   Lattice* lattice, size_t min_begin) {
   const Costs& costs = options.costs;
   std::vector<Spelling> spellings;
-  for (size_t begin = 0; begin < input.size(); ++begin) {
+  for (size_t begin = min_begin; begin < input.size(); ++begin) {
     engines.Spellings(std::string_view(input.letters).substr(begin), &spellings);
     // The longest whole syllable from here: an initial is not read as an abbreviation where
     // its letters go on to spell one (`n` of `nai`), or every syllable would also split.

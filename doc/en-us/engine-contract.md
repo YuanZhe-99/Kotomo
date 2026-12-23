@@ -107,8 +107,15 @@ only a prefix matched appends the unconsumed remainder before the punctuation so
 The remainder can request refinement through `more`. A span lookup always clears `more`. With an
 English multi-word candidate, `commit prefix` preserves the spaces inserted by `FinishEnglish`
 between committed pieces and before the remaining piece, so staged commits match a single whole
-commit (`T09-P02`). While one composition is typed the engine caches answers for spans
-and drops the cache once the composition is empty.
+commit (`T09-P02`). While one composition is typed the engine caches both span engine answers
+(`CachedEngines`) and invariant prefix lattice edges (`LatticeCache`, `T15-Q01`): appending a key
+reuses prefix edges and proposes only spans touching the new tail, backspace truncates without
+re-proposing the prefix, and Stage-1 `refine` reuses Stage 0's unlocked lattice with zero proposer
+calls. Both caches drop once the composition is empty. When a newer key arrives while a Stage-1
+`refine` pass is already running on the engine thread, the app signals `Core.cancel()`
+(`nativeCancel`, a lock-free atomic epoch bump synchronized only against `close()`) so `refine`
+aborts cooperatively between paths and engine calls and returns an empty sentinel (`stage = 1`,
+`more = true`) without mutating Stage-0 state.
 
 A key that arrives with a touch position near the edge of its key (within 50 units of being as
 close to a neighbouring key: the outer quarter of the key on that side) also gets the composition read with that neighbour: the best

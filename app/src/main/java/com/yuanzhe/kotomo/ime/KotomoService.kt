@@ -3544,6 +3544,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val touches = taps.toList()
         val options = mixedOptions()
         mixedLatest = gen
+        mixed.cancelRefine()
         // Read from the in-memory rolling window instead of blocking getTextBeforeCursor on the key path (T09-C01).
         val before = if (!mayPersonalize) "" else contextTracker.current()
         mixedHeld = true

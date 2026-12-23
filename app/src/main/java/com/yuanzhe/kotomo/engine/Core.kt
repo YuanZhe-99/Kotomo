@@ -17,6 +17,8 @@ import java.nio.ByteOrder
  * before closing the [Mozc] or [English] it was opened with.
  */
 class Core private constructor(private var handle: Long) : AutoCloseable {
+    /** Synchronizes cross-thread [cancel] against engine-thread [close] without touching [call]. */
+    private val closeLock = Any()
 
     /** Holds the switches and weights of one request ([options]); the defaults change nothing. */
     data class Options(
@@ -222,10 +224,23 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
      */
     fun refine(generation: Long): Snapshot? = call(generation, REFINE) {}
 
+    /**
+     * Signals any in-flight [refine] call on the engine thread to abort cooperatively so newly
+     * queued keys are never delayed (PLAN §9.12 Q12-F, T15-Q01).
+     * Notes: thread-safe; safe to call from the main/UI thread while the engine thread runs.
+     */
+    fun cancel() {
+        synchronized(closeLock) {
+            if (handle != 0L) nativeCancel(handle)
+        }
+    }
+
     /** Releases the coordinator and unmaps the lexicon; later calls fail. */
     override fun close() {
-        if (handle != 0L) nativeClose(handle)
-        handle = 0
+        synchronized(closeLock) {
+            if (handle != 0L) nativeClose(handle)
+            handle = 0
+        }
     }
 
     /** Encodes one request ("KR", version, generation, command, fields) and decodes the answer. */
@@ -343,6 +358,8 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
         @JvmStatic private external fun nativeEntries(handle: Long): Int
 
         @JvmStatic private external fun nativeCall(handle: Long, request: ByteArray): ByteArray?
+
+        @JvmStatic private external fun nativeCancel(handle: Long)
 
         @JvmStatic private external fun nativeClose(handle: Long)
     }

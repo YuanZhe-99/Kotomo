@@ -27,6 +27,8 @@ internal class MixedEngine {
     private data class Parts(val rime: Boolean, val mozc: Mozc?, val english: English?, val lexicon: Lexicon?, val collocations: Lexicon?)
 
     private var core: Core? = null
+    /** Cross-thread handle reference for cooperative main-thread [cancelRefine] (T15-Q01). */
+    @Volatile private var activeCore: Core? = null
     private var parts: Parts? = null
     private var options: Core.Options? = null
     private var held = ""
@@ -66,8 +68,17 @@ internal class MixedEngine {
                 collocations?.path, collocations?.offset ?: 0, collocations?.length ?: 0,
             )
         }.getOrNull()
+        activeCore = core
         parts = wanted
         tellLearned()
+    }
+
+    /**
+     * Signals any in-flight Stage-1 [refine] pass on the engine thread to abort cooperatively so
+     * newly arriving keys run immediately (T15-Q01). Safe to call from the main thread.
+     */
+    fun cancelRefine() {
+        activeCore?.cancel()
     }
 
     /**
@@ -114,6 +125,7 @@ internal class MixedEngine {
      * handles it holds.
      */
     fun detach() {
+        activeCore = null
         core?.close()
         core = null
         parts = null
@@ -292,7 +304,10 @@ internal class MixedEngine {
      */
     fun refine(): Snapshot? {
         val shown = last?.takeIf { it.more && !spanShown } ?: return null
-        return core?.refine(shown.generation)?.also(::record)
+        val full = core?.refine(shown.generation) ?: return null
+        // Cooperatively cancelled mid-flight (T15-Q01): keep Stage-0 state intact.
+        if (full.stage == 1 && full.more && full.candidates.isEmpty()) return null
+        return full.also(::record)
     }
 
     /**

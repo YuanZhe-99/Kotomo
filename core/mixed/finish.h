@@ -21,26 +21,30 @@ namespace kotomo::mixed {
 /// Finishes a Chinese path: each run of pinyin syllables goes to librime as one sentence, and
 /// English words stay as written.
 /// Side effects: appends candidates to `out` and matching explainable feature breakdowns to
-///   `features` when non-null. Sets `*cut` when librime may hold more conversions.
+///   `features` when non-null. Sets `*cut` when librime may hold more conversions. Aborts early
+///   when `cancel.Cancelled()` becomes true during `kRefine` (T15-Q01).
 void FinishChinese(const Input& input, const Path& path, Engines& engines, const Options& options,
                    std::vector<Candidate>* out, bool* cut,
-                   std::vector<ScoreFeatures>* features = nullptr);
+                   std::vector<ScoreFeatures>* features = nullptr, CancelToken cancel = {});
 
 /// Adds syllable-aligned Chinese prefix candidates (2–3 syllable non-composed phrases and
 /// 1st-syllable characters strictly shorter than `input`) when Chinese is a target language.
 /// Side effects: appends non-sentence (`flags = 0`) candidates to `out` and matching feature
-///   breakdowns to `features` when non-null.
+///   breakdowns to `features` when non-null. Aborts early when `cancel.Cancelled()` becomes true.
 void FinishChinesePrefixes(const Input& input, const Lattice& lattice, std::span<const Path> paths,
                            Engines& engines, const Options& options, std::vector<Candidate>* out,
-                           bool* cut, std::vector<ScoreFeatures>* features = nullptr);
+                           bool* cut, std::vector<ScoreFeatures>* features = nullptr,
+                           CancelToken cancel = {});
 
 /// Finishes a Japanese path: runs of kana go to Mozc as free spans, cross-language words,
 /// English words, non-kana locks and particles as pinned spans of the same conversion, and
 /// trailing pending letters stay as written.
 /// Side effects: appends candidates to `out` and matching feature breakdowns (including unknown-kana
-///   echo flags for Decision 19) to `features` when non-null.
+///   echo flags for Decision 19) to `features` when non-null. Aborts early when
+///   `cancel.Cancelled()` becomes true during `kRefine` (T15-Q01).
 void FinishJapanese(const Input& input, const Path& path, Engines& engines, const Options& options,
-                    std::vector<Candidate>* out, std::vector<ScoreFeatures>* features = nullptr);
+                    std::vector<Candidate>* out, std::vector<ScoreFeatures>* features = nullptr,
+                    CancelToken cancel = {});
 
 /// Finishes an English path: the words as the dictionary writes them, separated by spaces.
 /// Side effects: appends one candidate to `out` and its feature breakdown to `features` if non-null.

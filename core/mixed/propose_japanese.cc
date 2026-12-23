@@ -84,12 +84,14 @@ uint8_t KanaUnits(std::string_view reading) {
 ///   respelling may be what a kana rule starts from (`lamen` → らめん → らーめん). Each edge
 ///   costs what the span costs as typed plus Costs::japanese_fuzzy; Mozc's cost of the sentence
 ///   replaces the estimate, so a fuzzy word ranks by how common it is.
-void ProposeFuzzy(const Input& input, size_t begin, Engines& engines, const Options& options,
-                  Lattice* lattice) {
+void ProposeFuzzy(const Input& input, size_t begin, size_t min_end, Engines& engines,
+                  const Options& options, Lattice* lattice) {
   const Costs& costs = options.costs;
   const std::string_view letters = input.letters;
   const uint16_t rules = options.japanese_fuzzy;
-  for (size_t length = 1; length <= kMaxFuzzyLetters && begin + length <= input.size(); ++length) {
+  const size_t start_len = min_end > begin ? std::max<size_t>(1, min_end - begin) : 1;
+  for (size_t length = start_len; length <= kMaxFuzzyLetters && begin + length <= input.size();
+       ++length) {
     const size_t end = begin + length;
     const std::string_view romaji = letters.substr(begin, length);
     // As for the exact edges: a lone n before a vowel or y starts the next kana.
@@ -144,7 +146,7 @@ void ProposeFuzzy(const Input& input, size_t begin, Engines& engines, const Opti
 }  // namespace
 
 void ProposeJapanese(const Input& input, Engines& engines, const Options& options,
-                     Lattice* lattice) {
+                     Lattice* lattice, size_t min_end) {
   const Costs& costs = options.costs;
   const std::string_view letters = input.letters;
   // What is still being typed stays as typed after the sentence before it.
@@ -158,8 +160,11 @@ void ProposeJapanese(const Input& input, Engines& engines, const Options& option
                   .text = std::string(letters.substr(begin)),
                   .reading = {}});
   }
-  for (size_t begin = 0; begin < input.size(); ++begin) {
-    for (size_t length = 1; length <= kMaxRomaji && begin + length <= input.size(); ++length) {
+  const size_t max_span = options.japanese_fuzzy != 0 ? kMaxFuzzyLetters : kMaxRomaji;
+  const size_t start_begin = min_end > max_span ? min_end - max_span : 0;
+  for (size_t begin = start_begin; begin < input.size(); ++begin) {
+    const size_t start_len = min_end > begin ? std::max<size_t>(1, min_end - begin) : 1;
+    for (size_t length = start_len; length <= kMaxRomaji && begin + length <= input.size(); ++length) {
       const size_t end = begin + length;
       const std::string_view romaji = letters.substr(begin, length);
       // A lone n before a vowel or y is the start of な or にゃ, not ん.
@@ -177,12 +182,13 @@ void ProposeJapanese(const Input& input, Engines& engines, const Options& option
                     .reading = std::move(kana)});
     }
     if (options.japanese_fuzzy != 0) {
-      ProposeFuzzy(input, begin, engines, options, lattice);
+      ProposeFuzzy(input, begin, min_end, engines, options, lattice);
     }
     if (begin == 0) continue;  // a particle follows something
     for (const Particle& particle : kParticles) {
       if (letters.substr(begin, particle.romaji.size()) != particle.romaji) continue;
       const size_t end = begin + particle.romaji.size();
+      if (end < min_end) continue;
       lattice->Add({.begin = static_cast<uint16_t>(begin),
                     .end = static_cast<uint16_t>(end),
                     .kind = EdgeKind::kParticle,
