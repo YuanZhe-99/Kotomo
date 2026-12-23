@@ -1,5 +1,9 @@
 # 版本历史
 
+## 未发布
+
+- 上游（2026-12-23 核对）：将 `cc-cedict` 从 `2026-12-22T09:02:27Z`（`cf3e196d`）更新至 `2026-12-23T06:21:29Z`（`7ec98287`），因 MDBG 已替换当前导出文件（`cedict_1_0_ts_utf-8_mdbg.zip`），导致 `v0.3.1` CI 的 `data` 任务无法下载旧锁定文件（`java lexicon/CheckSamples.java` 40/40、误报 0/8；`cross.klx` 46,291,867 字节；`tests/conversion/run.sh` 0 回退）。核对后未变：`jmdict-simplified` `3.6.2+20261221203755` 及 `0.3.1` 中锁定的其余所有上游与工具链版本。
+
 ## 0.3.1（2026-12-23）
 
 - 混合模式候选质量、三引擎原生分数透传与句内 N-best 召回（`Q12-B`、`KotomoRimeApi` v3、`KotomoEnglishApi` v3、`finish_chinese.cc`、`finish_japanese.cc`、`propose_english.cc`、`T10-Q02`、`T10-Q03`、`T08-Q01`）：

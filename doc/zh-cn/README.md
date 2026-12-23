@@ -40,5 +40,5 @@ Kotomo 跟随每个上游的最新发行版，并以提交号锁定；`build-loc
 | Compose BOM、Activity Compose、DataStore | 最新稳定版 | 2026.12.00、1.13.0、1.3.0 |
 | ML Kit GenAI 校对、重写与 Prompt；ML Kit 翻译、手写识别 | 最新版 | 1.0.0-beta1、1.0.0；17.0.3、19.0.0 |
 | JMdict（经 jmdict-simplified）、Unihan、CLDR | 最新发布版 | 3.6.2+20261221203755；Unicode 18.0.0；CLDR 49 |
-| CC-CEDICT | MDBG 最新导出 | 2026-12-22T09:02:27Z |
+| CC-CEDICT | MDBG 最新导出 | 2026-12-23T06:21:29Z |
 | Noto Emoji、Twemoji | 最新发行版 | v2026-09-24-unicode18_0；17.0.3 |

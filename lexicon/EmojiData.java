@@ -101,9 +101,9 @@ public final class EmojiData {
             new Source("unihan", "18.0.0", List.of(
                     new Remote("https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip", "Unihan.zip",
                             "4c93ea9c1f636451729a840978f1667a53886af37ba854fdcce109721c63d43e"))),
-            new Source("cc-cedict", "2026-12-22T09:02:27Z", List.of(
+            new Source("cc-cedict", "2026-12-23T06:21:29Z", List.of(
                     new Remote("https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip", "cedict_1_0_ts_utf-8_mdbg.zip",
-                            "cf3e196df0d91d63edb1d90842ba643044f792fc007e22951083ae9717b39c7e"))),
+                            "7ec982874eaa6f835b67c90c11e9875a851e3fad2b0a96668daf878aa35af719"))),
             new Source("mozc", "3.35.6354", List.of(
                     new Remote(MOZC_RAW + "dictionary00.txt", "dictionary00.txt", "9e07ce292932c4fff327ed8cb06274c09acca556bd8bdf7c7ef1f6173eae3b61"),
                     new Remote(MOZC_RAW + "dictionary01.txt", "dictionary01.txt", "836fd5fd8399510de0d8ef7b33be913cca6bbaee7b712cc8045fba03f4c75a89"),

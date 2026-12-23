@@ -82,7 +82,7 @@ internal val DATA = listOf(
         "https://www.unicode.org/license.txt", holder = "© Unicode, Inc.", notes = listOf(R.string.note_build_input),
     ),
     Credit(
-        "CC-CEDICT", "2026-12-22", "CC BY-SA 4.0", R.string.use_cedict, "https://www.mdbg.net/chinese/dictionary?page=cc-cedict",
+        "CC-CEDICT", "2026-12-23", "CC BY-SA 4.0", R.string.use_cedict, "https://www.mdbg.net/chinese/dictionary?page=cc-cedict",
         "https://creativecommons.org/licenses/by-sa/4.0/", holder = "MDBG; based on CEDICT by Paul Andrew Denisowski",
         notes = listOf(R.string.note_build_input),
     ),

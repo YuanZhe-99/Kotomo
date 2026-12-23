@@ -43,5 +43,5 @@ what each build used. The table shows the latest version at the last check (2026
 | Compose BOM, Activity Compose, DataStore | latest stable | 2026.12.00, 1.13.0, 1.3.0 |
 | ML Kit GenAI proofreading, rewriting and prompt; ML Kit translation, digital ink | latest | 1.0.0-beta1, 1.0.0; 17.0.3, 19.0.0 |
 | JMdict (through jmdict-simplified), Unihan, CLDR | latest published release | 3.6.2+20261221203755; Unicode 18.0.0; CLDR 49 |
-| CC-CEDICT | latest MDBG export | 2026-12-22T09:02:27Z |
+| CC-CEDICT | latest MDBG export | 2026-12-23T06:21:29Z |
 | Noto Emoji, Twemoji | latest release | v2026-09-24-unicode18_0; 17.0.3 |

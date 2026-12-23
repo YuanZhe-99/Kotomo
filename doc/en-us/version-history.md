@@ -1,5 +1,9 @@
 # Version history
 
+## Unreleased
+
+- Upstreams checked on 2026-12-23: moved `cc-cedict` `2026-12-22T09:02:27Z` (`cf3e196d`) → `2026-12-23T06:21:29Z` (`7ec98287`) because MDBG replaced the rolling current export (`cedict_1_0_ts_utf-8_mdbg.zip`) and the `v0.3.1` CI `data` job could no longer fetch the previous pin (`java lexicon/CheckSamples.java` 40/40, 0/8; `cross.klx` 46,291,867 bytes; `tests/conversion/run.sh` 0 regressions). Checked, unchanged: `jmdict-simplified` `3.6.2+20261221203755` and all other pinned upstreams and toolchain versions from `0.3.1`.
+
 ## 0.3.1 (2026-12-23)
 
 - Mixed-mode candidate quality, native engine score passthrough, and intra-sentence N-best recall (`Q12-B`, `KotomoRimeApi` v3, `KotomoEnglishApi` v3, `finish_chinese.cc`, `finish_japanese.cc`, `propose_english.cc`, `T10-Q02`, `T10-Q03`, `T08-Q01`):
