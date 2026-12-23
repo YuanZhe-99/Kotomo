@@ -1,6 +1,6 @@
 # 版本历史
 
-> 2026-12-21 路线图规划核对（`build-lock.json` 保持 `v0.3.0` 未变）：Mozc `3.35.6354`、OpenCC `ver.1.4.2`、HeliBoard `v4.2`（`v4.3-beta2` 仍为测试版预发布）、`jmdict-simplified` `3.6.2+20261215195728`、Unihan `18.0.0`、Unicode Emoji `18.0` 与 CLDR `49.0.0` 仍为上游最新发行版；上游已发布 `librime` `1.19.0`（`aca772d9`），按 [PLAN.md](../../PLAN.md) §0.3 与 §18 列入 `Q12` 首步独立升级提交并跑通整套语料后再接入排序改动。
+> 2026-12-22 `Q12-U` 上游同步（`main` 未发布变更，应用版本号保持 `0.3.0` 不变）：升级 `librime` `1.18.0` → `1.19.0`（`49c36d6d`，通过 `core/rime/jni/librime_compat.cc` 补齐 `-O0` Android Debug 构建缺失的 `rime::Code::kIndexCodeMaxLength` C++17 类外定义）、`cc-cedict` `2026-12-17T05:49:14Z` → `2026-12-22T09:02:27Z`（`cf3e196d`）及 `jmdict-simplified` `3.6.2+20261215195728` → `3.6.2+20261221203755`（`7bfab59b`，JMdict `2026-12-21`）。核对后未变：Mozc `3.35.6354`、OpenCC `ver.1.4.2`、HeliBoard `v4.2`（`v4.3-beta2` 仍为测试版预发布）、LevelDB `1.23`、marisa-trie `v0.3.1`、yaml-cpp `0.9.0`、Boost `1.92.0`、`rime-luna-pinyin`/`rime-prelude`/`rime-essay`/`rime-stroke`、`rime-ice` `2026.06.30`、`rime-frost` `1.0.6`、`mozcdic-ut` `2026-12-16`、`zhwiki` `0.3.1`、SudachiDict `v20261015`、SCOWLv2 `rel-2026.02.25`、Unihan `18.0.0`、Unicode Emoji `18.0`、CLDR `49.0.0` 及 Android 工具链。主机三引擎测试、`CheckSamples`（`40/40` / `0/8`）、`tests/conversion/run.sh` 与 `./gradlew check assembleDebug` 均零回退通过（[PLAN.md](../../PLAN.md) §0.3）。
 
 ## 0.3.0（2026-12-17）
 

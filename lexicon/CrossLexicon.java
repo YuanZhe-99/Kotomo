@@ -89,13 +89,13 @@ public final class CrossLexicon {
                     new Remote(OPENCC_RAW + "JPShinjitaiPhrases.txt", "JPShinjitaiPhrases.txt", "799c9d69d78fcf96b35110693866bd34a070e4f50e6be55a4ecf8080cd2832d6"))),
             new Source("unihan", "18.0.0", "Unicode-3.0", "https://www.unicode.org/Public/18.0.0/ucd/", List.of(
                     new Remote("https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip", "Unihan.zip", "4c93ea9c1f636451729a840978f1667a53886af37ba854fdcce109721c63d43e"))),
-            new Source("cc-cedict", "2026-12-17T05:49:14Z", "CC-BY-SA-4.0",
+            new Source("cc-cedict", "2026-12-22T09:02:27Z", "CC-BY-SA-4.0",
                     "https://www.mdbg.net/chinese/dictionary?page=cc-cedict", List.of(
-                    new Remote("https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip", "cedict_1_0_ts_utf-8_mdbg.zip", "f820ae2932c5cfe9f07ec7b135a8473f81df903ecfdc9ad5d4e5230043a7289b"))),
-            new Source("jmdict", "jmdict-simplified 3.6.2+20261215195728 (JMdict 2026-12-15)", "CC-BY-SA-4.0 (EDRDG licence)",
-                    "https://github.com/scriptin/jmdict-simplified/releases/tag/3.6.2%2B20261215195728", List.of(
-                    new Remote("https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261215195728/jmdict-eng-3.6.2%2B20261215195728.json.zip",
-                            "jmdict-eng-3.6.2+20261215195728.json.zip", "33e3d534d8d00eb3fafc3092c42d6fc89007ab6c7fc1d287e951bea7e2692ce2"))));
+                    new Remote("https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip", "cedict_1_0_ts_utf-8_mdbg.zip", "cf3e196df0d91d63edb1d90842ba643044f792fc007e22951083ae9717b39c7e"))),
+            new Source("jmdict", "jmdict-simplified 3.6.2+20261221203755 (JMdict 2026-12-21)", "CC-BY-SA-4.0 (EDRDG licence)",
+                    "https://github.com/scriptin/jmdict-simplified/releases/tag/3.6.2%2B20261221203755", List.of(
+                    new Remote("https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261221203755/jmdict-eng-3.6.2%2B20261221203755.json.zip",
+                            "jmdict-eng-3.6.2+20261221203755.json.zip", "7bfab59b86b0cc4a7ee3a81a137a10addd60119046ba916ec1eb34ce55f2c842"))));
 
     // Pinyin derivation penalties, added to the Mozc word cost.
     /** Reading built character by character from Unihan instead of a CC-CEDICT word. */
@@ -260,7 +260,7 @@ public final class CrossLexicon {
 
         List<Row> en = new ArrayList<>();
         Set<String> wanted = new HashSet<>();
-        readJmdict(DEPS.resolve("jmdict/jmdict-eng-3.6.2+20261215195728.json.zip"), en, wanted);
+        readJmdict(DEPS.resolve("jmdict/jmdict-eng-3.6.2+20261221203755.json.zip"), en, wanted);
 
         List<Row> pinyin = new ArrayList<>();
         Map<String, MozcWord> mozc = new HashMap<>();

@@ -1,4 +1,4 @@
-# Builds librime 1.18 and its dependencies from the submodules in third_party/ into one shared
+# Builds librime 1.19 and its dependencies from the submodules in third_party/ into one shared
 # library, libkotomo_rime.so, whose only exports are the JNI entry points (jni/exports.map).
 #
 # Android (Gradle's externalNativeBuild, or the NDK toolchain file directly) builds the shared
@@ -121,7 +121,7 @@ file(GLOB rime_sources CONFIGURE_DEPENDS
   "${rime_src}/rime/dict/*.cc"
   "${rime_src}/rime/gear/*.cc"
   "${rime_src}/rime/lever/*.cc")
-add_library(kotomo_librime STATIC ${rime_sources})
+add_library(kotomo_librime STATIC ${rime_sources} jni/librime_compat.cc)
 # Logging stays off (no glog): librime's no_logging.h discards every message, so typed text can
 # never reach a log. RIME_DATA_DIR and RIME_PLUGINS_DIR keep librime's defaults.
 set(RIME_DATA_DIR "rime-data")
@@ -133,7 +133,7 @@ target_include_directories(kotomo_librime SYSTEM PUBLIC
   "${rime_src}"
   "${tp}/librime/include"
   "${KOTOMO_BOOST_DIR}")
-# librime 1.18.0's logging.h includes rime_api.h (defining RIME_DLL empty on POSIX), while
+# librime 1.19.0's logging.h includes rime_api.h (defining RIME_DLL empty on POSIX), while
 # no_logging.h omits it when logging is disabled.
 target_compile_definitions(kotomo_librime
   PUBLIC RIME_VERSION="${rime_version}" RIME_DLL=

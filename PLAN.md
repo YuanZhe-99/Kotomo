@@ -136,7 +136,7 @@
 
 | 步骤 | 要交付的变化 | 完成判据（§9.12） |
 | --- | --- | --- |
-| U 上游同步基线 | 独立提交检查并升级可用上游（含 `librime` `1.18.0` → `1.19.0` 及最新数据源锁定），重建预编译数据、词库与 `build-lock.json`，不混入排序改动 | 主机全量测试与 `tests/conversion/run.sh` 零回退通过 |
+| U 上游同步基线 | **已完成（2026-12-22）**。独立提交升级 `librime` `1.18.0` → `1.19.0`（`49c36d6d`，补齐 `core/rime/jni/librime_compat.cc`）、CC-CEDICT `2026-12-22T09:02:27Z` 与 JMdict `3.6.2+20261221203755`，重建预编译数据、词库与 `build-lock.json`，未混入排序改动 | 主机全量测试（rime 2/2、english 13/13、mozc 19/19、mixed 11/11、`CheckSamples` 40/40 / 0/8）、`tests/conversion/run.sh`（JVM 312/313、协调层 138/138，0 回退 / 0 名次退步）及 `./gradlew check assembleDebug` 全量 PASS |
 | A 评测归因与分层留出语料 | 扩展 `CorpusEvaluator` 与 `kotomo_mixed_corpus`，将失败拆解为“网格缺边 / 束搜索剪枝 / 引擎收尾截断 / 候选池已命中但排序靠后 / 展示层重排”；扩充中英日日常混输、无空格长句、同输入异前文成对用例、未完成音节与反例，按词根/句型划分并冻结 `校准集 / 留出集` | `T10-Q01` 通过；两条路径均输出内部候选池召回率、Top-1/3/5、MRR、Stage-0 命中/翻转率与跨语言噪声率；原有 313 行基线独立保持零回退 |
 | B 三引擎原生分数透传与句内 N-best 召回 | 升级三张 C 函数表：`KotomoRimeApi` v3 透传 `rime::Phrase::weight()` 对数权重与翻译来源（`user_phrase`/`user_table`/`phrase`/`sentence`/`completion`），并为混合句内拼音子片段按歧义度展开自适应 N-best；`KotomoMozcApi` v4 让英文与锁定原文以带词性 `FIXED_VALUE` 进入同一次 `PinnedConvert` 整句请求并返回多文节组合 N-best（消除 `Outside` 切段断前文）；`KotomoEnglishApi` v3 接入 LatinIME 邻键/拼写纠错、前缀补全与受控双词切分 | `T10-Q02`、`T10-Q03`、`T08-Q01` 主机与模拟器 PASS；`change`/`neko`/`mianjie`/`zailiucard` 等生僻同音词不再与高频词同代价；锁定或夹杂英文不再打断后续日文文节前文 |
 | C 跨语言词库分层元数据（`KOLX` v2） | 升级 `CrossLexicon.java` 与 `cross.klx` 至格式 v2，保留 Mozc 词性类别（普通名词/专名/地名/车站/人名/サ变/附属）、JMdict 常用层级、汉语读音派生置信度（词级/逐字/多音字/异体）与句内可用标志；`ProposeCross` 由固定 `3+2` 改为按置信度门槛与代价差自适应剪枝 | `T10-Q04`、`CheckSamples` 与反例 PASS；APK 内 `cross.klx` 无压缩映射校验与损坏边界测试通过，长句内低置信专名与生造切分噪声显著下降 |

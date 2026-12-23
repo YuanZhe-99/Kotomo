@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "checked": "2026-12-17",
+  "checked": "2026-12-22",
   "toolchain": {
     "jdk": "21",
     "gradle": {
@@ -39,8 +39,8 @@
     },
     "librime": {
       "url": "https://github.com/rime/librime",
-      "tag": "1.18.0",
-      "commit": "1c0a468e7fff2b2763400abe1e892ed66d08b00e"
+      "tag": "1.19.0",
+      "commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
     },
     "leveldb": {
       "url": "https://github.com/google/leveldb",
@@ -147,14 +147,14 @@
       }
     },
     "cc-cedict": {
-      "version": "2026-12-17T05:49:14Z",
+      "version": "2026-12-22T09:02:27Z",
       "url": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip",
-      "sha256": "f820ae2932c5cfe9f07ec7b135a8473f81df903ecfdc9ad5d4e5230043a7289b"
+      "sha256": "cf3e196df0d91d63edb1d90842ba643044f792fc007e22951083ae9717b39c7e"
     },
     "jmdict-eng": {
-      "version": "jmdict-simplified 3.6.2+20261215195728 (JMdict 2026-12-15)",
-      "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261215195728/jmdict-eng-3.6.2%2B20261215195728.json.zip",
-      "sha256": "33e3d534d8d00eb3fafc3092c42d6fc89007ab6c7fc1d287e951bea7e2692ce2"
+      "version": "jmdict-simplified 3.6.2+20261221203755 (JMdict 2026-12-21)",
+      "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261221203755/jmdict-eng-3.6.2%2B20261221203755.json.zip",
+      "sha256": "7bfab59b86b0cc4a7ee3a81a137a10addd60119046ba916ec1eb34ce55f2c842"
     },
     "english-wordlist": {
       "url": "https://codeberg.org/Helium314/aosp-dictionaries/raw/commit/ff0cd52be8d9530200fefe8b296c53d4f662091e/wordlists/main_en_US__experimental.combined",

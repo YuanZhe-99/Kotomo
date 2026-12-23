@@ -44,7 +44,7 @@ internal data class Credit(
 
 /** Lists the code Kotomo is built from, as in `doc/en-us/third-party.md`. */
 internal val CODE = listOf(
-    Credit("librime", "1.18.0", "BSD-3-Clause (darts-clone BSD-2-Clause, utf8-cpp BSL-1.0)", R.string.use_librime, "https://github.com/rime/librime"),
+    Credit("librime", "1.19.0", "BSD-3-Clause (darts-clone BSD-2-Clause, utf8-cpp BSL-1.0)", R.string.use_librime, "https://github.com/rime/librime"),
     Credit("LevelDB", "1.23", "BSD-3-Clause", R.string.use_leveldb, "https://github.com/google/leveldb"),
     Credit("marisa-trie", "0.3.1", "BSD-2-Clause", R.string.use_marisa, "https://github.com/s-yata/marisa-trie"),
     Credit("yaml-cpp", "0.9.0", "MIT", R.string.use_yaml, "https://github.com/jbeder/yaml-cpp"),
@@ -82,7 +82,7 @@ internal val DATA = listOf(
         "https://www.unicode.org/license.txt", holder = "© Unicode, Inc.", notes = listOf(R.string.note_build_input),
     ),
     Credit(
-        "CC-CEDICT", "2026-12-17", "CC BY-SA 4.0", R.string.use_cedict, "https://www.mdbg.net/chinese/dictionary?page=cc-cedict",
+        "CC-CEDICT", "2026-12-22", "CC BY-SA 4.0", R.string.use_cedict, "https://www.mdbg.net/chinese/dictionary?page=cc-cedict",
         "https://creativecommons.org/licenses/by-sa/4.0/", holder = "MDBG; based on CEDICT by Paul Andrew Denisowski",
         notes = listOf(R.string.note_build_input),
     ),
@@ -91,7 +91,7 @@ internal val DATA = listOf(
         "https://www.apache.org/licenses/LICENSE-2.0", notes = listOf(R.string.note_build_input),
     ),
     Credit(
-        "JMdict (through jmdict-simplified 3.6.2)", "2026-12-15", "CC BY-SA 4.0 (EDRDG licence)", R.string.use_jmdict,
+        "JMdict (through jmdict-simplified 3.6.2)", "2026-12-21", "CC BY-SA 4.0 (EDRDG licence)", R.string.use_jmdict,
         "https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project", "https://www.edrdg.org/edrdg/licence.html",
         holder = "© Electronic Dictionary Research and Development Group", notes = listOf(R.string.note_build_input, R.string.note_download),
     ),
