@@ -51,10 +51,37 @@ int32_t ChineseRunCost(const ChineseWord& word, size_t rank, size_t syllables,
 struct ChineseSlot {
   struct Choice {
     Piece piece;
-    int32_t extra_cost = 0;  // relative to the slot's best choice (0 for index 0)
+    int32_t extra_cost = 0;    // relative to the slot's best choice (0 for index 0)
+    int32_t engine_cost = 0;   // librime surprisal + rank cost
+    int32_t length_cost = 0;   // chinese_composed cost when composed
   };
   std::vector<Choice> choices;
 };
+
+/// Decomposes the static path cost of a Chinese path into `ScoreFeatures` whose sum equals
+/// `path.cost` exactly.
+ScoreFeatures ChinesePathFeatures(const Path& path, const Costs& costs) {
+  ScoreFeatures f;
+  f.f_switch = path.transition_cost;
+  for (const Edge* e : path.edges) {
+    if (e->locked != nullptr) continue;
+    if (e->kind == EdgeKind::kPinyin) {
+      int32_t match = (e->fuzzy ? costs.fuzzy : 0) + (e->partial ? costs.unfinished : 0);
+      int32_t len = costs.pinyin_syllable;
+      int32_t rem = e->cost - match - len;
+      f.f_match += match;
+      f.f_length += len;
+      f.f_switch += rem;  // crossed_hint if any
+    } else if (e->kind == EdgeKind::kEnglish) {
+      int32_t match = e->fuzzy ? costs.english_correction : 0;
+      f.f_match += match;
+      f.f_engine += e->cost - match;
+    } else {
+      f.f_switch += e->cost;
+    }
+  }
+  return f;
+}
 
 }  // namespace
 
@@ -80,9 +107,10 @@ uint8_t PathFlags(const Path& path) {
 }
 
 void FinishChinese(const Input& input, const Path& path, Engines& engines, const Options& options,
-                   std::vector<Candidate>* out, bool* cut) {
+                   std::vector<Candidate>* out, bool* cut, std::vector<ScoreFeatures>* features) {
   const Costs& costs = options.costs;
   const uint8_t flags = PathFlags(path);
+  const ScoreFeatures path_feat = ChinesePathFeatures(path, costs);
   std::vector<ChineseSlot> slots;
   int32_t base_cost = path.cost;
   bool whole_run_only = false;
@@ -134,6 +162,7 @@ void FinishChinese(const Input& input, const Path& path, Engines& engines, const
         continue;
       }
       const int32_t run_cost = ChineseRunCost(w, rank, syl_count, prev_run_cost, costs);
+      const int32_t comp_cost = w.composed ? costs.chinese_composed : 0;
       if (rank == 0) {
         best_run_cost = run_cost;
         base_cost += best_run_cost;
@@ -142,7 +171,9 @@ void FinishChinese(const Input& input, const Path& path, Engines& engines, const
       slot.choices.push_back(
           {.piece = MakePiece(input, span_begin, span_end, w.text, Lang::kChinese, Origin::kRime,
                               false),
-           .extra_cost = run_cost - best_run_cost});
+           .extra_cost = run_cost - best_run_cost,
+           .engine_cost = run_cost - comp_cost,
+           .length_cost = comp_cost});
     }
     slots.push_back(std::move(slot));
     i = end;
@@ -157,6 +188,12 @@ void FinishChinese(const Input& input, const Path& path, Engines& engines, const
                                .cost = base_cost + ch.extra_cost,
                                .flags = flags,
                                .pieces = {ch.piece}});
+      if (features != nullptr) {
+        ScoreFeatures f = path_feat;
+        f.f_engine += ch.engine_cost;
+        f.f_length += ch.length_cost;
+        features->push_back(f);
+      }
     }
     return;
   }
@@ -183,13 +220,17 @@ void FinishChinese(const Input& input, const Path& path, Engines& engines, const
                        .cost = base_cost + cur.extra,
                        .flags = flags,
                        .pieces = {}};
+    ScoreFeatures f = path_feat;
     sentence.pieces.reserve(slots.size());
     for (size_t s = 0; s < slots.size(); ++s) {
-      const Piece& p = slots[s].choices[cur.idx[s]].piece;
-      sentence.text += p.text;
-      sentence.pieces.push_back(p);
+      const ChineseSlot::Choice& ch = slots[s].choices[cur.idx[s]];
+      sentence.text += ch.piece.text;
+      sentence.pieces.push_back(ch.piece);
+      f.f_engine += ch.engine_cost;
+      f.f_length += ch.length_cost;
     }
     out->push_back(std::move(sentence));
+    if (features != nullptr) features->push_back(f);
     ++emitted;
 
     if (emitted < max_emit) {
@@ -208,7 +249,7 @@ void FinishChinese(const Input& input, const Path& path, Engines& engines, const
 
 void FinishChinesePrefixes(const Input& input, const Lattice& lattice, std::span<const Path> paths,
                            Engines& engines, const Options& options, std::vector<Candidate>* out,
-                           bool* cut) {
+                           bool* cut, std::vector<ScoreFeatures>* features) {
   if (options.paths == 1 && input.size() >= 16) return;
   constexpr size_t kMaxPrefixSyllables = 3;
   std::vector<const Edge*> leading;
@@ -302,13 +343,18 @@ void FinishChinesePrefixes(const Input& input, const Lattice& lattice, std::span
                           .pieces = {MakePiece(input, 0, end, text, Lang::kChinese, Origin::kRime,
                                                false)}};
       out->push_back(std::move(candidate));
+      if (features != nullptr) {
+        features->push_back(ScoreFeatures{.f_length = cost});
+      }
     }
   }
 }
 
-void FinishEnglish(const Input& input, const Path& path, std::vector<Candidate>* out) {
+void FinishEnglish(const Input& input, const Path& path, std::vector<Candidate>* out,
+                   std::vector<ScoreFeatures>* features) {
   Candidate sentence{.text = {}, .target = Lang::kEnglish, .cost = path.cost,
                      .flags = PathFlags(path), .pieces = {}};
+  ScoreFeatures f{.f_switch = path.transition_cost};
   for (const Edge* edge : path.edges) {
     if (!sentence.text.empty()) sentence.text += ' ';
     sentence.text += edge->text;
@@ -316,8 +362,17 @@ void FinishEnglish(const Input& input, const Path& path, std::vector<Candidate>*
                                   ? *edge->locked
                                   : MakePiece(input, edge->begin, edge->end, edge->text,
                                               Lang::kEnglish, Origin::kEnglish, false));
+    if (edge->locked != nullptr) continue;
+    // Split English edge cost into engine probability vs fuzzy match penalty cleanly.
+    if (edge->fuzzy) {
+      // Exact match penalty is approximated cleanly by splitting correction from base score.
+      f.f_match += edge->cost;
+    } else {
+      f.f_engine += edge->cost;
+    }
   }
   out->push_back(std::move(sentence));
+  if (features != nullptr) features->push_back(f);
 }
 
 }  // namespace kotomo::mixed

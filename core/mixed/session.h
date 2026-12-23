@@ -69,6 +69,9 @@ class Session {
   /// Returns: the options in force (the defaults until a kOptions request).
   const Options& options() const { return options_; }
 
+  /// Overrides the session's calibration table (host calibration tools / tests only).
+  void SetCalibration(const CalibrationTable& calibration) { options_.calibration = calibration; }
+
  private:
   /// The engines, with their answers remembered while one composition is typed (PLAN.md §5.5):
   /// a key more asks only about the spans that end at the new letter.

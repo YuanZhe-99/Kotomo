@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <string>
 
+#include "calibration.h"
+
 namespace kotomo::mixed {
 
 /// The prior costs, in Mozc's cost units (500 × −ln p), so Mozc's own costs add to them directly.
@@ -56,7 +58,13 @@ struct Costs {
   int32_t english_in_japanese = 4000;    // an English word kept in a Japanese sentence
   int32_t japanese_fuzzy = 1500;         // on top, a reading reached through a Japanese fuzzy rule
   int32_t particle = 1200;               // は, を or へ typed wa, o or e
+  int32_t particle_non_noun = 800;       // on top, particle after non-nominal cross POS (T10-Q05)
   int32_t language_switch = 500;         // between spans typed in different languages
+  int32_t language_switch_hinted = 150;  // reduced switch penalty at an explicit space/apostrophe
+  int32_t repeated_switch = 3200;        // escalating penalty per extra unspaced switch (Zh->En->Zh)
+  int32_t short_english_unspaced = 2500; // interior <=2-letter lowercase EN without spaces on both sides
+  int32_t echo_suppress_floor = 4500;    // minimum margin pushing unknown kana echo behind real words
+  int32_t original_lang_max_gap = 4500;  // max cost gap for OriginalLanguageFirst promotion (T10-Q06)
   int32_t crossed_hint = 2500;           // a span that runs across a delimiter the person typed
   int32_t key_correction = 2500;         // a reading that takes one key for its neighbour
   int32_t key_correction_step = 20;      // on top, each unit the touch was nearer its own key
@@ -89,13 +97,16 @@ struct Options {
   int32_t context_bias[3] = {0, 0, 0};
   // Confirmed text immediately before the composition (empty when incognito, T10-C01, T10-C04).
   std::string context_text;
-  size_t beam = 16;             // partial paths kept per position
+  size_t beam = 16;             // partial paths kept per position (expands up to 32 at high ambiguity)
   size_t paths = 8;             // whole paths finished per target language
+  size_t stage0_japanese_paths = 1;  // when > 1, structurally diverse Japanese paths in Stage 0 (T10-Q05)
+  size_t stage0_chinese_paths = 1;   // when > 1, structurally diverse Chinese paths in Stage 0 (T10-Q05)
   size_t cross_words = 5;       // adaptive upper cap per span for Pinyin→Ja and semantic En→Ja (T10-Q04)
   size_t cross_loanwords = 3;   // adaptive upper cap per span for katakana loanwords (T10-Q04)
   size_t alternatives = 6;      // engine alternatives listed when one run covers the whole input
   size_t candidates = 20;       // candidates in a snapshot
   Costs costs;
+  CalibrationTable calibration = DefaultCalibration();
 
   /// Returns: these options with the list sizes of the full answer (kRefine, feedback A9): every
   ///   candidate found, and as many conversions of a whole-input pinyin run as librime has, so

@@ -203,11 +203,12 @@ int main() {
   learn("", "", 0);
   session.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
 
-  // PLAN.md §5.5: a long composition is answered in two stages. Stage 0 holds each language's
-  // best sentence and says more follows; kRefine answers for the same generation as stage 1.
+  // PLAN.md §5.5 + §9.12 Q12-D (T10-Q05): a long composition is answered in two stages. Stage 0
+  // holds a bounded diverse set (up to 6 candidates across 2–3 Japanese & 2 Chinese paths) and
+  // says more follows; kRefine answers for the same generation as stage 1.
   const Snapshot quick = session.Handle({.generation = ++generation, .command = Command::kSet,
                                          .text = "tushuguan book tushuguan"});
-  Check(quick.stage == 0 && quick.more && !quick.candidates.empty() && quick.candidates.size() <= 3,
+  Check(quick.stage == 0 && quick.more && !quick.candidates.empty() && quick.candidates.size() <= 6,
         "Q7E-stage-0-quick");
   const Snapshot full = session.Handle({.generation = generation, .command = Command::kRefine});
   Check(full.stage == 1 && !full.more && full.generation == quick.generation && full.input == quick.input &&

@@ -124,5 +124,60 @@ int main() {
     const Lattice lattice = Build(input, engines, *lexicon, narrow);
     Check(Decode(lattice, Lang::kChinese, narrow).size() == 1, "S6-decode-paths-bound");
   }
+  // Q12-D (T10-Q05): stateful transitions — explicit delimiter reduces switch cost, repeated
+  // unspaced switches escalate, interior unspaced <=2-letter lowercase EN is penalized while
+  // uppercase acronym/start EN is kept, dependent-POS particle is forbidden, and Stage-0 path
+  // diversity preserves structurally distinct paths.
+  {
+    const Input unspaced = *ParseInput("xinsudetabeyou");
+    const Input spaced = *ParseInput("xinsu de tabeyou");
+    const Edge py1{.begin = 0, .end = 5, .kind = EdgeKind::kPinyin, .text = "xinsu"};
+    const Edge en_short{.begin = 9, .end = 11, .kind = EdgeKind::kEnglish, .text = "be"};
+    const Edge py2{.begin = 11, .end = 14, .kind = EdgeKind::kPinyin, .text = "you"};
+    const Edge en_acron{.begin = 0, .end = 2, .kind = EdgeKind::kEnglish, .text = "AI"};
+    const Edge en_word{.begin = 5, .end = 9, .kind = EdgeKind::kEnglish, .text = "book"};
+    const int32_t unhinted_sw =
+        StatefulTransition(&py1, en_word, Lang::kChinese, 0, &unspaced, costs);
+    const int32_t hinted_sw =
+        StatefulTransition(&py1, en_word, Lang::kChinese, 0, &spaced, costs);
+    Check(hinted_sw < unhinted_sw &&
+              unhinted_sw - hinted_sw == costs.language_switch - costs.language_switch_hinted,
+          "T10-Q05-hinted-delimiter-lowers-switch");
+    const int32_t short_pen =
+        StatefulTransition(&py1, en_short, Lang::kChinese, 0, &unspaced, costs);
+    const int32_t back_switch =
+        StatefulTransition(&en_short, py2, Lang::kChinese, 1, &unspaced, costs);
+    const int32_t start_ai =
+        StatefulTransition(nullptr, en_acron, Lang::kChinese, 0, &unspaced, costs);
+    Check(short_pen >= costs.english_in_chinese + costs.language_switch + costs.short_english_unspaced &&
+              back_switch >= costs.language_switch + costs.repeated_switch &&
+              start_ai == costs.english_in_chinese,
+          "T10-Q05-repeated-switch-and-short-en");
+    const Edge dep_cross{.kind = EdgeKind::kPinyinJa, .pos = CrossPos::kDependent};
+    const Edge verb_cross{.kind = EdgeKind::kPinyinJa, .pos = CrossPos::kContentOther};
+    const Edge noun_cross{.kind = EdgeKind::kPinyinJa, .pos = CrossPos::kCommonNoun};
+    const Edge particle{.kind = EdgeKind::kParticle};
+    Check(StatefulTransition(&dep_cross, particle, Lang::kJapanese, 0, nullptr, costs) < 0 &&
+              StatefulTransition(&verb_cross, particle, Lang::kJapanese, 0, nullptr, costs) ==
+                  costs.language_switch + costs.particle_non_noun &&
+              StatefulTransition(&noun_cross, particle, Lang::kJapanese, 0, nullptr, costs) ==
+                  costs.language_switch,
+          "T10-Q05-pos-aware-particle");
+    // Diverse path selector keeps pure-kana and cross-language paths alongside cheapest path.
+    const Edge k1{.begin = 0, .end = 4, .kind = EdgeKind::kKana};
+    const Edge p2j{.begin = 0, .end = 4, .kind = EdgeKind::kPinyinJa};
+    const Edge e2j{.begin = 0, .end = 4, .kind = EdgeKind::kEnJa};
+    const std::vector<Path> pool = {
+        {.edges = {&k1}, .cost = 100},
+        {.edges = {&k1}, .cost = 120},
+        {.edges = {&p2j}, .cost = 200},
+        {.edges = {&e2j}, .cost = 250},
+    };
+    const auto picked = SelectDiversePaths(pool, 3);
+    Check(picked.size() == 3 && picked[0].edges[0]->kind == EdgeKind::kKana &&
+              picked[1].edges[0]->kind == EdgeKind::kPinyinJa &&
+              picked[2].edges[0]->kind == EdgeKind::kEnJa,
+          "T10-Q05-stage0-diverse-paths");
+  }
   return kotomo::mixed::test::Result();
 }

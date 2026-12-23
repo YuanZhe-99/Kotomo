@@ -55,17 +55,23 @@ struct PieceChoices {
   std::vector<Alt> alts;  // index 0 is always the top-1 text with delta 0
 };
 
+/// Holds Mozc conversion cost split between normal dictionary cost and echoed-kana penalty, plus
+/// whether every non-pinned segment in the stretch was echoed kana (`cost <= kEchoCost`).
+struct StretchResult {
+  int32_t total = -1;
+  int32_t echo_cost = 0;
+  bool any_real_segment = false;
+  bool any_echo_segment = false;
+};
+
 /// Converts the edges [first, last) of a path in one Mozc `PinnedConvert` call, appends one piece
 /// per segment, and records per-piece Mozc alternatives for N-best whole-sentence expansion.
-/// Returns: Mozc's cost of the free segments, or a negative number when Mozc converts nothing.
-/// Notes: a run of kana is one free span, cut where the person typed a delimiter: the spans on
-///   both sides of it are fixed, so `ni kai` is に and かい and never 二階. English words and
-///   locked non-kana pieces enter as `FIXED_VALUE` spans so Mozc preserves left/right context
-///   across them (T10-Q03), while their original text/origin/locked metadata stay unchanged.
-int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_t last,
-                       Engines& engines, bool incognito, const Costs& costs,
-                       std::vector<Piece>* pieces, std::vector<PieceChoices>* piece_choices,
-                       std::vector<JapaneseWord>* only) {
+/// Returns: StretchResult with total < 0 when Mozc converts nothing.
+StretchResult ConvertStretch(const Input& input, const Path& path, size_t first, size_t last,
+                             Engines& engines, bool incognito, const Costs& costs,
+                             std::vector<Piece>* pieces, std::vector<PieceChoices>* piece_choices,
+                             std::vector<JapaneseWord>* only) {
+  StretchResult result;
   std::vector<JapaneseSpan> spans;
   bool free_run = false;
   bool fuzzy = false;
@@ -86,10 +92,11 @@ int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_
     }
   }
   const auto segments = engines.Japanese(spans, incognito);
-  if (!segments || segments->empty()) return -1;
+  if (!segments || segments->empty()) return result;
   // Mozc's costs are per segment, so more segments cost more for the same sentence. Typed
   // boundaries must not make a reading dearer: it costs what it does without them, if less.
   int32_t unhinted = -1;
+  int32_t unhinted_echo = 0;
   if (std::any_of(spans.begin(), spans.end(), [](const JapaneseSpan& s) { return s.fixed; })) {
     std::vector<JapaneseSpan> merged;
     for (const JapaneseSpan& span : spans) {
@@ -105,22 +112,27 @@ int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_
         if (!segment.pinned && !segment.words.empty()) {
           const int32_t raw_cost = segment.words.front().cost;
           unhinted += raw_cost;
-          if (raw_cost <= kEchoCost) unhinted += costs.kana_echo * CodePoints(segment.reading);
+          if (raw_cost <= kEchoCost) {
+            const int32_t ep = costs.kana_echo * CodePoints(segment.reading);
+            unhinted += ep;
+            unhinted_echo += ep;
+          }
         }
       }
     }
   }
 
   int32_t cost = 0;
+  int32_t echo_cost = 0;
   size_t edge_index = first;   // the first edge not yet given to a piece
   size_t reading_covered = 0;  // SpanReading bytes of the edges before edge_index
   size_t reading_wanted = 0;   // reading bytes of the segments so far
   const size_t pieces_before = pieces->size();
   for (size_t s = 0; s < segments->size(); ++s) {
     const JapaneseSegment& segment = (*segments)[s];
-    if (segment.words.empty()) return -1;
+    if (segment.words.empty()) return result;
     const bool echoed = !segment.pinned && segment.words.front().cost <= kEchoCost;
-    if (fuzzy && echoed) return -1;
+    if (fuzzy && echoed) return result;
     reading_wanted += segment.reading.size();
     const size_t begin_edge = edge_index;
     while (edge_index < last &&
@@ -130,10 +142,19 @@ int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_
     }
     if (!segment.pinned) {
       cost += segment.words.front().cost;
-      if (echoed) cost += costs.kana_echo * CodePoints(segment.reading);
+      if (echoed) {
+        const int32_t ep = costs.kana_echo * CodePoints(segment.reading);
+        cost += ep;
+        echo_cost += ep;
+        result.any_echo_segment = true;
+      } else {
+        result.any_real_segment = true;
+      }
+    } else if (begin_edge < edge_index && path.edges[begin_edge]->locked == nullptr) {
+      result.any_real_segment = true;
     }
     if (begin_edge == edge_index) {  // no letters left for this segment
-      if (pieces->size() == pieces_before) return -1;
+      if (pieces->size() == pieces_before) return result;
       pieces->back().text += segment.words.front().text;
       if (!piece_choices->empty() && !piece_choices->back().alts.empty()) {
         piece_choices->back().alts.front().text = pieces->back().text;
@@ -195,17 +216,72 @@ int32_t ConvertStretch(const Input& input, const Path& path, size_t first, size_
   if (only != nullptr && segments->size() == 1 && !segments->front().pinned) {
     *only = segments->front().words;
   }
-  if (unhinted >= 0) cost = std::min(cost, unhinted);
-  return cost;
+  if (unhinted >= 0 && unhinted < cost) {
+    cost = unhinted;
+    echo_cost = unhinted_echo;
+  }
+  result.total = cost;
+  result.echo_cost = echo_cost;
+  return result;
+}
+
+/// Decomposes the non-kana path cost of a Japanese path into `ScoreFeatures` whose sum equals
+/// `path.cost - sum(costs.kana * edge.units)` exactly.
+ScoreFeatures JapanesePathFeatures(const Path& path, const Costs& costs) {
+  ScoreFeatures f;
+  f.f_switch = path.transition_cost;
+  for (const Edge* e : path.edges) {
+    if (e->locked != nullptr) continue;
+    switch (e->kind) {
+      case EdgeKind::kKana: {
+        const int32_t non_kana = e->cost - costs.kana * e->units;
+        if (e->fuzzy) {
+          const int32_t fuzzy = costs.japanese_fuzzy;
+          f.f_match += fuzzy;
+          f.f_switch += non_kana - fuzzy;
+        } else {
+          f.f_match += non_kana;  // doubled_n or crossed_hint
+        }
+        break;
+      }
+      case EdgeKind::kPinyinJa:
+      case EdgeKind::kEnJa: {
+        const int32_t eng = static_cast<int32_t>(e->base_cost) + costs.japanese_word;
+        const int32_t match = (e->fuzzy ? costs.english_correction : 0) +
+                              (e->transliteration ? costs.transliteration : 0);
+        f.f_engine += eng;
+        f.f_match += match;
+        f.f_switch += e->cost - eng - match;
+        break;
+      }
+      case EdgeKind::kEnglish: {
+        const int32_t match = e->fuzzy ? costs.english_correction : 0;
+        f.f_match += match;
+        f.f_engine += e->cost - match;
+        break;
+      }
+      case EdgeKind::kParticle:
+      case EdgeKind::kPending:
+        f.f_length += e->cost;
+        break;
+      default:
+        f.f_switch += e->cost;
+        break;
+    }
+  }
+  return f;
 }
 
 }  // namespace
 
 void FinishJapanese(const Input& input, const Path& path, Engines& engines, const Options& options,
-                    std::vector<Candidate>* out) {
+                    std::vector<Candidate>* out, std::vector<ScoreFeatures>* features) {
   const Costs& costs = options.costs;
   Candidate sentence{.text = {}, .target = Lang::kJapanese, .cost = path.cost,
                      .flags = PathFlags(path), .pieces = {}};
+  ScoreFeatures base_feat = JapanesePathFeatures(path, costs);
+  bool any_real = false;
+  bool any_echo = false;
   const bool one_free_run = std::all_of(path.edges.begin(), path.edges.end(), [](const Edge* e) {
     return e->kind == EdgeKind::kKana;
   });  // false with any locked piece: a lock is never offered alternatives
@@ -221,6 +297,7 @@ void FinishJapanese(const Input& input, const Path& path, Engines& engines, cons
                                 Origin::kRule, false)
                     : MakePiece(input, edge.begin, edge.end, edge.text, Lang::kEnglish,
                                 Origin::kEnglish, false);
+      if (edge.kind == EdgeKind::kEnglish) any_real = true;
       piece_choices.push_back({.alts = {{.text = p.text, .delta = 0}}});
       sentence.pieces.push_back(std::move(p));
       ++i;
@@ -235,15 +312,21 @@ void FinishJapanese(const Input& input, const Path& path, Engines& engines, cons
         has_free = true;
       }
     }
-    const int32_t mozc_cost = ConvertStretch(
+    const StretchResult stretch = ConvertStretch(
         input, path, i, end, engines, options.incognito, costs, &sentence.pieces, &piece_choices,
         one_free_run ? &alternatives : nullptr);
-    if (mozc_cost < 0) return;
-    sentence.cost += mozc_cost + (has_free ? costs.japanese_bias : 0);
+    if (stretch.total < 0) return;
+    sentence.cost += stretch.total + (has_free ? costs.japanese_bias : 0);
+    base_feat.f_engine += (stretch.total - stretch.echo_cost) + (has_free ? costs.japanese_bias : 0);
+    base_feat.f_echo += stretch.echo_cost;
+    any_real = any_real || stretch.any_real_segment;
+    any_echo = any_echo || stretch.any_echo_segment;
     i = end;
   }
+  base_feat.all_echoed_kana = any_echo && !any_real;
   for (const Piece& piece : sentence.pieces) sentence.text += piece.text;
   out->push_back(sentence);
+  if (features != nullptr) features->push_back(base_feat);
 
   // Single-segment free kana path: preserve full Mozc candidate list (up to options.alternatives).
   if (!alternatives.empty()) {
@@ -255,8 +338,15 @@ void FinishJapanese(const Input& input, const Path& path, Engines& engines, cons
       // Mozc's rewriters reorder its list without changing costs: keep the list's order.
       floor = std::max(floor + 1,
                        sentence.cost - alternatives.front().cost + alternatives[rank].cost);
+      const int32_t delta = floor - sentence.cost;
       other.cost = floor;
       out->push_back(std::move(other));
+      if (features != nullptr) {
+        ScoreFeatures af = base_feat;
+        af.f_engine += delta;
+        af.all_echoed_kana = alternatives[rank].cost <= kEchoCost;
+        features->push_back(af);
+      }
     }
     return;
   }
@@ -304,6 +394,11 @@ void FinishJapanese(const Input& input, const Path& path, Engines& engines, cons
     other.cost = sentence.cost + cur.delta;
     if (emitted_texts.insert(other.text).second) {
       out->push_back(std::move(other));
+      if (features != nullptr) {
+        ScoreFeatures af = base_feat;
+        af.f_engine += cur.delta;
+        features->push_back(af);
+      }
       ++emitted;
     }
     if (emitted < max_total) {

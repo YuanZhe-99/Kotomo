@@ -534,10 +534,14 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace) {
     snapshot.focus_end = request.end;
     snapshot.more = false;  // kRefine converts the composition, not a span
   } else if (request.command != Command::kRefine && commit.empty() && Letters(composition_) >= kStagedLetters) {
-    // Stage 0 of a long composition (PLAN.md §5.5): the best path of each target language,
-    // finished once, and no key corrections; kRefine brings the rest.
+    // Stage 0 of a long composition (PLAN.md §5.5, §9.12 Q12-D T10-Q05): keep 2–3 structurally
+    // diverse Japanese paths and 2 Chinese paths so Stage 0 evaluates both pure-language and
+    // cross-language / English-embedded readings without waiting for kRefine.
     Options quick = options;
     quick.paths = 1;
+    quick.stage0_japanese_paths = 3;
+    quick.stage0_chinese_paths = 2;
+    quick.candidates = std::min<size_t>(options.candidates, 6);
     snapshot = Coordinator(engines_, lexicon_, quick, &learned_, collocations_)
                    .Convert(composition_, request.generation, locks_, trace);
     snapshot.more = !snapshot.candidates.empty();

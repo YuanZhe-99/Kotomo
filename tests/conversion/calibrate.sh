@@ -1,18 +1,34 @@
 #!/usr/bin/env bash
-# Sweeps the coordinator's prior costs over the whole conversion corpus (PLAN.md §5.3, §13.3).
+# Regularized linear calibration & cost sweep tool for Kotomo (PLAN.md §5.3, §9.12, §13.3).
 #
-# Usage: tests/conversion/calibrate.sh [name=value,... ...]
-#   Without arguments: each cost in turn at 0.5, 0.75, 1.25, 1.5 and 2 times its default, the
-#   others at their defaults. With arguments: exactly those settings (KOTOMO_COSTS syntax).
-# Prints one line per setting: Mixed lines passed, single-language lines passed, Mixed lines
-# regressed and fixed against tests/conversion/baseline-mixed.tsv. A setting is a candidate
-# only when it regresses nothing; the constants in core/mixed/options.h change by hand, with the
-# result recorded in PLAN.md §5.3.
-# Needs: the host build that tests/conversion/run.sh makes (run it once first).
+# Usage:
+#   tests/conversion/calibrate.sh --fit
+#       Dumps 7-feature breakdowns on tests/conversion/calibration.tsv ONLY (never holdout.tsv),
+#       fits L2-regularized CalibrationTable weights via fit_calibration.py, and evaluates them on
+#       calibration.tsv and baseline-mixed.tsv (zero regression gate).
+#   tests/conversion/calibrate.sh [name=value,... ...]
+#       Legacy sweep of KOTOMO_COSTS against baseline-mixed.tsv.
+#
+# Hard anti-overfitting rule: this script NEVER reads tests/conversion/holdout.tsv.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 runner=build/host/mixed/kotomo_mixed_corpus
 [[ -x $runner ]] || { echo "calibrate: missing $runner: run tests/conversion/run.sh" >&2; exit 1; }
+
+if [[ ${1:-} == "--fit" ]]; then
+  feat_tsv=build/conversion/calibration-features.tsv
+  "$runner" . --corpus tests/conversion/calibration.tsv --out-prefix calfit --dump-features "$feat_tsv" >/dev/null
+  fit_out=$(python3 tests/conversion/fit_calibration.py "$feat_tsv")
+  printf '%s\n' "$fit_out"
+  spec=$(sed -n 's/^KOTOMO_CALIBRATION=//p' <<<"$fit_out")
+  if [[ -n $spec ]]; then
+    echo "--- Verifying fitted KOTOMO_CALIBRATION on calibration.tsv ---"
+    KOTOMO_CALIBRATION="$spec" "$runner" . --corpus tests/conversion/calibration.tsv --out-prefix calfit-check | grep -E "^  ALL|^  attribution|^Mixed lines"
+    echo "--- Verifying zero regressions on baseline-mixed.tsv ---"
+    KOTOMO_CALIBRATION="$spec" "$runner" . --baseline tests/conversion/baseline-mixed.tsv --out-prefix calfit-base | grep -E "^  ALL|^  mixed|^Against|^Mixed lines"
+  fi
+  exit 0
+fi
 
 measure() {
   local out
@@ -28,7 +44,6 @@ if (($# > 0)); then
   exit 0
 fi
 measure ""
-# The defaults of core/mixed/options.h; a name missing here is not swept.
 while read -r name value; do
   for factor in 50 75 125 150 200; do
     measure "$name=$((value * factor / 100))"

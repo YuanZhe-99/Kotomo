@@ -154,8 +154,10 @@ const char* FailureCauseName(FailureCause cause);
 /// Optional diagnostic trace populated by `Coordinator::Convert` when non-null (corpus/tests only;
 /// never populated on the typing key path).
 struct ConvertTrace {
-  std::vector<Candidate> pool;         // Full internal pool before dedup/truncation
-  std::vector<Candidate> pre_display;  // Post-dedup list before OriginalLanguageFirst/display pass
+  std::vector<Candidate> pool;               // Full internal pool (distinct internal identities)
+  std::vector<ScoreFeatures> pool_features;  // Parallel 7-feature breakdown for `pool` (T10-Q06)
+  std::vector<Candidate> pre_display;        // Display-merged list before OriginalLanguageFirst
+  std::vector<ScoreFeatures> final_features; // Parallel 7-feature breakdown for returned snapshot
 };
 
 /// Converts typed letters into a snapshot of whole-input candidates in three target languages.

@@ -386,7 +386,7 @@ std::optional<std::map<std::string, BaselineRow>> ReadBaseline(const fs::path& f
   return out;
 }
 
-void Print(const Snapshot& snapshot) {
+void Print(const Snapshot& snapshot, const ConvertTrace* trace = nullptr, bool explain = false) {
   const char* const targets[] = {"zh", "ja", "en"};
   for (size_t i = 0; i < snapshot.candidates.size(); ++i) {
     const Candidate& c = snapshot.candidates[i];
@@ -395,7 +395,14 @@ void Print(const Snapshot& snapshot) {
     for (const Piece& piece : c.pieces) {
       std::printf(" %s<%s>%s", piece.text.c_str(), piece.reading.c_str(), piece.pinned ? "*" : "");
     }
-    std::printf(" ]\n");
+    std::printf(" ]");
+    if (explain && trace != nullptr && i < trace->final_features.size()) {
+      const ScoreFeatures& f = trace->final_features[i];
+      std::printf("  {eng=%d len=%d sw=%d mat=%d echo=%d ctx=%d per=%d%s}", f.f_engine, f.f_length,
+                  f.f_switch, f.f_match, f.f_echo, f.f_context, f.f_personal,
+                  f.all_echoed_kana ? " ECHO" : "");
+    }
+    std::printf("\n");
   }
 }
 
@@ -403,6 +410,37 @@ void Print(const Snapshot& snapshot) {
 
 Options CalibratedOptions() {
   Options options;
+  if (const char* cal_spec = std::getenv("KOTOMO_CALIBRATION"); cal_spec != nullptr) {
+    const std::pair<std::string_view, int32_t CalibrationTable::*> cnames[] = {
+        {"w_match", &CalibrationTable::w_match},
+        {"w_engine_zh", &CalibrationTable::w_engine_zh},
+        {"w_engine_ja", &CalibrationTable::w_engine_ja},
+        {"w_engine_en", &CalibrationTable::w_engine_en},
+        {"w_length", &CalibrationTable::w_length},
+        {"w_switch", &CalibrationTable::w_switch},
+        {"w_echo", &CalibrationTable::w_echo},
+        {"offset_zh", &CalibrationTable::offset_zh},
+        {"offset_ja", &CalibrationTable::offset_ja},
+        {"offset_en", &CalibrationTable::offset_en}};
+    std::string_view rest = cal_spec;
+    while (!rest.empty()) {
+      const std::string_view item = rest.substr(0, rest.find(','));
+      rest.remove_prefix(std::min(rest.size(), item.size() + 1));
+      const size_t equals = item.find('=');
+      const auto name = std::find_if(std::begin(cnames), std::end(cnames), [&](const auto& n) {
+        return n.first == item.substr(0, equals);
+      });
+      char* end = nullptr;
+      const std::string value(equals == std::string_view::npos ? "" : item.substr(equals + 1));
+      const long number = std::strtol(value.c_str(), &end, 10);
+      if (name == std::end(cnames) || value.empty() || *end != 0) {
+        std::fprintf(stderr, "mixed corpus: KOTOMO_CALIBRATION: cannot read '%.*s'\n",
+                     static_cast<int>(item.size()), item.data());
+        std::exit(2);
+      }
+      options.calibration.*(name->second) = static_cast<int32_t>(number);
+    }
+  }
   const char* spec = std::getenv("KOTOMO_COSTS");
   if (spec == nullptr) return options;
   const std::pair<std::string_view, int32_t Costs::*> names[] = {
@@ -471,8 +509,8 @@ int main(int argc, char** argv) {
   }
   const fs::path root = argv[1];
   std::string baseline_path, corpus_path, convert_arg, refine_arg, out_prefix = "mixed";
-  std::string split_cal, split_holdout, split_freeze;
-  bool compare = false, update = false, summary_only = false, verify_split = false;
+  std::string split_cal, split_holdout, split_freeze, dump_features_path;
+  bool compare = false, update = false, summary_only = false, verify_split = false, explain = false;
   for (int i = 2; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--baseline" && i + 1 < argc) {
@@ -484,6 +522,10 @@ int main(int argc, char** argv) {
       out_prefix = argv[++i];
     } else if (arg == "--summary-only") {
       summary_only = true;
+    } else if (arg == "--explain") {
+      explain = true;
+    } else if (arg == "--dump-features" && i + 1 < argc) {
+      dump_features_path = argv[++i];
     } else if (arg == "--verify-split" && i + 3 < argc) {
       verify_split = true;
       split_cal = argv[++i];
@@ -499,6 +541,11 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "mixed corpus: unknown argument '%s'\n", arg.c_str());
       return 2;
     }
+  }
+  if (!dump_features_path.empty() &&
+      (summary_only || corpus_path.find("holdout") != std::string::npos)) {
+    std::fprintf(stderr, "mixed corpus: --dump-features is forbidden on holdout/summary-only runs\n");
+    return 2;
   }
 
   if (verify_split) {
@@ -549,7 +596,11 @@ int main(int argc, char** argv) {
       composition.erase(0, composition.find(' ') + 1);
     }
     const auto start = std::chrono::steady_clock::now();
-    Print(Coordinator(*engines, *lexicon, options, nullptr, collocations.get()).Convert(composition, 1));
+    ConvertTrace trace;
+    const Snapshot snap =
+        Coordinator(*engines, *lexicon, options, nullptr, collocations.get())
+            .Convert(composition, 1, {}, explain ? &trace : nullptr);
+    Print(snap, explain ? &trace : nullptr, explain);
     std::printf("%.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     return 0;
   }
@@ -572,8 +623,16 @@ int main(int argc, char** argv) {
   }
   const auto baseline = compare ? ReadBaseline(baseline_path) : std::nullopt;
   const bool use_calibrated = std::getenv("KOTOMO_COSTS") != nullptr;
+  const bool use_cal_table = std::getenv("KOTOMO_CALIBRATION") != nullptr;
+  std::ofstream features_out;
+  if (!dump_features_path.empty()) {
+    features_out.open(dump_features_path, std::ios::binary | std::ios::trunc);
+    features_out << "id\tnegative\trank\ttext\ttarget\tcross\tsentence\tmatches\tcost\tf_match\tf_engine\t"
+                    "f_length\tf_switch\tf_echo\tf_context\tf_personal\techo_only\n";
+  }
 
   Session session(*engines, *lexicon, collocations.get());
+  if (use_cal_table) session.SetCalibration(CalibratedOptions().calibration);
   std::string results = "id\tstatus\tposition\tshown\n";
   std::string metrics_tsv =
       "id\tmode\thas_context\tnegative\trank\tstatus\tposition\tpool_position\tstage0_position\t"
@@ -651,6 +710,21 @@ int main(int argc, char** argv) {
     }
     millis.push_back(std::chrono::duration<double, std::milli>(
                          std::chrono::steady_clock::now() - start).count());
+    if (features_out.is_open() && trace.pool.size() == trace.pool_features.size()) {
+      for (size_t idx = 0; idx < trace.pool.size(); ++idx) {
+        const Candidate& c = trace.pool[idx];
+        const ScoreFeatures& f = trace.pool_features[idx];
+        const bool match =
+            std::find(line.wanted.begin(), line.wanted.end(), c.text) != line.wanted.end();
+        features_out << line.id << '\t' << (line.negative ? 1 : 0) << '\t' << line.rank << '\t'
+                     << c.text << '\t' << static_cast<int>(c.target) << '\t'
+                     << ((c.flags & kCross) ? 1 : 0) << '\t' << ((c.flags & kSentence) ? 1 : 0)
+                     << '\t' << (match ? 1 : 0) << '\t' << c.cost << '\t' << f.f_match << '\t'
+                     << f.f_engine << '\t' << f.f_length << '\t' << f.f_switch << '\t' << f.f_echo
+                     << '\t' << f.f_context << '\t' << f.f_personal << '\t'
+                     << (f.all_echoed_kana ? 1 : 0) << '\n';
+      }
+    }
     executed_ids.insert(line.id);
     all_metrics.Add(outcome, line.negative);
     (mixed ? mixed_metrics : single_metrics).Add(outcome, line.negative);

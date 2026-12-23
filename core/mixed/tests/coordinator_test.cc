@@ -54,7 +54,10 @@ int main() {
           "S6-coordinator-snapshot-header");
     Check(Place(s, "书") == 0 && Place(s, "書") > 0, "S6-coordinator-original-language-first",
           Shown(s));
-    Check(Place(s, "树") > 0 && Get(s, "树").cost == Get(s, "书").cost + Options().costs.chinese_rank,
+    Check(Place(s, "树") > 0 &&
+              Get(s, "树").cost ==
+                  Get(s, "书").cost +
+                      (Options().costs.chinese_rank * Options().calibration.w_engine_zh) / 1000,
           "S6-finish-chinese-alternatives");
     const Candidate& cross = Get(s, "書");
     Check(cross.target == Lang::kJapanese && (cross.flags & kCross) && cross.pieces.size() == 1 &&
@@ -464,6 +467,81 @@ int main() {
     const Snapshot exact_zh = sug_coord.Convert("nihao", 1);
     Check(Place(exact_zh, "你好") == 0 && Place(exact_zh, "Nihon") < 0,
           "T08-Q01-negative-score-suggestion-filtered", Shown(exact_zh));
+
+    // Q12-D (T10-Q06): unknown-kana echo suppression (Decision 19) pushes Mozc cost<=1 kana echo
+    // strictly behind real words, while preserving pure-kana fallback when nothing real matches.
+    class EchoEngines : public test::FakeEngines {
+     public:
+      std::optional<std::vector<JapaneseSegment>> Japanese(
+          const std::vector<JapaneseSpan>& spans, bool) override {
+        if (spans.size() == 1 && spans[0].surface.empty() && spans[0].reading == "ぼお") {
+          return std::vector<JapaneseSegment>{
+              {.reading = "ぼお", .pinned = false, .words = {{"ぼお", "ぼお", 0}}}};
+        }
+        if (spans.size() == 1 && spans[0].surface.empty() && spans[0].reading == "ぼぼ") {
+          return std::vector<JapaneseSegment>{
+              {.reading = "ぼぼ", .pinned = false, .words = {{"ぼぼ", "ぼぼ", 0}}}};
+        }
+        return test::FakeEngines::Japanese(spans, false);
+      }
+      std::string Hiragana(std::string_view r) override {
+        if (r == "bo") return "ぼ";
+        return test::FakeEngines::Hiragana(r);
+      }
+      std::vector<EnglishForm> English(std::string_view word) override {
+        if (word == "boo") return {{"boo", 180}};
+        return test::FakeEngines::English(word);
+      }
+    };
+    EchoEngines echo_eng;
+    Coordinator echo_coord(echo_eng, *lexicon);
+    ConvertTrace echo_trace;
+    const Snapshot echo_snap = echo_coord.Convert("boo", 1, {}, &echo_trace);
+    Check(Place(echo_snap, "boo") == 0 &&
+              (Place(echo_snap, "ぼお") < 0 || Place(echo_snap, "ぼお") > Place(echo_snap, "boo")),
+          "T10-Q06-unknown-kana-echo-suppressed-behind-real-word", Shown(echo_snap));
+    // When no real word exists in any language, pure-kana echo fallback stays available.
+    const Snapshot echo_only = echo_coord.Convert("bobo", 1);
+    Check(Place(echo_only, "ぼぼ") == 0, "T10-Q06-echo-fallback-kept-without-real-word",
+          Shown(echo_only));
+
+    // Q12-D (T10-Q06): internal identity vs display merge keeps Chinese and Japanese readings of
+    // the same surface (`学校`) separate in `trace.pool`, marks `kSharedZhJa` on display merge,
+    // and never lets a multi-language hybrid (`Zh+En`) hijack `OriginalLanguageFirst` over a
+    // cheaper cross-language Japanese candidate.
+    {
+      std::string err;
+      const auto id_lex = CrossLexicon::FromBytes(*CompileLexicon(
+          "key\tsyllables\tsurface\treading\tlid\trid\tcost\tsource\tbase_cost\tmeta\n"
+          "tushuguan\ttu2 shu1 guan3\t図書館\tとしょかん\t1\t1\t3000\tcedict\t3000\t0:0:0:3\n"
+          "nihao\tni3 hao3\t你好日\tにーはお\t1\t1\t800\tcedict\t800\t0:0:0:3\n",
+          "key\tclass\tsurface\treading\tlid\trid\tcost\tsource\tbase_cost\tmeta\n"
+          "note\tgairaigo\tノート\tのーと\t1\t1\t800\tjmdict:1+mozc\t800\t0:0:0:7\n",
+          &err));
+      // Use a shared zh/ja surface (`书` as both zh and ja via FakeEngines) to test pool identity.
+      const auto shared_id_lex = CrossLexicon::FromBytes(*CompileLexicon(
+          "key\tsyllables\tsurface\treading\tlid\trid\tcost\tsource\tbase_cost\tmeta\n"
+          "shu\tshu1\t书\tしょ\t1\t1\t3200\tcedict\t3200\t0:0:0:3\n",
+          "key\tclass\tsurface\treading\tlid\trid\tcost\tsource\tbase_cost\tmeta\n", &err));
+      Coordinator id_coord(engines, *shared_id_lex);
+      ConvertTrace id_trace;
+      const Snapshot id_snap = id_coord.Convert("shu", 1, {}, &id_trace);
+      bool has_zh_pool = false, has_ja_pool = false;
+      for (const Candidate& c : id_trace.pool) {
+        if (c.text == "书" && c.target == Lang::kChinese) has_zh_pool = true;
+        if (c.text == "书" && c.target == Lang::kJapanese) has_ja_pool = true;
+      }
+      Check(has_zh_pool && has_ja_pool && (Get(id_snap, "书").flags & kSharedZhJa) != 0 &&
+                id_trace.pool.size() == id_trace.pool_features.size(),
+            "T10-Q06-internal-identity-vs-display-merge");
+
+      // Multi-language hybrid (`你好note` / Zh+En) must NOT hijack `OriginalLanguageFirst` ahead of
+      // a cheaper PinyinJa+EnJa candidate (`你好日ノート`).
+      Coordinator hcoord(engines, *id_lex);
+      const Snapshot hsnap = hcoord.Convert("nihaonote", 1);
+      Check(Place(hsnap, "你好日ノート") == 0, "T10-Q06-hybrid-does-not-hijack-original-first",
+            Shown(hsnap));
+    }
   }
   return kotomo::mixed::test::Result();
 }
