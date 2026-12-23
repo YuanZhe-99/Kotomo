@@ -11,7 +11,7 @@
 
 Verified on `main` across `Q12-U` through `Q12-F` for `v0.3.1` (`versionCode` 14; contract v12 with
 cooperative `Core.cancel()`, `KotomoRimeApi` v3, `KotomoMozcApi` v3, `KotomoEnglishApi` v3, `KOLX`
-v2, `KCOL` v1, `LearnedFormat` v2; `librime` `1.19.0`, CC-CEDICT `2026-12-22T09:02:27Z`, JMdict
+v2, `KCOL` v1, `LearnedFormat` v2; `librime` `1.19.0`, CC-CEDICT `2026-12-23T06:21:29Z`, JMdict
 `3.6.2+20261221203755`). Host: Windows ARM64 (OpenJDK 21.0.13.1, Android NDK 30.0.16248370, platform
 37.2, Gradle 9.9.4, AGP 9.5.3, Kotlin 2.5.0) and WSL2 Debian 13 `aarch64` (`g++ 14.2`, `cmake`,
 `ninja`). Emulator: `Pixel_9a_API_36` (Android 16 / API 36, Google Play Store `arm64-v8a`, WHPX
@@ -32,10 +32,10 @@ native ARM64, debug instrumentation & R8 release smoke test).
 | Physical device (p95 ≤ 50 ms, Stage-1 latency, PSS, signed R8, Gemini Nano, voice, stylus, G0–G5) | NOT_RUN | Requires a real device; host and emulator numbers never stand in for device latency or memory |
 
 Built `0.3.1` (`versionCode` 14) APK sizes and SHA-256 hashes (debug & unsigned release; CI signs release APKs on `v*` tags; unsigned release APK grew by +4.41 MiB vs `v0.3.0`, of which `KOLX` v2 `cross.klx` accounts for +4.36 MiB and calibration/code under 60 KB):
-- `app-arm64-v8a-debug.apk` (125,209,881 bytes): `7d50f207c7197f3b87fbb6f2f2343754ca5ac9b7cc28d31c83555f8b8f5e3968`
-- `app-x86_64-debug.apk` (126,420,093 bytes): `fa56e60fba5b707c9e8324ec740bbfba8626b22a4919318ae8abecc933ea662f`
-- `app-arm64-v8a-release-unsigned.apk` (104,675,444 bytes): `7fc1f3440a64d4ff4cce01027e2903a28d370fb50d3e70128db146d068354a20`
-- `app-x86_64-release-unsigned.apk` (105,630,584 bytes): `a2c751210a214e3070ddec461bc79b3dfdab4dfbc88d669950b83b0e6fd52957`
+- `app-arm64-v8a-debug.apk` (125,209,881 bytes): `4b9f1015deb706897c58b1fb00a552d69084155573c633b4fe8d3ccbe50e6faa`
+- `app-x86_64-debug.apk` (126,420,097 bytes): `3cf0518935d3b8f87251648b9ffefcda5582738a54cce772684fb9a414bb5e8a`
+- `app-arm64-v8a-release-unsigned.apk` (104,675,444 bytes): `7b565a6270a3c67aff35e1f98a1074efe27fb68e26d7eedeafff484fcdea08a5`
+- `app-x86_64-release-unsigned.apk` (105,630,584 bytes): `335aab5be810b67d9336f0c6e5762dc3227a79c09683ad9c584d5d4da316d218`
 
 ## Q11 / 0.3.0 verification (2026-12-17)
 

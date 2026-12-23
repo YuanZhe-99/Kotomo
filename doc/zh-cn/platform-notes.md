@@ -11,7 +11,7 @@
 
 在 `main` 分支针对 `v0.3.1`（`versionCode` 14；契约第 12 版新增协作式 `Core.cancel()`、`KotomoRimeApi` v3、
 `KotomoMozcApi` v3、`KotomoEnglishApi` v3、`KOLX` v2、`KCOL` v1、`LearnedFormat` v2；`librime` `1.19.0`、
-CC-CEDICT `2026-12-22T09:02:27Z`、JMdict `3.6.2+20261221203755`）完成 `Q12-U` 至 `Q12-F` 全量验证。主机：
+CC-CEDICT `2026-12-23T06:21:29Z`、JMdict `3.6.2+20261221203755`）完成 `Q12-U` 至 `Q12-F` 全量验证。主机：
 Windows ARM64（OpenJDK 21.0.13.1、Android NDK 30.0.16248370、platform 37.2、Gradle 9.9.4、AGP 9.5.3、
 Kotlin 2.5.0）与 WSL2 Debian 13 `aarch64`（`g++ 14.2`、`cmake`、`ninja`）。模拟器：`Pixel_9a_API_36`
 （Android 16 / API 36，Google Play Store `arm64-v8a`，WHPX 原生 ARM64 加速，debug 插桩测试与 R8 release
@@ -32,10 +32,10 @@ Kotlin 2.5.0）与 WSL2 Debian 13 `aarch64`（`g++ 14.2`、`cmake`、`ninja`）�
 | 真机项（p95 ≤ 50 ms、Stage-1 耗时、PSS、签名 R8、Gemini Nano、语音、手写笔、G0–G5） | NOT_RUN | 需真机验证；主机与模拟器数字从不代替真机延迟或内存结论 |
 
 `0.3.1`（`versionCode` 14）构建的 APK 大小与 SHA-256（debug 与未签名 release；CI 在 `v*` 标签上签名发布 release APK；未签名 release APK 较 `v0.3.0` 增 +4.41 MiB，其中 `KOLX` v2 `cross.klx` 占 +4.36 MiB，校准表与代码增量低于 60 KB）：
-- `app-arm64-v8a-debug.apk`（125,209,881 字节）：`7d50f207c7197f3b87fbb6f2f2343754ca5ac9b7cc28d31c83555f8b8f5e3968`
-- `app-x86_64-debug.apk`（126,420,093 字节）：`fa56e60fba5b707c9e8324ec740bbfba8626b22a4919318ae8abecc933ea662f`
-- `app-arm64-v8a-release-unsigned.apk`（104,675,444 字节）：`7fc1f3440a64d4ff4cce01027e2903a28d370fb50d3e70128db146d068354a20`
-- `app-x86_64-release-unsigned.apk`（105,630,584 字节）：`a2c751210a214e3070ddec461bc79b3dfdab4dfbc88d669950b83b0e6fd52957`
+- `app-arm64-v8a-debug.apk`（125,209,881 字节）：`4b9f1015deb706897c58b1fb00a552d69084155573c633b4fe8d3ccbe50e6faa`
+- `app-x86_64-debug.apk`（126,420,097 字节）：`3cf0518935d3b8f87251648b9ffefcda5582738a54cce772684fb9a414bb5e8a`
+- `app-arm64-v8a-release-unsigned.apk`（104,675,444 字节）：`7b565a6270a3c67aff35e1f98a1074efe27fb68e26d7eedeafff484fcdea08a5`
+- `app-x86_64-release-unsigned.apk`（105,630,584 字节）：`335aab5be810b67d9336f0c6e5762dc3227a79c09683ad9c584d5d4da316d218`
 
 ## Q11 / 0.3.0 验证结果（2026-12-17）
 
