@@ -215,6 +215,54 @@ class SequenceReplayTest {
                 val kisha = askFull("新聞", "kisha")
                 assertTrue("T10-C04 新聞+kisha -> 記者 top 3", rankOf(kisha, "記者") in 0..2)
 
+                // T10-Q07: "今天的" + meeting -> meeting #1, and inline mixed sentence "jintiandemeeting"
+                // produces "今天的meeting" in Top 3.
+                val mtgAfter = askFull("今天的", "meeting")
+                assertEquals("T10-Q07 今天的+meeting -> meeting #1", 0, rankOf(mtgAfter, "meeting"))
+                val mtgSent = askFull("", "jintiandemeeting")
+                assertTrue(
+                    "T10-Q07 jintiandemeeting -> 今天的meeting in Top 3 (got ${mtgSent.candidates.take(5).map { it.text }})",
+                    rankOf(mtgSent, "今天的meeting") in 0..2,
+                )
+
+                // T10-Q08: actively picking a cross-language fragment 3 times generalizes into a new
+                // longer mixed sentence (Top 3) via PersonalIndex + ProposeLearnedFragments, preserves
+                // T09-P01 (prefix never overtakes whole sentence), and vanishes in incognito (T12-C01).
+                run {
+                    core.clear(++gen)
+                    core.context(++gen, "")
+                    core.options(++gen, Core.Options())
+                    var learned = Learned()
+                    val tBase = 1_800_000_000_000L
+                    val wordSnap = askFull("", "chidai")
+                    val ikebukuro = checkNotNull(wordSnap.candidates.firstOrNull { it.text == "池袋" }) {
+                        "T10-Q08 setup: expected 池袋 in chidai candidates"
+                    }
+                    for (k in 0 until 3) {
+                        learned = learned.committed("chidai", ikebukuro, tBase + k * 5_000L, active = true)
+                    }
+                    val tEval = tBase + 20_000L
+                    core.learnBatch(++gen, clearFirst = true, learned.learnEntries(tEval).values.toList())
+                    val newSent = askFull("", "chidai e iku")
+                    val rNew = rankOf(newSent, "池袋へ行く")
+                    assertTrue(
+                        "T10-Q08 learned chidai->池袋 generalizes to 池袋へ行く Top 3 (got ${newSent.candidates.take(5).map { it.text }})",
+                        rNew in 0..2,
+                    )
+                    // T12-C01: incognito strips personal boost.
+                    core.clear(++gen)
+                    core.options(++gen, Core.Options(incognito = true))
+                    var incSent = checkNotNull(core.set(++gen, "chidai e iku"))
+                    if (incSent.more) incSent = checkNotNull(core.refine(incSent.generation))
+                    assertTrue(
+                        "T10-Q08 incognito never marks candidates learned",
+                        incSent.candidates.none { it.learned },
+                    )
+                    core.clear(++gen)
+                    core.options(++gen, Core.Options())
+                    core.learnBatch(++gen, clearFirst = true, emptyList())
+                }
+
                 // T10-C01 in single-language Chinese reranker (Rime + Collocations).
                 val coll = checkNotNull(Collocations.open(File(collPath)))
                 Rime.clear()

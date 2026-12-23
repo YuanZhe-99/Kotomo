@@ -1,5 +1,6 @@
 package com.yuanzhe.kotomo.ime
 
+import com.yuanzhe.kotomo.engine.Snapshot
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -190,6 +191,50 @@ internal class Collocations private constructor(
             if (protectFirst) out += items[0]
             for (p in scored) out += p.first
             for (i in window until tail.size) out += tail[i]
+            return out
+        }
+
+        /**
+         * Stable-reranks whole-sentence Mixed candidates within the leading window using ephemeral
+         * in-field co-occurrence counts after [context] (Q12-E, T10-Q08, T10-C04), strictly keeping
+         * each item's snapshot index paired with its text (T09-P04), never promoting prefixes above
+         * whole sentences (T09-P01), never touching emoji/raw fallback slots, and keeping a user-
+         * pinned slot-0 candidate fixed.
+         */
+        fun rerankMixed(
+            items: List<Pair<String, Int>>,
+            snapshot: Snapshot,
+            context: String,
+            inFieldCount: (String) -> Int,
+            lookupKeys: List<String>? = null,
+        ): List<Pair<String, Int>> {
+            if (items.size <= 1 || context.isEmpty() || ContextTracker.endsSentence(context)) return items
+            val keys = lookupKeys ?: ContextTracker().apply { seed(context) }.currentLookupKeys()
+            if (keys.isEmpty()) return items
+            val window = minOf(items.size, 16)
+            val slots = ArrayList<Int>(window)
+            val scored = ArrayList<Pair<Pair<String, Int>, Int>>(window)
+            var anyBoost = false
+            for (i in 0 until window) {
+                val entry = items[i]
+                val snapIdx = entry.second
+                if (snapIdx < 0) continue
+                val cand = snapshot.candidates.getOrNull(snapIdx) ?: continue
+                if (!cand.sentence) continue
+                // Preserve a user-pinned top candidate at slot 0.
+                if (i == 0 && cand.learned && cand.cost <= -5000) continue
+                val cWhole = inFieldCount(cand.text)
+                val cHead = cand.pieces.firstOrNull()?.takeIf { !it.locked }?.let { inFieldCount(it.text) } ?: 0
+                val count = maxOf(cWhole, cHead)
+                val bonus = minOf(count * 180, 500)
+                if (bonus > 0) anyBoost = true
+                slots += i
+                scored += entry to (slots.size * 30 - bonus)
+            }
+            if (!anyBoost || slots.size <= 1) return items
+            scored.sortBy { it.second }
+            val out = items.toMutableList()
+            for (k in slots.indices) out[slots[k]] = scored[k].first
             return out
         }
 

@@ -69,6 +69,14 @@ struct Costs {
   int32_t key_correction = 2500;         // a reading that takes one key for its neighbour
   int32_t key_correction_step = 20;      // on top, each unit the touch was nearer its own key
   int32_t context = 300;                 // off the language the text before the cursor is in
+  // Sentence-level internal piece-to-piece collocations and normalized piece learning (Q12-E).
+  int32_t internal_colloc_step = 18;     // per KCOL weight unit (weight >= 80) across pieces[k-1]->pieces[k]
+  int32_t internal_colloc_max = 2200;    // cap per CJK/JA internal piece boundary (T10-Q07)
+  int32_t internal_bigram_step = 8;      // per LatinIME EnglishBigram unit across adjacent EN pieces
+  int32_t internal_bigram_max = 1600;    // cap per English internal piece boundary (T10-Q07)
+  int32_t internal_colloc_cap = 3600;    // total internal collocation lift cap per candidate
+  int32_t piece_personal_boost_cap = 4500;   // max coverage-normalized piece personal boost (T10-Q08)
+  int32_t piece_personal_demote_cap = 6000;  // max piece-level personal demotion
 };
 
 /// Chooses how strongly cross-language candidates compete (PLAN.md §2.3).

@@ -1,5 +1,10 @@
 package com.yuanzhe.kotomo.ime
 
+import com.yuanzhe.kotomo.engine.Lang
+import com.yuanzhe.kotomo.engine.Origin
+import com.yuanzhe.kotomo.engine.Piece
+import com.yuanzhe.kotomo.engine.Snapshot
+import com.yuanzhe.kotomo.engine.SnapshotCandidate
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
@@ -136,6 +141,84 @@ class ContextTrackerTest {
         assertEquals(emptyList<String>(), Collocations.suggestNextWords(coll, listOf("报告"), "读。", -1))
         tracker.reset()
         assertEquals(emptyList<String>(), tracker.topNextWords())
+    }
+
+    @Test
+    fun rerankMixedAppliesInFieldPairsRespectsPinPrefixAndReset() { // T10-Q08, T09-P01, T09-P04, T12-C02
+        val tracker = ContextTracker()
+        repeat(2) {
+            tracker.onCommit("。")
+            tracker.onCommit("种")
+            tracker.onCommit("树")
+        }
+        tracker.onCommit("。")
+        tracker.onCommit("种")
+
+        val snap = Snapshot(
+            generation = 1L,
+            stage = 0,
+            input = "shu",
+            cursor = 3,
+            commit = "",
+            candidates = listOf(
+                SnapshotCandidate(
+                    text = "书", target = Lang.CHINESE, cost = 1000,
+                    flags = SnapshotCandidate.FLAG_SENTENCE,
+                    pieces = listOf(Piece(0, 3, "书", "shu", Lang.CHINESE, Origin.RIME, false, false)),
+                ),
+                SnapshotCandidate(
+                    text = "树", target = Lang.CHINESE, cost = 1200,
+                    flags = SnapshotCandidate.FLAG_SENTENCE,
+                    pieces = listOf(Piece(0, 3, "树", "shu", Lang.CHINESE, Origin.RIME, false, false)),
+                ),
+                SnapshotCandidate(
+                    text = "树", target = Lang.CHINESE, cost = 2000,
+                    flags = 0, // partial prefix (not FLAG_SENTENCE)
+                    pieces = listOf(Piece(0, 1, "树", "s", Lang.CHINESE, Origin.RIME, false, false)),
+                ),
+            ),
+        )
+        val entries = listOf("书" to 0, "树" to 1, "树" to 2, "shu" to -1)
+        val reranked = Collocations.rerankMixed(
+            items = entries,
+            snapshot = snap,
+            context = tracker.current(),
+            inFieldCount = { tracker.inFieldCount(it) },
+            lookupKeys = tracker.currentLookupKeys(),
+        )
+        // Whole-sentence "树" (index 1) promoted ahead of "书" (index 0); prefix (index 2) and raw (-1) stay put.
+        assertEquals(listOf("树" to 1, "书" to 0, "树" to 2, "shu" to -1), reranked)
+
+        // Pinned slot-0 candidate stays #1 even when another candidate has in-field co-occurrence.
+        val pinnedSnap = snap.copy(
+            candidates = listOf(
+                snap.candidates[0].copy(
+                    flags = SnapshotCandidate.FLAG_SENTENCE or SnapshotCandidate.FLAG_LEARNED,
+                    cost = -12000,
+                ),
+                snap.candidates[1],
+            ),
+        )
+        val pinnedRes = Collocations.rerankMixed(
+            items = listOf("书" to 0, "树" to 1),
+            snapshot = pinnedSnap,
+            context = tracker.current(),
+            inFieldCount = { tracker.inFieldCount(it) },
+            lookupKeys = tracker.currentLookupKeys(),
+        )
+        assertEquals(listOf("书" to 0, "树" to 1), pinnedRes)
+
+        // After reset (field switch / incognito / no-learning), ephemeral pairs vanish.
+        tracker.reset()
+        tracker.seed("种")
+        val afterReset = Collocations.rerankMixed(
+            items = entries,
+            snapshot = snap,
+            context = tracker.current(),
+            inFieldCount = { tracker.inFieldCount(it) },
+            lookupKeys = tracker.currentLookupKeys(),
+        )
+        assertEquals(entries, afterReset)
     }
 
     private fun buildKcol(vararg groups: Pair<String, List<Triple<String, Int, Int>>>): Collocations {

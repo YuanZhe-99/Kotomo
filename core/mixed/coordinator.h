@@ -31,7 +31,15 @@ class PersonalIndex {
  public:
   bool empty() const { return entries_.empty(); }
   size_t size() const { return entries_.size(); }
-  void Clear() { entries_.clear(); }
+  /// Returns the maximum input length across stored entries (0 when empty).
+  size_t max_input_len() const { return max_input_len_; }
+  /// Returns whether any stored entry carries `kLearnRecallable` and positive preference (`adjust < 0`).
+  bool has_recallable() const { return has_recallable_; }
+  void Clear() {
+    entries_.clear();
+    max_input_len_ = 0;
+    has_recallable_ = false;
+  }
 
   /// Returns the adjustment for `(input, chosen)` (0 when absent or mismatched `raw_pattern`).
   int16_t Adjust(std::string_view input, std::string_view chosen,
@@ -59,18 +67,29 @@ class PersonalIndex {
       Erase(item.input, item.chosen);
       return;
     }
+    const bool recallable = (item.flags & kLearnRecallable) != 0 && item.adjust < 0;
+    const size_t len = item.input.size();
     const auto it = Lower(item.input, item.chosen);
     if (it != entries_.end() && it->input == item.input && it->chosen == item.chosen) {
+      const bool was_recallable = (it->flags & kLearnRecallable) != 0 && it->adjust < 0;
       *it = std::move(item);
+      if (len > max_input_len_) max_input_len_ = len;
+      if (recallable) has_recallable_ = true;
+      else if (was_recallable) RefreshMeta();
     } else {
       entries_.insert(it, std::move(item));
+      if (len > max_input_len_) max_input_len_ = len;
+      if (recallable) has_recallable_ = true;
     }
   }
 
   /// Removes `(input, chosen)` if present.
   void Erase(std::string_view input, std::string_view chosen) {
     const auto it = Find(input, chosen);
-    if (it != entries_.end()) entries_.erase(it);
+    if (it != entries_.end()) {
+      entries_.erase(it);
+      RefreshMeta();
+    }
   }
 
   /// Applies a whole batch from `Command::kLearnBatch` in one pass (T15-L01).
@@ -130,9 +149,21 @@ class PersonalIndex {
       i = j;
     }
     entries_.resize(write);
+    RefreshMeta();
+  }
+
+  void RefreshMeta() {
+    max_input_len_ = 0;
+    has_recallable_ = false;
+    for (const LearnItem& e : entries_) {
+      if (e.input.size() > max_input_len_) max_input_len_ = e.input.size();
+      if ((e.flags & kLearnRecallable) != 0 && e.adjust < 0) has_recallable_ = true;
+    }
   }
 
   std::vector<LearnItem> entries_;
+  size_t max_input_len_ = 0;
+  bool has_recallable_ = false;
 };
 
 using Learned = PersonalIndex;
@@ -175,7 +206,7 @@ class Coordinator {
               const Learned* learned = nullptr, const Collocations* collocations = nullptr)
       : engines_(engines), lexicon_(lexicon), options_(options),
         learned_(options.incognito ? nullptr : learned),
-        collocations_(options.incognito ? nullptr : collocations) {}
+        collocations_(collocations) {}
 
   /// Converts one composition.
   /// Inputs: `composition` holds letters, with spaces and apostrophes as boundary hints (PLAN.md

@@ -188,6 +188,132 @@ bool IsPureOriginalSentence(const Candidate& c, int lang) {
   return true;
 }
 
+/// Extracts the trailing 1 and 2 UTF-8 non-ASCII characters (CJK/kana) from `text` without
+/// allocating, leaving outputs empty when `text` ends with ASCII.
+void TrailingCjk(std::string_view text, std::string_view* cjk1, std::string_view* cjk2) {
+  *cjk1 = {};
+  *cjk2 = {};
+  if (text.empty()) return;
+  size_t b1 = text.size() - 1;
+  while (b1 > 0 && (static_cast<unsigned char>(text[b1]) & 0xc0) == 0x80) --b1;
+  if (static_cast<unsigned char>(text[b1]) < 0x80) return;
+  *cjk1 = text.substr(b1);
+  if (b1 > 0) {
+    size_t b2 = b1 - 1;
+    while (b2 > 0 && (static_cast<unsigned char>(text[b2]) & 0xc0) == 0x80) --b2;
+    if (static_cast<unsigned char>(text[b2]) >= 0x80) *cjk2 = text.substr(b2);
+  }
+}
+
+/// Normalizes typed text into lowercase ASCII letters (`key`) and boundary-preserving lowercase
+/// letters plus spaces/apostrophes (`pattern`) for `PersonalIndex` lookup.
+void NormalizeLearnedKey(std::string_view typed, std::string* key, std::string* pattern) {
+  key->clear();
+  pattern->clear();
+  key->reserve(typed.size());
+  pattern->reserve(typed.size());
+  for (const char c : typed) {
+    if (c >= 'A' && c <= 'Z') {
+      const char lo = static_cast<char>(c - 'A' + 'a');
+      key->push_back(lo);
+      pattern->push_back(lo);
+    } else if (c >= 'a' && c <= 'z') {
+      key->push_back(c);
+      pattern->push_back(c);
+    } else if (c == '\'' || c == ' ') {
+      pattern->push_back(c);
+    }
+  }
+}
+
+/// Returns whether the active target/cross-language switches permit recalling `item`.
+bool LearnedSwitchAllows(const LearnItem& item, const Options& options) {
+  if (item.target < 0 || item.target > 2 || !options.targets[item.target]) return false;
+  if (item.typed < 0 || item.typed > 2 || item.origin < 0 || item.origin > 5) return false;
+  const auto origin = static_cast<Origin>(item.origin);
+  if (origin == Origin::kPinyinJa && !options.pinyin_to_japanese) return false;
+  if (origin == Origin::kEnJa && !options.english_to_kanji && !options.english_to_katakana) {
+    return false;
+  }
+  return true;
+}
+
+/// Proposes verified multi-selection learned cross-language / English fragments into `lattice` so
+/// words actively picked 3+ times (`kLearnRecallable`) generalize into new longer mixed sentences
+/// even when `KOLX` v2 in-sentence gating or pruning would otherwise omit them (PLAN.md §9.12
+/// Q12-E, T10-Q08). Runs only when `!options.incognito && learned.has_recallable()`.
+void ProposeLearnedFragments(const Input& input, const Learned& learned, const Options& options,
+                             Lattice* lattice) {
+  if (options.incognito || !options.whole_sentence || !learned.has_recallable()) return;
+  const size_t n = input.size();
+  if (n < 4) return;
+  const size_t max_len = std::min(n - 1, learned.max_input_len());
+  if (max_len < 2) return;
+  const std::string_view letters = input.letters;
+  std::string key_buf, pattern_buf;
+  for (size_t begin = 0; begin < n; ++begin) {
+    const size_t limit = std::min(n - begin, max_len);
+    for (size_t len = 2; len <= limit; ++len) {
+      const size_t end = begin + len;
+      if (begin == 0 && end == n) continue;
+      const bool left_bound = begin == 0 || input.hint[begin];
+      const bool right_bound = end == n || input.hint[end];
+      const bool delimited = left_bound && right_bound && input.HintsInside(begin, end) == 0;
+      if (len < 4 && !delimited) continue;
+      const std::span<const LearnItem> items = learned.ForInput(letters.substr(begin, len));
+      if (items.empty()) continue;
+      const size_t raw_begin = input.offset[begin];
+      const size_t raw_end = input.offset[end - 1] + 1;
+      const std::string_view raw_slice =
+          std::string_view(input.raw).substr(raw_begin, raw_end - raw_begin);
+      const int32_t hint_cost = options.costs.crossed_hint * input.HintsInside(begin, end);
+      size_t added = 0;
+      for (const LearnItem& item : items) {
+        if (added >= 2) break;
+        if (item.adjust == kBlocked || item.adjust >= 0) continue;
+        if (!(item.flags & kLearnRecallable)) continue;
+        if (!LearnedSwitchAllows(item, options)) continue;
+        if (item.flags & kLearnRawPattern) {
+          NormalizeLearnedKey(raw_slice, &key_buf, &pattern_buf);
+          if (item.raw_pattern != pattern_buf) continue;
+        }
+        const auto origin = static_cast<Origin>(item.origin);
+        Edge edge;
+        edge.begin = static_cast<uint16_t>(begin);
+        edge.end = static_cast<uint16_t>(end);
+        if ((origin == Origin::kPinyinJa || origin == Origin::kEnJa) &&
+            item.target == static_cast<int8_t>(Lang::kJapanese) && !item.reading.empty()) {
+          const EdgeKind ek =
+              origin == Origin::kPinyinJa ? EdgeKind::kPinyinJa : EdgeKind::kEnJa;
+          const int32_t penalty = origin == Origin::kPinyinJa ? options.costs.pinyin_to_japanese
+                                                              : options.costs.english_to_japanese;
+          edge.kind = ek;
+          edge.base_cost = 4800;
+          edge.cost = 4800 + options.costs.japanese_word + options.Cross(penalty) + hint_cost;
+          edge.pos = CrossPos::kCommonNoun;
+          edge.text = item.chosen;
+          edge.reading = item.reading;
+        } else if (origin == Origin::kEnglish &&
+                   item.target == static_cast<int8_t>(Lang::kEnglish) && !item.chosen.empty() &&
+                   std::all_of(item.chosen.begin(), item.chosen.end(),
+                               [](unsigned char c) { return c >= 0x21 && c <= 0x7e; })) {
+          edge.kind = EdgeKind::kEnglish;
+          edge.cost = options.costs.english_base + 1200 + hint_cost;
+          edge.text = item.chosen;
+        } else {
+          continue;
+        }
+        const auto existing = lattice->From(begin);
+        const bool dup = std::any_of(existing.begin(), existing.end(), [&](const Edge& e) {
+          return e.end == edge.end && e.kind == edge.kind && e.text == edge.text;
+        });
+        if (dup) continue;
+        if (lattice->Add(std::move(edge))) ++added;
+      }
+    }
+  }
+}
+
 /// Applies "original language first" (AGENTS.md, behavior contract; Q12-D T10-Q06) on the full
 /// internal candidate pool before display-layer surface merge and truncation: a cross-language
 /// candidate never stands before a genuine pure original-language whole-input candidate typed in
@@ -281,6 +407,9 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
   ProposeJapanese(*input, engines_, options_, &lattice);
   ProposeEnglish(*input, engines_, options_, &lattice);
   ProposeCross(*input, lexicon_, options_, &lattice);
+  if (learned_ != nullptr && !options_.incognito && learned_->has_recallable()) {
+    ProposeLearnedFragments(*input, *learned_, options_, &lattice);
+  }
 
   std::vector<Candidate> found;
   std::vector<ScoreFeatures> feats;
@@ -474,19 +603,7 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
       std::string_view cjk1, cjk2;
       std::string prev_en;
       if (!trailing_space && trim > 0) {
-        size_t e1 = trim;
-        size_t b1 = e1 - 1;
-        while (b1 > 0 && (static_cast<unsigned char>(ctx[b1]) & 0xc0) == 0x80) --b1;
-        if (static_cast<unsigned char>(ctx[b1]) >= 0x80) {
-          cjk1 = ctx.substr(b1, e1 - b1);
-          if (b1 > 0) {
-            size_t b2 = b1 - 1;
-            while (b2 > 0 && (static_cast<unsigned char>(ctx[b2]) & 0xc0) == 0x80) --b2;
-            if (static_cast<unsigned char>(ctx[b2]) >= 0x80) {
-              cjk2 = ctx.substr(b2, e1 - b2);
-            }
-          }
-        }
+        TrailingCjk(ctx.substr(0, trim), &cjk1, &cjk2);
       }
       if (trim > 0 && ((ctx[trim - 1] >= 'a' && ctx[trim - 1] <= 'z') ||
                        (ctx[trim - 1] >= 'A' && ctx[trim - 1] <= 'Z'))) {
@@ -514,6 +631,11 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
             uint8_t w = 0;
             if (!cjk2.empty()) w = std::max(w, collocations_->Lookup(cjk2, head, lf));
             w = std::max(w, collocations_->Lookup(cjk1, head, lf));
+            // Also check the whole surface when a compound splits across multiple pieces (Q12-E).
+            if ((c.flags & kSentence) && c.pieces.size() > 1 && c.text != head) {
+              if (!cjk2.empty()) w = std::max(w, collocations_->Lookup(cjk2, c.text, lf));
+              w = std::max(w, collocations_->Lookup(cjk1, c.text, lf));
+            }
             if (w >= 60) gain = std::min<int32_t>(static_cast<int32_t>(w) * 50, 6500);
           } else if (c.target == Lang::kEnglish && !prev_en.empty()) {
             const int bi = engines_.EnglishBigram(prev_en, head);
@@ -522,6 +644,56 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
           c.cost -= gain;
           entry.feat.f_context -= gain;
         }
+      }
+    }
+  }
+  // Q12-E (T10-Q07): score internal adjacent piece boundaries (`pieces[k-1] -> pieces[k]`) using
+  // offline static `collocations.kcol` (CJK/JA) and LatinIME `EnglishBigram` (EN). Capped per
+  // candidate (`internal_colloc_cap`) so fragmented paths can never farm unbounded bonus.
+  {
+    std::string prev_en;
+    for (PoolEntry& entry : pool) {
+      Candidate& c = entry.cand;
+      if (!(c.flags & kSentence) || c.pieces.size() <= 1) continue;
+      int32_t internal_gain = 0;
+      const int lf = static_cast<int>(c.target);
+      for (size_t k = 1; k < c.pieces.size(); ++k) {
+        const Piece& prev = c.pieces[k - 1];
+        const Piece& curr = c.pieces[k];
+        if (prev.text.empty() || curr.text.empty()) continue;
+        int32_t step = 0;
+        if (collocations_ != nullptr &&
+            (c.target == Lang::kChinese || c.target == Lang::kJapanese) &&
+            static_cast<unsigned char>(curr.text[0]) >= 0x80) {
+          std::string_view cjk1, cjk2;
+          TrailingCjk(prev.text, &cjk1, &cjk2);
+          if (!cjk1.empty()) {
+            uint8_t w = 0;
+            if (!cjk2.empty()) w = std::max(w, collocations_->Lookup(cjk2, curr.text, lf));
+            w = std::max(w, collocations_->Lookup(cjk1, curr.text, lf));
+            if (w >= 80) {
+              step = std::min<int32_t>(static_cast<int32_t>(w) * options_.costs.internal_colloc_step,
+                                       options_.costs.internal_colloc_max);
+            }
+          }
+        } else if (prev.typed == Lang::kEnglish && curr.typed == Lang::kEnglish) {
+          prev_en.clear();
+          prev_en.reserve(prev.text.size());
+          for (const char ch : prev.text) {
+            prev_en.push_back(ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch);
+          }
+          const int bi = engines_.EnglishBigram(prev_en, curr.text);
+          if (bi > 0) {
+            step = std::min<int32_t>(bi * options_.costs.internal_bigram_step,
+                                     options_.costs.internal_bigram_max);
+          }
+        }
+        internal_gain = std::min(internal_gain + step, options_.costs.internal_colloc_cap);
+        if (internal_gain >= options_.costs.internal_colloc_cap) break;
+      }
+      if (internal_gain > 0) {
+        c.cost -= internal_gain;
+        entry.feat.f_context -= internal_gain;
       }
     }
   }
@@ -537,24 +709,6 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
       if (t >= 0 && t < 3) same_lang_best[t] = std::min(same_lang_best[t], c.cost);
       overall_best = std::min(overall_best, c.cost);
     }
-    const auto normalize = [](std::string_view typed, std::string* key, std::string* pattern) {
-      key->clear();
-      pattern->clear();
-      key->reserve(typed.size());
-      pattern->reserve(typed.size());
-      for (const char c : typed) {
-        if (c >= 'A' && c <= 'Z') {
-          const char lo = static_cast<char>(c - 'A' + 'a');
-          key->push_back(lo);
-          pattern->push_back(lo);
-        } else if (c >= 'a' && c <= 'z') {
-          key->push_back(c);
-          pattern->push_back(c);
-        } else if (c == '\'' || c == ' ') {
-          pattern->push_back(c);
-        }
-      }
-    };
     const auto anchor_cost = [&](const LearnItem& item) -> std::optional<int32_t> {
       if (overall_best == std::numeric_limits<int32_t>::max()) return std::nullopt;
       const int32_t lang_best =
@@ -565,21 +719,13 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
       const int32_t delta = std::clamp<int32_t>(3000 + static_cast<int32_t>(item.adjust) / 3, -500, 4000);
       return lang_best + delta;
     };
-    const auto switch_allows = [&](const LearnItem& item) -> bool {
-      if (item.target < 0 || item.target > 2 || !options_.targets[item.target]) return false;
-      if (item.typed < 0 || item.typed > 2 || item.origin < 0 || item.origin > 5) return false;
-      const auto origin = static_cast<Origin>(item.origin);
-      if (origin == Origin::kPinyinJa && !options_.pinyin_to_japanese) return false;
-      if (origin == Origin::kEnJa && !options_.english_to_kanji && !options_.english_to_katakana) return false;
-      return true;
-    };
     std::string whole_norm, whole_pattern;
-    normalize(input->raw, &whole_norm, &whole_pattern);
+    NormalizeLearnedKey(input->raw, &whole_norm, &whole_pattern);
     const std::span<const LearnItem> whole_entries = learned_->ForInput(whole_norm);
 
-    const auto adjust = [this, &normalize](std::string_view typed, std::string_view text) -> int32_t {
+    const auto adjust = [this](std::string_view typed, std::string_view text) -> int32_t {
       std::string key, pattern;
-      normalize(typed, &key, &pattern);
+      NormalizeLearnedKey(typed, &key, &pattern);
       return learned_->Adjust(key, text, pattern);
     };
     std::erase_if(pool, [&](PoolEntry& entry) {
@@ -589,14 +735,44 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
           !is_whole && !candidate.pieces.empty()
               ? std::string_view(input->raw).substr(0, candidate.pieces.back().end)
               : std::string_view(input->raw);
-      int32_t total = adjust(whole_key, candidate.text);
-      bool blocked = total == kBlocked;
+      const int32_t whole_adj = adjust(whole_key, candidate.text);
+      bool blocked = whole_adj == kBlocked;
+      int32_t total = whole_adj;
       if (candidate.pieces.size() > 1) {
+        // Prioritize whole-sentence evidence when present; otherwise apply coverage-normalized
+        // piece-level boost capped at `piece_personal_boost_cap` so fragmenting a sentence never
+        // farms unbounded bonus while verified >=4-byte fragments still generalize (Q12-E, T10-Q08).
+        const size_t total_len = std::max<size_t>(
+            1, is_whole ? input->raw.size() : static_cast<size_t>(candidate.pieces.back().end));
+        int64_t weighted_neg_num = 0;
+        int32_t pos_sum = 0;
         for (const Piece& piece : candidate.pieces) {
           if (piece.locked) continue;
-          const int32_t one = adjust(std::string_view(input->raw).substr(piece.begin, piece.end - piece.begin), piece.text);
-          blocked = blocked || one == kBlocked;
-          total += one;
+          const size_t plen =
+              piece.end > piece.begin ? static_cast<size_t>(piece.end - piece.begin) : 0;
+          if (plen == 0) continue;
+          const int32_t one = adjust(std::string_view(input->raw).substr(piece.begin, plen), piece.text);
+          if (one == kBlocked) {
+            blocked = true;
+            break;
+          }
+          if (whole_adj == 0 && one != 0) {
+            if (one < 0) {
+              const size_t eff_len = (plen >= 4 && plen * 2 < total_len) ? (total_len / 2) : plen;
+              weighted_neg_num += static_cast<int64_t>(one) * static_cast<int64_t>(eff_len);
+            } else {
+              pos_sum += one;
+            }
+          }
+        }
+        if (!blocked && whole_adj == 0) {
+          const int32_t neg_norm =
+              static_cast<int32_t>(weighted_neg_num / static_cast<int64_t>(total_len));
+          const int32_t clamped_neg =
+              std::max<int32_t>(neg_norm, -options_.costs.piece_personal_boost_cap);
+          const int32_t clamped_pos =
+              std::min<int32_t>(pos_sum, options_.costs.piece_personal_demote_cap);
+          total = clamped_neg + clamped_pos;
         }
       }
       if (blocked) return true;
@@ -626,7 +802,7 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
         if (item.adjust == kBlocked) continue;
         if (!(item.flags & kLearnRecallable)) continue;
         if ((item.flags & kLearnRawPattern) && item.raw_pattern != whole_pattern) continue;
-        if (!switch_allows(item)) continue;
+        if (!LearnedSwitchAllows(item, options_)) continue;
         const bool present = std::any_of(pool.begin(), pool.end(), [&](const PoolEntry& e) {
           return (e.cand.flags & kSentence) && e.cand.text == item.chosen;
         });
@@ -760,6 +936,9 @@ FailureCause Coordinator::DiagnoseFailure(std::string_view composition,
   ProposeJapanese(*input, engines_, options_, &lattice);
   ProposeEnglish(*input, engines_, options_, &lattice);
   ProposeCross(*input, lexicon_, options_, &lattice);
+  if (learned_ != nullptr && !options_.incognito && learned_->has_recallable()) {
+    ProposeLearnedFragments(*input, *learned_, options_, &lattice);
+  }
 
   const auto check_decode = [&](const Options& decode_opts) -> bool {
     const auto try_lang = [&](Lang lang) {

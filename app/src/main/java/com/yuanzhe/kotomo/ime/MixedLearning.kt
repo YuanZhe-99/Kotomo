@@ -6,6 +6,8 @@ import com.yuanzhe.kotomo.dictionary.list
 import com.yuanzhe.kotomo.dictionary.long
 import com.yuanzhe.kotomo.dictionary.str
 import com.yuanzhe.kotomo.engine.Core
+import com.yuanzhe.kotomo.engine.Origin
+import com.yuanzhe.kotomo.engine.Piece
 import com.yuanzhe.kotomo.engine.SnapshotCandidate
 import com.yuanzhe.kotomo.settings.readVersioned
 import com.yuanzhe.kotomo.settings.writeAtomically
@@ -175,6 +177,21 @@ data class Learned(val readings: Map<Pair<String, String>, LearnedReading> = emp
         val wholeInput = letters(scope)
         val wholePattern = patternOf(scope)
         val singlePiece = if (candidate.sentence && candidate.pieces.size == 1) candidate.pieces[0] else null
+        val pieceByKey = if (active && candidate.pieces.size > 1) {
+            HashMap<Pair<String, String>, Piece>(candidate.pieces.size).also { map ->
+                for (piece in candidate.pieces) {
+                    val typed = letters(raw.substring(piece.begin.coerceAtMost(raw.length), piece.end.coerceAtMost(raw.length)))
+                    if (typed.length >= 4 && piece.text.isNotEmpty() &&
+                        (piece.origin == Origin.PINYIN_JA || piece.origin == Origin.EN_JA) &&
+                        piece.reading.isNotEmpty()
+                    ) {
+                        map.putIfAbsent(typed to piece.text, piece)
+                    }
+                }
+            }
+        } else {
+            emptyMap()
+        }
         val next = readings.toMutableMap()
         val previous = LinkedHashMap<Pair<String, String>, LearnedReading?>(keys.size)
         val added = LinkedHashMap<Pair<String, String>, LearnedReading>(keys.size)
@@ -189,8 +206,13 @@ data class Learned(val readings: Map<Pair<String, String>, LearnedReading> = emp
             val nextDefault = (base.defaultAt(nowUtcMs) + addDefault).coerceAtMost(LearnedReading.DEFAULT_CAP)
             val nextStrength = (nextActive + nextDefault).coerceAtMost(MAX_COUNT.toDouble())
             val isWhole = key.first == wholeInput && key.second == candidate.text
-            // Record verified single-piece whole-word provenance only on explicit active picks (T10-L02).
-            val recordProvenance = isWhole && active && singlePiece != null
+            // Record verified provenance on explicit active picks: whole single-piece words (T10-L02)
+            // and >=4-letter verified cross-language fragments for cross-sentence recall (T10-Q08).
+            val verifiedPiece = when {
+                isWhole && active && singlePiece != null -> singlePiece
+                !isWhole && active -> pieceByKey[key]
+                else -> null
+            }
             val pattern = if (isWhole) wholePattern else base.rawPattern
             val updated = base.copy(
                 count = nextStrength.roundToInt().coerceIn(if (nextStrength > 0.0) 1 else 0, MAX_COUNT),
@@ -199,11 +221,11 @@ data class Learned(val readings: Map<Pair<String, String>, LearnedReading> = emp
                 activeStrength = nextActive,
                 defaultStrength = nextDefault,
                 rawPattern = pattern.ifEmpty { if (old == null) "" else "" },
-                reading = if (recordProvenance) singlePiece.reading.take(LearnedFormat.MAX_TEXT) else base.reading,
-                target = if (recordProvenance) candidate.target.ordinal else base.target,
-                typed = if (recordProvenance) singlePiece.typed.ordinal else base.typed,
-                origin = if (recordProvenance) singlePiece.origin.ordinal else base.origin,
-                wholeWord = if (recordProvenance) true else base.wholeWord,
+                reading = if (verifiedPiece != null) verifiedPiece.reading.take(LearnedFormat.MAX_TEXT) else base.reading,
+                target = if (verifiedPiece != null) candidate.target.ordinal else base.target,
+                typed = if (verifiedPiece != null) verifiedPiece.typed.ordinal else base.typed,
+                origin = if (verifiedPiece != null) verifiedPiece.origin.ordinal else base.origin,
+                wholeWord = if (verifiedPiece != null) true else base.wholeWord,
             )
             next[key] = updated
             added[key] = updated

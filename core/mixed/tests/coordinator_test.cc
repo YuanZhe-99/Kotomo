@@ -542,6 +542,231 @@ int main() {
       Check(Place(hsnap, "你好日ノート") == 0, "T10-Q06-hybrid-does-not-hijack-original-first",
             Shown(hsnap));
     }
+
+    // Q12-E (T10-Q07): internal adjacent-piece collocations (CJK/JA via `collocations.kcol` and
+    // English via `EnglishBigram`), total internal cap, and whole-surface context collocation.
+    {
+      // Helper building a minimal valid `KCOL` v1 binary buffer in memory.
+      const auto make_kcol = [](std::vector<std::tuple<std::string, std::string, uint8_t, uint8_t>> rows) {
+        std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) {
+          if (std::get<0>(a) != std::get<0>(b)) return std::get<0>(a) < std::get<0>(b);
+          return std::get<2>(a) > std::get<2>(b);
+        });
+        struct PRec { uint32_t off; uint16_t len; uint16_t cnt; uint32_t first; };
+        struct ERec { uint32_t off; uint16_t len; uint8_t w; uint8_t lang; };
+        std::vector<PRec> precs;
+        std::vector<ERec> erecs;
+        std::string pool;
+        const auto intern = [&](const std::string& s) -> std::pair<uint32_t, uint16_t> {
+          const uint32_t off = static_cast<uint32_t>(pool.size());
+          pool += s;
+          return {off, static_cast<uint16_t>(s.size())};
+        };
+        for (size_t i = 0; i < rows.size();) {
+          const std::string& pref = std::get<0>(rows[i]);
+          size_t j = i;
+          while (j < rows.size() && std::get<0>(rows[j]) == pref) ++j;
+          const auto [po, pl] = intern(pref);
+          const uint32_t first = static_cast<uint32_t>(erecs.size());
+          for (size_t k = i; k < j; ++k) {
+            const auto [eo, el] = intern(std::get<1>(rows[k]));
+            erecs.push_back({eo, el, std::get<2>(rows[k]), std::get<3>(rows[k])});
+          }
+          precs.push_back({po, pl, static_cast<uint16_t>(j - i), first});
+          i = j;
+        }
+        std::string out;
+        const auto u16 = [&](uint16_t v) {
+          out.push_back(static_cast<char>(v & 0xff));
+          out.push_back(static_cast<char>((v >> 8) & 0xff));
+        };
+        const auto u32 = [&](uint32_t v) {
+          for (int b = 0; b < 4; ++b) out.push_back(static_cast<char>((v >> (8 * b)) & 0xff));
+        };
+        out += "KCOL";
+        u16(1);
+        u16(0);
+        u32(static_cast<uint32_t>(precs.size()));
+        u32(static_cast<uint32_t>(erecs.size()));
+        u32(static_cast<uint32_t>(pool.size()));
+        for (const PRec& p : precs) { u32(p.off); u16(p.len); u16(p.cnt); u32(p.first); }
+        for (const ERec& e : erecs) {
+          u32(e.off);
+          u16(e.len);
+          out.push_back(static_cast<char>(e.w));
+          out.push_back(static_cast<char>(e.lang));
+        }
+        out += pool;
+        return Collocations::FromBytes(out);
+      };
+
+      const auto kcol = make_kcol({
+          {"図書館", "本", 200, 1},  // trailing 2 chars "書館" checked below
+          {"書館", "本", 200, 1},
+          {"图", "书本", 200, 0},
+      });
+      Check(kcol != nullptr, "T10-Q07-build-synthetic-kcol");
+
+      // Internal JA piece collocation (`書館 -> 本`) lowers `図書館本` cost and records `f_context < 0`.
+      Coordinator plain_ja(engines, *lexicon);
+      Coordinator colloc_ja(engines, *lexicon, Options{}, nullptr, kcol.get());
+      ConvertTrace tr_plain, tr_colloc;
+      const Snapshot s_plain = plain_ja.Convert("tushuguan book", 1, {}, &tr_plain);
+      const Snapshot s_colloc = colloc_ja.Convert("tushuguan book", 1, {}, &tr_colloc);
+      const int idx_p = Place(s_plain, "図書館本");
+      const int idx_c = Place(s_colloc, "図書館本");
+      Check(idx_p >= 0 && idx_c >= 0 &&
+                s_colloc.candidates[idx_c].cost < s_plain.candidates[idx_p].cost &&
+                tr_colloc.final_features[idx_c].f_context < 0,
+            "T10-Q07-internal-cjk-piece-collocation", Shown(s_colloc));
+
+      // Internal English adjacent bigram (`the book` + `book note` + `note book`) is lifted and capped.
+      class BigramEngines : public test::FakeEngines {
+       public:
+        int EnglishBigram(std::string_view prev, std::string_view word) override {
+          if ((prev == "the" && word == "book") || (prev == "book" && word == "note") ||
+              (prev == "note" && word == "book")) {
+            return 250;  // 250 * 8 = 2000, capped at 1600 per boundary; 3 boundaries -> cap 3600
+          }
+          return 0;
+        }
+      };
+      BigramEngines bi_eng;
+      Coordinator bi_coord(bi_eng, *lexicon);
+      ConvertTrace tr_bi_plain, tr_bi;
+      const Snapshot en_plain = plain_ja.Convert("the book note book", 1, {}, &tr_bi_plain);
+      const Snapshot en_bi = bi_coord.Convert("the book note book", 1, {}, &tr_bi);
+      const int e_p = Place(en_plain, "the book note book");
+      const int e_b = Place(en_bi, "the book note book");
+      Check(e_p >= 0 && e_b >= 0 &&
+                en_plain.candidates[e_p].cost - en_bi.candidates[e_b].cost ==
+                    Options{}.costs.internal_colloc_cap &&
+                tr_bi.final_features[e_b].f_context == -Options{}.costs.internal_colloc_cap,
+            "T10-Q07-internal-english-bigram-lifted-and-capped", Shown(en_bi));
+
+      // Whole-surface context collocation: context `"图"` boosts 2-piece `"书本"` (`pieces = [书, 本]`)
+      // even though `pieces[0]` alone (`"书"`) is not in `kcol`.
+      Options ctx_opts;
+      ctx_opts.context_text = "图";
+      class TwoPieceEngines : public test::FakeEngines {
+       public:
+        std::vector<EnglishForm> English(std::string_view) override { return {}; }
+        void Spellings(std::string_view letters, std::vector<Spelling>* out) override {
+          test::FakeEngines::Spellings(letters, out);
+          if (letters.starts_with("ben")) out->push_back({3, false, false});
+        }
+        std::vector<ChineseWord> Chinese(std::string_view syllables, size_t limit) override {
+          if (syllables == "shu") return {{"书", false}};
+          if (syllables == "ben") return {{"本", false}};
+          if (syllables == "shu'ben") return {{"书本", false}};
+          return test::FakeEngines::Chinese(syllables, limit);
+        }
+      };
+      TwoPieceEngines tp_eng;
+      Coordinator tp_plain(tp_eng, *lexicon, Options{}, nullptr, kcol.get());
+      Coordinator tp_ctx(tp_eng, *lexicon, ctx_opts, nullptr, kcol.get());
+      const Snapshot sb_plain = tp_plain.Convert("shu ben", 1);
+      const Snapshot sb_ctx = tp_ctx.Convert("shu ben", 1);
+      Check(Place(sb_ctx, "书本") >= 0 &&
+                Get(sb_ctx, "书本").cost < Get(sb_plain, "书本").cost - 3000,
+            "T10-Q07-whole-surface-context-collocation", Shown(sb_ctx));
+    }
+
+    // Q12-E (T10-Q08): verified cross-language fragment recall across new longer sentences,
+    // coverage-normalized piece boost cap, whole-sentence priority, and incognito/switch gates.
+    {
+      class RecallEngines : public test::FakeEngines {
+       public:
+        std::string Hiragana(std::string_view r) override {
+          if (r == "ni") return "に";
+          if (r == "ku") return "く";
+          if (r == "i") return "い";
+          return test::FakeEngines::Hiragana(r);
+        }
+        std::optional<std::vector<JapaneseSegment>> Japanese(
+            const std::vector<JapaneseSpan>& spans, bool incognito) override {
+          if (spans.size() >= 2 && spans[0].surface == "小山") {
+            std::vector<JapaneseSegment> out;
+            out.push_back({.reading = spans[0].reading, .pinned = true,
+                           .words = {{spans[0].surface, spans[0].reading, 0}}});
+            for (size_t i = 1; i < spans.size(); ++i) {
+              if (spans[i].surface.empty() && spans[i].reading == "にいく") {
+                out.push_back({.reading = "にいく", .pinned = false,
+                               .words = {{"に行く", "にいく", 3200}}});
+              } else if (spans[i].surface.empty() && spans[i].reading == "いく") {
+                out.push_back({.reading = "いく", .pinned = false,
+                               .words = {{"行く", "いく", 2400}}});
+              } else {
+                out.push_back({.reading = spans[i].reading, .pinned = !spans[i].surface.empty(),
+                               .words = {{spans[i].surface.empty() ? spans[i].reading : spans[i].surface,
+                                          spans[i].reading, 3500}}});
+              }
+            }
+            return out;
+          }
+          return test::FakeEngines::Japanese(spans, incognito);
+        }
+      };
+      RecallEngines rec_eng;
+      // Without learning: `koyama` is absent from CrossLexicon, so `小山に行く` cannot appear.
+      Coordinator rec_none(rec_eng, *lexicon);
+      const Snapshot no_learn = rec_none.Convert("koyama ni iku", 1);
+      Check(Place(no_learn, "小山に行く") < 0, "T10-Q08-absent-before-learning", Shown(no_learn));
+
+      // With verified 3x-picked `koyama -> 小山` (`kLearnRecallable`), it generalizes into
+      // `koyama ni iku` and enters Top 3 with `kLearned` set.
+      Learned frag_learned;
+      frag_learned.Upsert(LearnItem{
+          .input = "koyama",
+          .chosen = "小山",
+          .adjust = -6000,
+          .flags = kLearnRecallable,
+          .target = static_cast<int8_t>(Lang::kJapanese),
+          .typed = static_cast<int8_t>(Lang::kChinese),
+          .origin = static_cast<int8_t>(Origin::kPinyinJa),
+          .reading = "こやま",
+      });
+      Coordinator rec_with(rec_eng, *lexicon, Options{}, &frag_learned);
+      const Snapshot with_learn = rec_with.Convert("koyama ni iku", 1);
+      const int k_at = Place(with_learn, "小山に行く");
+      Check(k_at >= 0 && k_at < 3 && (with_learn.candidates[k_at].flags & kLearned) != 0,
+            "T10-Q08-cross-sentence-fragment-recalled-top3", Shown(with_learn));
+
+      // Disabling `pinyin_to_japanese` blocks fragment recall completely.
+      Options no_p2j;
+      no_p2j.pinyin_to_japanese = false;
+      Coordinator rec_gated(rec_eng, *lexicon, no_p2j, &frag_learned);
+      Check(Place(rec_gated.Convert("koyama ni iku", 1), "小山に行く") < 0,
+            "T10-Q08-switch-off-blocks-fragment-recall");
+
+      // Incognito disables both fragment recall and personal boost completely (T12-C01).
+      Options incog;
+      incog.incognito = true;
+      Coordinator rec_incog(rec_eng, *lexicon, incog, &frag_learned);
+      Check(Place(rec_incog.Convert("koyama ni iku", 1), "小山に行く") < 0,
+            "T10-Q08-incognito-blocks-fragment-recall");
+
+      // Multi-piece boost is coverage-normalized and capped at `piece_personal_boost_cap`, and
+      // whole-sentence evidence takes priority without double-counting pieces.
+      Learned piece_cap;
+      piece_cap.Upsert(LearnItem{.input = "tushuguan", .chosen = "図書館", .adjust = -6000});
+      piece_cap.Upsert(LearnItem{.input = "book", .chosen = "本", .adjust = -6000});
+      const Snapshot base_tb = coordinator.Convert("tushuguan book", 1);
+      const Snapshot cap_tb = Coordinator(engines, *lexicon, Options{}, &piece_cap).Convert("tushuguan book", 1);
+      Check(Get(base_tb, "図書館本").cost - Get(cap_tb, "図書館本").cost ==
+                Options{}.costs.piece_personal_boost_cap,
+            "T10-Q08-multi-piece-boost-capped");
+
+      piece_cap.Upsert(LearnItem{.input = "tushuguanbook", .chosen = "図書館本", .adjust = -3000});
+      const Snapshot whole_tb = Coordinator(engines, *lexicon, Options{}, &piece_cap).Convert("tushuguan book", 1);
+      Check(Get(base_tb, "図書館本").cost - Get(whole_tb, "図書館本").cost == 3000,
+            "T10-Q08-whole-sentence-priority-no-double-count");
+
+      // Blocking a piece still removes the sentence even when the whole sentence was learned.
+      piece_cap.Upsert(LearnItem{.input = "book", .chosen = "本", .adjust = kBlocked});
+      const Snapshot blk_tb = Coordinator(engines, *lexicon, Options{}, &piece_cap).Convert("tushuguan book", 1);
+      Check(Place(blk_tb, "図書館本") < 0, "T10-Q08-piece-block-overrides-whole-learning");
+    }
   }
   return kotomo::mixed::test::Result();
 }

@@ -3590,10 +3590,28 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         mixedSnapshot = snapshot
         val emoji = emojiFor(raw)
         emojiShown = emoji.toSet()
-        val entries = Regional.promote(
-            Candidates.drawable(Candidates.mixed(snapshot?.candidates?.map { it.text }.orEmpty(), raw, emoji, Candidates.emojiPosition(settings.mixed.weightEmoji), emojiWhole(raw)), ::canDraw),
-            regionalWords,
-        ) { it >= 0 }
+        val rawEntries = Candidates.drawable(
+            Candidates.mixed(
+                snapshot?.candidates?.map { it.text }.orEmpty(),
+                raw,
+                emoji,
+                Candidates.emojiPosition(settings.mixed.weightEmoji),
+                emojiWhole(raw),
+            ),
+            ::canDraw,
+        )
+        val rerankedEntries = if (mayPersonalize && raw.isNotEmpty() && snapshot != null) {
+            Collocations.rerankMixed(
+                items = rawEntries,
+                snapshot = snapshot,
+                context = contextTracker.current(),
+                inFieldCount = { contextTracker.inFieldCount(it) },
+                lookupKeys = contextTracker.currentLookupKeys(),
+            )
+        } else {
+            rawEntries
+        }
+        val entries = Regional.promote(rerankedEntries, regionalWords) { it >= 0 }
         mixedIndexes = entries.map { it.second }
         candidates = entries.map { it.first }
         val readings = mixedReadings()

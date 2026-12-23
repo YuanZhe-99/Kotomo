@@ -194,10 +194,11 @@ int main() {
   Check(Place(s, "书") < 0 && !s.candidates.empty(), "T10-blocked");
   s = learn("", "", 0);
   Check(Place(s, "书") == 0, "T10-cleared");
-  // A piece's reading is learned too: the sentence that holds it moves.
+  // A piece's reading is learned too: coverage-normalized boost moves the sentence holding it
+  // without allowing fragmented paths to farm unbounded bonus (PLAN.md §9.12 Q12-E, T10-Q08).
   const Snapshot before_piece = session.Handle({.generation = ++generation, .command = Command::kSet, .text = "tushuguan book"});
   s = learn("book", "本", -2500);
-  Check(s.candidates[Place(s, "図書館本")].cost == before_piece.candidates[Place(before_piece, "図書館本")].cost - 2500 &&
+  Check(s.candidates[Place(s, "図書館本")].cost == before_piece.candidates[Place(before_piece, "図書館本")].cost - 1250 &&
             s.candidates[Place(s, "图书馆book")].cost == before_piece.candidates[Place(before_piece, "图书馆book")].cost,
         "T10-learned-piece");
   learn("", "", 0);
@@ -692,6 +693,34 @@ int main() {
     rec.Handle({.generation = ++generation, .command = Command::kOptions});
     const Snapshot other = rec.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
     Check(Place(other, "魚介") < 0, "T10-L02-no-similar-spelling-recall");
+  }
+
+  // Q12-E (T10-Q08): Session cross-sentence fragment recall via kLearnBatch respects T09-P01
+  // (prefix never overtakes whole sentence) and disappears in incognito (T12-C01).
+  {
+    Session frag(engines, *lexicon);
+    frag.Handle({.generation = ++generation, .command = Command::kLearnBatch, .clear_first = true,
+                 .learn_items = {
+                     {.input = "book", .chosen = "本", .adjust = -6000,
+                      .flags = kLearnRecallable, .target = 1, .typed = 2,
+                      .origin = static_cast<int8_t>(Origin::kEnJa), .reading = "ほん"},
+                     {.input = "ni", .chosen = "你", .adjust = -20000,
+                      .flags = kLearnRecallable | kLearnPinned, .target = 0, .typed = 0,
+                      .origin = static_cast<int8_t>(Origin::kRime)},
+                 }});
+    const Snapshot s_mix = frag.Handle({.generation = ++generation, .command = Command::kSet, .text = "tushuguan book"});
+    Check(Place(s_mix, "図書館本") >= 0 && Place(s_mix, "図書館本") < 3 &&
+              (s_mix.candidates[Place(s_mix, "図書館本")].flags & kLearned) != 0,
+          "T10-Q08-session-piece-learned-top3");
+    const Snapshot s_p01 = frag.Handle({.generation = ++generation, .command = Command::kSet, .text = "nihao"});
+    Check(!s_p01.candidates.empty() && s_p01.candidates[0].text == "你好" &&
+              (s_p01.candidates[0].flags & kSentence) != 0,
+          "T10-Q08-preserves-T09-P01-whole-first");
+    frag.Handle({.generation = ++generation, .command = Command::kOptions, .switches = kSwitchAll});
+    const Snapshot s_inc = frag.Handle({.generation = ++generation, .command = Command::kSet, .text = "tushuguan book"});
+    Check(Place(s_inc, "図書館本") >= 0 &&
+              !(s_inc.candidates[Place(s_inc, "図書館本")].flags & kLearned),
+          "T10-Q08-incognito-zero-personal-boost");
   }
 
   return kotomo::mixed::test::Result();
