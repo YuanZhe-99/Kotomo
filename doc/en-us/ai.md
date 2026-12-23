@@ -1,94 +1,64 @@
 # Writing help (on-device AI)
 
-Kotomo's writing help proofreads and rewrites text and explains Japanese dictionary words with
-Gemini Nano through ML Kit GenAI (AICore), and its Translate tool translates between Chinese, English
-and Japanese with ML Kit's on-device translation. All three follow the master `ai.enabled` switch
-(no separate switch, ADR-017) and the behavior contract's AI rule.
+Kotomo's writing help proofreads and rewrites text and explains Japanese dictionary headwords on supported devices using **Gemini Nano** through ML Kit GenAI (Android AICore), while its **Translate** tool translates offline between Chinese, English, and Japanese using ML Kit on-device translation. All three capabilities are governed by the single master `ai.enabled` switch ([decisions.md](decisions.md#adr-017-on-device-japanese-word-explanation-through-gemini-nano-prompt-api)) and never enter the typing key path.
 
 ## Rules
 
-| Rule | How it is built |
+| Rule | Implementation |
 |---|---|
-| Off by default | `ai.enabled` is `false` ([settings-format.md](settings-format.md)); while off, the AI button and Translate only show a notice, the dictionary's `AI Explain` pill stays hidden, and no ML Kit client is created |
-| Only when asked | Nothing runs until the person taps the AI button and picks an action, or taps `AI Explain` inside Japanese Dictionary; a model download starts only from its Download button |
-| Never on the key path | Writing help and word explanation only hand text or a word to `AiActivity`, a foreground screen, because GenAI serves only the foreground app. Translation runs in the keyboard's translate panel on ML Kit's own threads, never on the engine thread |
-| Never in sensitive fields | Refused in sensitive fields (`Fields.sensitive`: passwords, `IME_FLAG_NO_PERSONALIZED_LEARNING`), in direct-typing fields (e-mail, URL) and in incognito mode |
-| Preview, confirm, undo | Suggestions are shown first; the field changes only on Replace, and the candidate bar then offers Undo until the next key |
-| Nothing leaves the device | Kotomo sends no text (ML Kit's own diagnostics are in `upstream.md` and the privacy policy). AICore downloads the model through the system; the network permission (merged from ML Kit, and used by Kotomo only for the downloads the person starts) carries no typed text |
-| Nothing is logged or stored | Neither the text nor the results are logged; the hand-off lives only in memory, and the selected text is dropped from it when the screen closes without Replace (a configuration change such as a rotation keeps it) |
+| Off by default | `ai.enabled` defaults to `false` ([settings-format.md](settings-format.md)); while off, the AI and Translate toolbar buttons show an informational notice, the Japanese dictionary's `AI Explain` pill remains hidden, and no ML Kit client is instantiated |
+| Explicit user action only | Inference runs only when the user taps the AI button and selects an action, taps `AI Explain` inside the Japanese Dictionary view, or opens the Translate panel; model downloads start only when the user taps **Download** |
+| Never on the key path | Proofreading, rewriting, and word explanation hand off to `AiActivity`, a foreground activity (required by AICore). Translation runs inside the keyboard's translate panel on background worker threads, never touching the engine thread |
+| Never in sensitive or non-personalizing contexts | Refused whenever personalization is disallowed (`Fields.sensitive` passwords and `IME_FLAG_NO_PERSONALIZED_LEARNING`, direct-typing URL/e-mail fields, global incognito, per-app no-learning mode, or before first device unlock) |
+| Preview, confirm, and undo | Generated suggestions are previewed first; field text changes only when the user taps **Replace**, after which the candidate bar offers one-tap **Undo** bound to that exact field session until the next edit |
+| Nothing typed is uploaded by Kotomo | Kotomo transmits zero user text over the network (ML Kit's own operational diagnostics are documented in [upstream.md](upstream.md#ml-kit) and `PRIVACY_POLICY.md`) |
+| Nothing is logged or persisted | Prompts, selected text, and generated outputs live exclusively in transient memory and are cleared immediately when `AiActivity` or the Translate panel closes |
 
 ## The hand-off
 
-1. The AI button reads the field through `getExtractedText`: the selection, or the whole field when
-   nothing is selected and it is at most 2,000 characters. Longer text needs a selection.
-2. The language is Japanese when the text has kana (or in Japanese mode without Latin letters),
-   English otherwise; text with Chinese characters and no Latin letters is refused, because the
-   GenAI writing APIs take English and Japanese only. The screen can switch the language.
-3. `AiActivity` opens in its own task (`taskAffinity=""`), so closing it returns to the app being
-   typed in.
-4. On Replace, the keyboard checks, when the field comes back, that it is the same field
-   (package and field ID) and that the original range still holds the original text. Then it
-   replaces the range; otherwise it copies the suggestion to the clipboard and says so. That copy
-   is an ordinary clip: the clipboard history and the quick-paste strip treat it like any other
-   ([clipboard.md](clipboard.md)), and so they do the screen's Copy button.
-5. Undo restores the original only while the replacement is still there unchanged.
-
-In 0.2.2 the field restrictions are checked when writing help starts. Code review found that
-`replaceAi` and `undoAi` do not repeat all of them or check whether the editor accepted the
-selection and commit. The field-change and rejected-edit cases in [PLAN §9.11](../../PLAN.md#911-前文与个人选词)
-still need Android tests.
+1. Tapping the **AI** toolbar button reads the focused editor via `getExtractedText`: the current selection, or the entire field when nothing is selected and its length is at most 2,000 characters (longer fields prompt the user to select a passage first).
+2. Language detection selects Japanese if the text contains kana (or when in Japanese mode without Latin letters) and English otherwise; pure Chinese text without Latin letters is refused because ML Kit's proofreading and rewriting APIs support English and Japanese rather than Chinese. Users can switch between English and Japanese inside the screen.
+3. `AiActivity` launches in a dedicated task (`taskAffinity=""`), so closing or confirming returns directly to the host app being typed in.
+4. On **Replace**, once focus returns to the editor, `KotomoService` re-verifies the active field identity (package name, field ID, and field serial), re-checks privacy/sensitive-field eligibility, and confirms that the target character range still holds the exact original text. If all checks pass, it replaces the range and arms `AiUndo`; if the user switched fields, entered a restricted field, or the host editor modified the text meanwhile, Kotomo copies the suggestion to the clipboard instead and notifies the user.
+5. **Undo** restores the original text only while the active field serial and replaced span remain unchanged.
 
 ## Actions
 
-| Action | API |
+| Action | ML Kit GenAI API |
 |---|---|
-| Proofread | Proofreading, input type keyboard |
-| Rephrase, More formal, Friendlier, Longer, Shorter | Rewriting: `REPHRASE`, `PROFESSIONAL`, `FRIENDLY`, `ELABORATE`, `SHORTEN` |
+| Proofread (**Beta**) | Proofreading (`InputType.KEYBOARD`) |
+| Rephrase, More formal, Friendlier, Longer, Shorter (**Beta**) | Rewriting (`REPHRASE`, `PROFESSIONAL`, `FRIENDLY`, `ELABORATE`, `SHORTEN`) |
 
-The APIs take under 256 tokens. Text over 400 characters is split at sentence ends and line breaks,
-each part converted alone and joined back. A single sentence longer than that fails with "too
-long".
+Each proofreading or rewriting request accepts under 256 tokens. Passages longer than 400 characters are split at sentence boundaries and line breaks, processed sequentially, and rejoined; a single unbroken sentence exceeding the token limit reports **Too long**.
 
 ## Word explanation
 
-Japanese Dictionary (`FormsPanel`'s `Dict` view) displays an `AI Explain` pill when
-`ai.enabled` is on outside sensitive, direct-typing, locked and incognito contexts (ADR-017).
+The Japanese Dictionary view (`FormsPanel` → `Dict`) displays an inline **`AI Explain`** pill beside the headword whenever `ai.enabled` is true and the current field permits personalization.
 
-- Tapping `AI Explain` passes the inspected headword (`baseLemma` or selected conjugated form),
-  active kana reading, part of speech and optional whole-composition context in memory via
-  `AiHandoff.beginExplain` and launches `AiActivity` (`AiExplainScreen`).
-- Users can switch explanation output among Simplified Chinese, Traditional Chinese, English and
-  Japanese (`ExplainLanguage`). Inference uses `com.google.mlkit:genai-prompt` `1.0.0`
-  (`GenAiPrompt`); if AICore reports the model is downloadable, inference waits for an explicit tap
-  on Download.
-- Nothing is logged or written to disk, and unconfirmed state clears when `AiActivity` closes.
+- Tapping `AI Explain` passes the inspected lemma (base dictionary form or active conjugated form), selected kana reading, part of speech, and optional current composition context in memory via `AiHandoff.beginExplain`, opening `AiActivity` (`AiExplainScreen`).
+- Users can switch explanation output among **Simplified Chinese**, **Traditional Chinese**, **English**, and **Japanese** (`ExplainLanguage`). Inference uses `com.google.mlkit:genai-prompt` (`GenAiPrompt`); if AICore reports that the Gemini Nano model needs downloading, inference waits for an explicit tap on **Download**.
+- No headwords, context strings, or explanations are logged or written to disk, and transient state clears as soon as `AiActivity` closes.
 
 ## Translation
 
-The toolbar's Translate tool takes the same text as the AI button (the selection, or the whole
-field up to 2,000 characters; refused in the same fields) and opens a panel in the keyboard's place.
+The toolbar's **Translate** tool accepts the same text selection (or whole field up to 2,000 characters, subject to the same sensitive-field and incognito guards) and opens an inline panel in place of the key area:
 
-| Step | What happens |
+| Stage | Behavior |
 |---|---|
-| Languages | From and To rows of Chinese, English and Japanese. The text's language is guessed (`TranslateLang.guess`: kana → Japanese; more Chinese characters than Latin words → Chinese; otherwise English) and the target is English, or Chinese from English; picking the language already on the other row swaps them |
-| Models | ML Kit's translation needs a model per language (about 30 MB) and English as the pivot of every pair without it, so Chinese ↔ Japanese is two translations through English. A missing model is never downloaded by itself: the panel says the models come from Google (ML Kit) and their size, and downloads only on Download, over any network |
-| Preview | The original stays above the translation; the field changes only on Replace, which checks the original range still holds the original text (otherwise the translation is copied, as for writing help) and offers Undo. Copy copies it |
-| Storage | The text lives only in the open panel; nothing is logged or stored. Settings → Writing help lists the downloaded models with Delete while AI is on |
+| Language pair | Source and target rows offer Chinese, English, and Japanese. Source language is inferred automatically (`TranslateLang.guess`: kana → Japanese; more Han characters than Latin words → Chinese; otherwise English), defaulting target to English (or Chinese when source is English). Selecting the opposite row's active language swaps the pair |
+| On-device models | ML Kit uses one ~30 MB model per language and pivots non-English pairs through English (`Chinese ↔ English ↔ Japanese`). Missing models never download automatically: the panel discloses Google (ML Kit) and approximate size first, downloading only on **Download**. Downloaded models can be deleted at any time in **Settings › Writing help** |
+| Preview, Replace & Undo | Original text stays visible above the translation. Field replacement runs the same field-identity, privacy, and unchanged-span verification as Writing Help and offers **Undo** on the candidate bar; **Copy** copies the result to the clipboard |
+| Memory scope | Source and translated strings exist only while the panel is open and are never logged or saved to storage |
 
-Known limits: ML Kit's Chinese output is Simplified, whatever the keyboard's script; Chinese ↔
-Japanese quality depends on the English pivot: in a ten-sentence check on 2026-11-13, seven of ten were usable; place names, words whose English reading is ambiguous (十分) and time expressions went wrong (`upstream.md`). ML Kit's own diagnostics for translation (its
-languages, Firebase Installations and Remote Config) are in `upstream.md`.
+Known ML Kit translation limitations: Chinese output is always Simplified Chinese regardless of the keyboard's active script setting, and Chinese ↔ Japanese translations pass through an English pivot, which can lose nuance on ambiguous homographs or proper nouns ([upstream.md](upstream.md#ml-kit)).
 
 ## Failures
 
-| Failure | When |
+| Category | Condition |
 |---|---|
-| Unavailable | No Gemini Nano, an incompatible AICore, a needed system update, no disk space |
-| Background | AICore refused a request from the background |
-| Busy, quota | AICore is busy, or Android's per-app battery quota ran out |
-| Too long | The request was over the token limit |
-| Filtered | AICore declined the text (read from its message; beta1 has no code for it) |
-| Failed | Anything else |
-
-ML Kit GenAI proofreading and rewriting are at `1.0.0-beta1`, their latest release; the
-background and quota cases have no error code there and are read from the message.
+| Unavailable | Device lacks Gemini Nano / AICore support, requires an OS or AICore update, has an unlocked bootloader, or is out of storage |
+| Background | AICore rejected a request because the activity lost foreground focus |
+| Busy / Quota | AICore is serving another request or Android's per-app battery/inference quota is temporarily exhausted |
+| Too long | Input exceeded the single-segment token limit |
+| Filtered | AICore safety filters declined the input or response |
+| Failed | Any other runtime or transport error |

@@ -1,44 +1,47 @@
 # Kotomo 文档
 
-**这些文档是代码的权威描述。** `doc/en-us/` 是源；`doc/zh-cn/` 逐文件镜像它。计划与未完成的工作不写在这里；计划进行期间
-只存在于仓库的 `PLAN.md` 中。
+Kotomo 是面向 **Android** 的本地优先中英日三语输入法，由 Kotlin 输入法服务、自定义 Canvas 键盘界面与 Jetpack Compose 设置应用，配合基于 [librime](https://github.com/rime/librime)、[Mozc](https://github.com/google/mozc)、AOSP LatinIME 原生建议核心及 [OpenCC](https://github.com/BYVoid/OpenCC) 的 C++ 混合输入协调层构建而成。
 
-Kotomo 是一款面向中文、英文和日文的 Android 输入法。拼音、英文和日语罗马字在同一个键盘中输入；混合模式下，同时包含三种
-语言的连续输入串按整句转换。Kotlin 负责输入法服务、键盘和设置应用；经 JNI 调用的 C++ 引擎负责混合输入协调层，其下是
-librime（中文）、Mozc（日文）、AOSP LatinIME 的建议引擎（英文）和 OpenCC。
+`doc/en-us/` 为英文源文档，`doc/zh-cn/` 为结构完整对应的简体中文文档。
 
-| 文档 | 内容 |
-|---|---|
-| [decisions.md](decisions.md) | 架构决定记录：决定了什么、为什么，以及什么情况会重新讨论 |
-| [upstream.md](upstream.md) | 上游契约与特殊行为：各引擎、Android 输入法平台、ML Kit、数据集 |
-| [settings-format.md](settings-format.md) | 设置文件：键、默认值、版本，以及键盘如何读取 |
-| [ai.md](ai.md) | 写作助手：用 Gemini Nano 校对与改写、交接流程、遵循的规则 |
-| [clipboard.md](clipboard.md) | 剪贴板历史：记录什么、加密文件、验证码、快捷输入条 |
-| [dictionaries.md](dictionaries.md) | 词库：来源与优先级、读音、导入与导出、带版本的文件、词库包与在线目录 |
-| [engine-contract.md](engine-contract.md) | 引擎 ↔ 应用契约：一个外观类、每键一次 JNI、带版本的快照、过期的更新、协调层怎样调用各引擎 |
-| [lexicon-format.md](lexicon-format.md) | 编译后的跨语言词库（`cross.klx`）与静态搭配索引（`collocations.kcol`）：怎样构建、二进制布局、怎样读取与检查 |
-| [third-party.md](third-party.md) | 复用的代码、数据与素材，许可证与义务；设计致谢 |
-| [platform-notes.md](platform-notes.md) | 各设备与 Android 版本上已实现与已验证的内容、关卡状态 |
-| [development.md](development.md) | 环境、命令、开发流程 |
-| [translation-guide.md](translation-guide.md) | 镜像规则与术语表 |
-| [version-history.md](version-history.md) | 各版本及其使用的上游版本 |
-| [functions/INDEX.md](functions/INDEX.md) | 各模块与各文件的职责和关键声明 |
+## 使用指南与开发参考
 
-## 上游版本
-
-Kotomo 跟随每个上游的最新发行版，并以提交号锁定；`build-lock.json` 记录每次构建实际使用的版本。下表为
-最近一次检查（2026-12-23）时的最新版本。
-
-| 组件 | 策略 | 最近检查时的最新版本 |
+| 文档 | 面向读者 | 内容概览 |
 |---|---|---|
-| librime | 最新 GitHub 发行版 | 1.19.0 |
-| Mozc | 最新标签（Mozc 不发布 GitHub Releases） | 3.35.6354 |
-| OpenCC | 最新 GitHub 发行版 | 1.4.2 |
-| 英文引擎：HeliBoard 维护的 AOSP LatinIME 原生代码 | HeliBoard 的最新发行版 | HeliBoard 4.2 |
-| Android 平台 | 最新稳定 API 作为 `compileSdk` 与 `targetSdk` | API 37（Android 17） |
-| Android Gradle Plugin、Gradle、Kotlin、NDK | 最新稳定版 | 9.5.3、9.9.4、2.5.0、r30（30.0.16248370） |
-| Compose BOM、Activity Compose、DataStore | 最新稳定版 | 2026.12.00、1.13.0、1.3.0 |
-| ML Kit GenAI 校对、重写与 Prompt；ML Kit 翻译、手写识别 | 最新版 | 1.0.0-beta1、1.0.0；17.0.3、19.0.0 |
-| JMdict（经 jmdict-simplified）、Unihan、CLDR | 最新发布版 | 3.6.2+20261221203755；Unicode 18.0.0；CLDR 49 |
-| CC-CEDICT | MDBG 最新导出 | 2026-12-23T06:21:29Z |
-| Noto Emoji、Twemoji | 最新发行版 | v2026-09-24-unicode18_0；17.0.3 |
+| [user-guide.md](user-guide.md) | 一般用户 | 下载安装、输入模式切换、混合模式整句输入、片段编辑、日语词典与活用变形、各语言工具、键盘布局、词库、剪贴板、设备端 AI 与备份同步 |
+| [dictionaries.md](dictionaries.md) | 用户与开发者 | 词库优先级分层、词条与读音校验、TSV/CSV/JSON/Rime 导入导出、密码加密保护、在线词库包下载与分层 `.kdic` 日语参考词典 |
+| [clipboard.md](clipboard.md) | 用户与开发者 | 文本与图片剪贴板记录规则、Keystore 硬件密钥加密（`KCLP` / `KCLI`）、内容自动分类、验证码提取与等高快捷粘贴条 |
+| [ai.md](ai.md) | 用户与开发者 | 可选设备端 AI 隐私规则、前台 `AiActivity` 内存交接、Gemini Nano 校对/改写与日语词义解析、ML Kit 离线翻译 |
+| [backup.md](backup.md) | 用户与开发者 | `.kbak` 备份归档格式、可选密码封装、恢复预览与 Keystore 加密撤销快照（`KUND`）、自动文件夹备份与文件夹 / HTTPS WebDAV 同步 |
+| [settings-format.md](settings-format.md) | 开发者 | Preferences DataStore 键值与默认值、主题与主题库 JSON 结构、Emoji 样式文件、键盘记忆、生词本、已学习读法（`KLRN`）与直接启动 |
+| [engine-contract.md](engine-contract.md) | 开发者 | 引擎 ↔ 应用二进制契约（第 12 版）：请求命令、带版本号的候选快照、过期结果丢弃规则、协作式 Stage-1 取消与各引擎 C 函数表 |
+| [lexicon-format.md](lexicon-format.md) | 开发者 | 跨语言词库 `cross.klx`（`KOLX` v2）与静态搭配索引 `collocations.kcol`（`KCOL` v1）的构建流程、二进制布局、校验与内存映射读取 |
+| [decisions.md](decisions.md) | 开发者 | 架构决策记录（ADR-001 至 ADR-017）：引擎选型、动态库符号隔离、UI 框架分工、预编译方案、权限边界与存储加密 |
+| [platform-notes.md](platform-notes.md) | 用户与开发者 | 支持的 Android 设备形态与系统版本、系统能力集成细节、构建主机工具链要求、测试验证覆盖范围与当前已知限制 |
+| [upstream.md](upstream.md) | 开发者 | `librime`、Mozc、OpenCC、LatinIME、Android 输入法框架、ML Kit 与各词表数据源的已核实契约及集成细节 |
+| [third-party.md](third-party.md) | 用户与开发者 | 内置与按需下载的第三方开源代码、词典数据集、字体、许可证义务、来源合规审查与交互设计致谢 |
+| [development.md](development.md) | 开发者 | Linux、macOS 与 Windows（WSL2）构建环境要求、原生库与词库编译命令、转换语料评估、模拟器配置、发布签名与 CI 工作流 |
+| [translation-guide.md](translation-guide.md) | 贡献者 | `doc/en-us/` 与 `doc/zh-cn/` 的镜像结构规范、写作风格与中英术语对照表 |
+| [version-history.md](version-history.md) | 用户与开发者 | 历次版本发布说明及锁定的上游版本记录 |
+| [functions/INDEX.md](functions/INDEX.md) | 开发者 | 按包与模块组织的职责速查表及核心入口类型、函数索引 |
+
+## 当前锁定的上游版本
+
+Kotomo 跟随各上游引擎、Android 工具链与数据源的最新稳定版本，并通过 `build-lock.json` 与 `gradle/libs.versions.toml` 锁定提交号和校验哈希。
+
+| 组件 | 版本 | 权威定义位置 |
+|---|---|---|
+| librime | 1.19.0 | `build-lock.json`、`third_party/librime` |
+| Mozc | 3.35.6354 | `build-lock.json`、`third_party/mozc` |
+| OpenCC | ver.1.4.2 | `build-lock.json`、`third_party/opencc` |
+| 英文引擎（HeliBoard 维护的 AOSP LatinIME 核心） | HeliBoard v4.2 | `build-lock.json`、`third_party/heliboard` |
+| Boost（头文件） / LevelDB / marisa-trie / yaml-cpp | 1.93.0 / 1.23 / v0.3.1 / 0.9.0 | `build-lock.json` |
+| Android SDK（`compileSdk` / `targetSdk` / `minSdk`） | API 37.2 / 37 / 26 | `app/build.gradle.kts`、`build-lock.json` |
+| Gradle / Android Gradle Plugin / Kotlin / NDK | 9.9.4 / 9.5.3 / 2.5.0 / 30.0.16248370 | `gradle/libs.versions.toml`、`build-lock.json` |
+| Compose BOM / Activity Compose / DataStore | 2026.12.00 / 1.13.1 / 1.3.0 | `gradle/libs.versions.toml` |
+| ML Kit GenAI（校对与改写 / Prompt） | 1.0.0-beta1 / 1.0.0 | `gradle/libs.versions.toml` |
+| ML Kit（设备端翻译 / 手写笔迹识别） | 17.0.3 / 19.0.0 | `gradle/libs.versions.toml` |
+| JMdict（`jmdict-simplified`） | 3.6.2+20261221203755 | `build-lock.json` |
+| CC-CEDICT | 2026-12-23T06:21:29Z | `build-lock.json` |
+| Unicode / Unihan / CLDR（`cldr-json`） | 18.0.0 / 49.0.0 | `build-lock.json` |
+| Noto Color Emoji / Twemoji | v2026-09-24-unicode18_0 / 17.0.3 | `app/src/main/java/com/yuanzhe/kotomo/ime/EmojiStyles.kt`、`third-party.md` |

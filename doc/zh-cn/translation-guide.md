@@ -1,142 +1,106 @@
 # 翻译指南
 
-## 1. 范围
+## 1. 适用范围
 
-`doc/en-us/` 是权威来源。`doc/zh-cn/` 逐文件镜像它；任何文档改动都在同一提交中同时更新两者。界面字符串放在
-Android 字符串资源中（英文、简体中文、繁体中文和日文），不在这里。`PLAN.md` 用中文撰写，不做镜像。
+`doc/en-us/` 为权威英文源文档目录，`doc/zh-cn/` 为其完整对应的简体中文镜像目录。任何文档修改必须在同一提交中同步更新两侧。应用界面文案单独存放在 Android 字符串资源目录（`app/src/main/res/values*/strings.xml`，覆盖英文、简体中文、繁体中文与日文）中。
 
-## 2. 结构一致
+## 2. 结构镜像规范
 
-两棵目录树包含相同的文件，标题层级、表格行数和代码块一致；代码块逐字节相同。`java tool/CheckDocs.java`
-会检查这些规则，并检查本地链接。
+`doc/` 下的每个语种目录必须拥有完全一致的 Markdown 文件列表、顺序与层级完全相同的标题、行数完全一致的表格，以及逐字节完全一致的围栏代码块（` ``` `）。`java tool/CheckDocs.java` 会在本地门禁与 CI 中自动强制核查结构一致性与全仓相对链接有效性。
 
 ## 3. 不翻译的内容
 
-代码、命令、路径、配置键和标识符；阶段、关卡、技术验证和测试编号（`P0`、`G1`、`S3`、`T01`）；状态值（`PASS`、
-`FAIL`、`BLOCKED`、`NOT_RUN`）；版本号；API、格式和数据集名称（JNI、NDK、`InputMethodService`、`EditorInfo`、
-`InputConnection`、AICore、ML Kit、Gemini Nano、Unicode、CLDR、JMdict、Unihan、WebDAV、JSON）。产品、项目和公司
-名称按其所有者的写法保留（Kotomo、librime、Rime、Mozc、OpenCC、Gboard、SwiftKey）；有通行中文名称的产品在中文文本中
-使用中文名称（玛嗒玛嗒、微软拼音、搜狗输入法）。
+源代码、终端命令、文件路径、DataStore/JSON 配置键名、Kotlin/C++/Java 标识符、二进制魔数（`KOLX`、`KCOL`、`KJPD`、`KDIC`、`KCLP`、`KCLI`、`KLRN`、`KUND`）、版本号、系统接口与标准名称（`JNI`、`NDK`、`InputMethodService`、`EditorInfo`、`InputConnection`、`AICore`、`ML Kit`、`Gemini Nano`、`Unicode`、`CLDR`、`JMdict`、`Unihan`、`Yomitan`、`WebDAV`、`JSON`）以及项目与上游专有名称（`Kotomo`、`librime`、`Rime`、`Mozc`、`OpenCC`、`HeliBoard`、`Gboard`、`SwiftKey`）始终保留原文。拥有公认中文名称的产品在中文正文中使用其通用中文名（`玛嗒玛嗒`、`微软拼音`、`搜狗输入法`）。
 
-## 4. 风格
+## 4. 写作风格
 
-使用简明的短句。中文使用全角标点；只在有助于阅读时在中文与拉丁字母之间加空格。输入模式称为中文、英文、日文和混合。
+面向一般用户与外部开发者编写清晰、自然、地道的现代中文技术文档，避免生硬的逐词机翻腔。中文正文使用标准全角标点，在中文与行内拉丁字母或数字之间按需保留空格以提升可读性。五种输入模式统一译为**混合**（`Mixed`）、**中文**（`Chinese`）、**日文**（`Japanese`）、**英文**（`English`）与 **PC**（`PC`）。
 
-## 5. 术语表
+## 5. 中英术语对照表
 
 | English | 简体中文 |
 |---|---|
+| user guide | 用户指南 |
 | input method (IME) | 输入法（IME） |
 | input mode | 输入模式 |
 | Mixed mode | 混合模式 |
 | PC layout / PC keys | PC 布局 / PC 按键 |
-| modifier key (latched, locked, held) | 修饰键（锁住下一键、锁定、按住） |
-| host system (the computer typed to) | 主机系统（要输入的电脑） |
+| modifier key (latched, locked, held) | 修饰键（单次锁定、持续锁定、按住） |
+| host system (target computer) | 目标主机系统 |
 | smart quotes | 智能引号 |
-| auto-pairing (brackets) | 成对补全（括号） |
-| raw input (the letters typed) | 输入串 |
-| composition (typed, not yet committed) | 组合（未上屏内容） |
-| commit | 提交（上屏） |
-| candidate | 候选 |
+| auto-pairing (brackets) | 括号成对补全 |
+| raw input (typed letters) | 原始输入串 |
+| composition (uncommitted text) | 组合串（未上屏内容） |
+| commit | 上屏（提交） |
+| partial prefix commit | 前缀分段上屏 |
+| candidate | 候选词 |
 | candidate bar | 候选栏 |
-| first candidate | 首选 |
+| first candidate | 首选词 |
 | whole-sentence conversion | 整句转换 |
-| segment (of a sentence candidate) | 片段 |
+| segment / piece (of a sentence) | 片段 |
 | bunsetsu | 文节 |
+| pinned span (`FIXED_VALUE`) | 固定片段（`FIXED_VALUE`） |
+| boundary hint | 分词边界提示 |
+| particle | 助词 |
 | reading | 读音 |
+| pitch accent / pitch nucleus | 音调高低 / 声调核 |
+| Japanese reference dictionary | 日语参考词典 |
+| vocabulary bookmarks | 生词本 |
+| conjugation / politeness register | 活用变形 / 敬体层级 |
+| honorific language (keigo) | 敬语 |
+| grammar patterns | 语法句型 |
 | conversion | 转换 |
 | cross-language candidate | 跨语言候选 |
-| cross-language lexicon | 跨语言词库 |
+| cross-language lexicon (`cross.klx`) | 跨语言词库（`cross.klx`） |
+| static collocation index (`collocations.kcol`) | 静态搭配索引（`collocations.kcol`） |
 | candidate lattice | 候选网格（lattice） |
-| decoder | 解码器 |
-| language model | 语言模型 |
-| fuzzy pinyin / fuzzy match | 模糊音 / 模糊匹配 |
-| fuzzy-pinyin rule (one switch) | 模糊音规则 |
-| deploy (librime data) | 部署 |
+| proposer | 候选提议器 |
+| stateful beam decoder | 状态化束搜索解码器 |
+| score calibration | 分数校准 |
+| finishing (per target language) | 目标语言收尾转换 |
+| target language | 目标语言 |
+| engine ↔ app contract | 引擎 ↔ 应用契约 |
+| facade | 外观类（Facade） |
+| C function table | C 函数表 |
+| snapshot / generation / stage | 快照 / 代号（generation） / 阶段（stage） |
+| refine / cooperative cancellation | 细化（Stage 1） / 协作式取消 |
+| fuzzy pinyin / fuzzy-pinyin rule | 模糊音 / 模糊音规则 |
+| Japanese fuzzy-kana rule | 日语模糊假名规则 |
+| deploy (`:deploy` process) | 部署（`:deploy` 独立进程） |
 | prebuilt data | 预编译数据 |
-| key-proximity correction | 按键纠错 |
+| key-proximity correction | 按键邻近纠错 |
 | autocorrect | 自动纠错 |
-| next-word prediction | 下一词预测 |
-| dictionary (lexicon) | 词库 |
-| user dictionary | 用户词库 |
-| dictionary pack | 词库包 |
-| catalog (online dictionaries) | 目录 |
-| import preview | 导入预览 |
-| rollback | 回滚 |
-| personal learning | 个人学习 |
+| next-word prediction | 下一词联想 |
+| dictionary / user dictionary / dictionary pack | 词库 / 用户词库 / 词库包 |
+| import preview / rollback | 导入预览 / 回滚 |
+| personal learning / learned reading | 个人学习 / 已学习读法 |
+| decayed strength (30-day half-life) | 时间衰减强度（30 天半衰期） |
+| Keep first / Rank lower / Never offer | 置顶优先 / 降低排序 / 不再提供 |
+| preceding context / language bias | 前文上下文 / 语言偏置 |
 | incognito mode | 无痕模式 |
+| Direct Boot (before first unlock) | 直接启动（首次解锁前） |
 | schema (Rime) | 方案（schema） |
 | double pinyin | 双拼 |
-| romaji | 罗马字 |
-| conjugation | 变形 |
-| honorific language (keigo) | 敬语 |
-| regional vocabulary | 地区用词 |
-| emoji style pack | Emoji 样式包 |
-| skin tone (emoji) | 肤色 |
-| Recents (emoji) | 最近使用 |
-| Hepburn romaji | 平文式罗马字 |
-| theme | 主题 |
-| toolbar | 工具栏 |
-| clipboard history | 剪贴板历史 |
-| quick phrase | 快捷短语 |
-| quick-paste strip | 快捷输入条 |
-| verification code | 验证码 |
-| pin (a clipboard item) | 固定 |
-| text field | 输入框 |
-| on-device AI | 设备端 AI |
-| proofreading / rewriting | 校对 / 重写 |
-| engine | 引擎 |
-| coordinator | 协调层 |
-| conversion corpus | 转换语料 |
-| latency budget | 延迟预算 |
-| spike | 技术验证（spike） |
-| phase / gate | 阶段 / 关卡 |
-| upstream | 上游 |
-| submodule | 子模块 |
-| patch | 补丁 |
-| backup / restore / sync | 备份 / 恢复 / 同步 |
-| design reference | 设计参考 |
-| acknowledgements | 致谢 |
-| architecture decision record (ADR) | 架构决定记录（ADR） |
-| lattice | 候选网格 |
-| edge (of the lattice) | 边 |
-| proposer | 提议者 |
-| decoder | 解码器 |
-| finishing (per target language) | 收尾 |
-| target language | 目标语言 |
-| cross-language | 跨语言 |
-| snapshot | 快照 |
-| generation (of a snapshot) | 代号 |
-| stage (of a snapshot) | 阶段 |
-| piece (of a candidate) | 片段 |
-| pinned span | 固定片段 |
-| boundary hint | 边界提示 |
-| particle | 助词 |
-| engine ↔ app contract | 引擎 ↔ 应用契约 |
-| facade | 外观类 |
-| line service | 行服务 |
-| function table (of an engine library) | 函数表 |
-| request (of the contract) | 请求 |
-| session (of the coordinator) | 会话 |
-| compiled lexicon | 编译后的词库 |
-| learned reading | 已学习的读法 |
-| preceding text | 前文 |
-| language bias | 语言偏置 |
-| candidate retrieval | 候选召回 |
-| reranking | 重排序 |
-| decayed count | 衰减后的计数 |
-| rank lower (a learned reading) | 降低排序 |
-| key correction | 按键纠错 |
-| refine (request of the contract) | 细化 |
-| later stage (of a snapshot) | 后一阶段 |
-| physical (hardware) keyboard | 外接物理键盘 |
-| handwriting; writing area | 手写；书写区域 |
-| stylus handwriting (write in any field) | 手写笔书写（在任意输入框书写） |
-| voice typing | 语音输入 |
-| on-device speech recognition | 设备端语音识别 |
+| 9-key / 12-key flick | 九宫格 / 十二键滑行（Flick） |
+| romaji / Hepburn romaji | 罗马字 / 平文式罗马字 |
+| regional vocabulary | 地区习惯用词 |
+| shared `中日` kanji script switching | `中日` 同形汉字字形切换 |
+| emoji style pack | Emoji 字体样式包 |
+| theme / theme library | 主题 / 主题库 |
+| toolbar / inline autofill | 工具栏 / 内联自动填充 |
+| clipboard history / quick phrase | 剪贴板历史 / 快捷短语 |
+| quick-paste strip / verification code | 快捷粘贴条 / 验证码 |
+| writing help / on-device AI | 写作助手 / 设备端 AI |
+| proofreading / rewriting / word explanation | 校对 / 改写 / 词义解析 |
+| physical (hardware) keyboard | 外接实体键盘 |
+| handwriting / stylus handwriting | 手写输入 / 手写笔直写 |
+| voice typing / on-device speech recognition | 语音输入 / 设备端语音识别 |
+| backup / restore / undo snapshot / sync | 备份 / 恢复 / 恢复撤销快照 / 同步 |
+| conversion corpus / frozen holdout | 转换语料库 / 冻结留出集（holdout） |
+| architecture decision record (ADR) | 架构决策记录（ADR） |
 
-## 6. 审阅清单
+## 6. 审校清单
 
-- 两棵目录树的文件、标题层级、表格和代码块一致。
-- 术语使用与术语表一致；新术语同时加入两棵目录树中的本术语表。
-- 链接在各自目录树中指向相同的文档。
+- `java tool/CheckDocs.java` 检查通过（`docs: ok`），两侧文件列表、各级标题层级、表格行数与代码块完全一致。
+- 中文行文自然流畅，术语与对照表保持一致，无生硬直译痕迹。
+- `doc/zh-cn/` 内的所有相对链接均准确指向 `doc/zh-cn/` 下的对应中文文档与章节锚点。

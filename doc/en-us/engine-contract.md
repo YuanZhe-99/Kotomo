@@ -1,262 +1,114 @@
 # Engine ↔ app contract
 
-How the app and the native engine talk: what goes in, what comes out, and how the mixed-input
-coordinator (`core/mixed/`) reaches the three engines. This is **contract version 12**
-(`kContractVersion` in `core/mixed/snapshot.h`, `Snapshot.VERSION` in `engine/Snapshot.kt`). Both
-sides exist: the engine side is `libkotomo_core.so` (`core/mixed/session.h`, `jni/core_jni.cc`),
-the app side is the facade `engine/Core.kt` with the decoder `engine/Snapshot.kt`. Mixed mode
-runs on it; Chinese, Japanese and English mode still call their engine's own facade
-(`engine/Rime.kt`, `Mozc.kt`, `English.kt`). The decisions behind it are ADR-008 and ADR-009
-(`decisions.md`).
+This document specifies the binary protocol between the Android app and the native mixed-input coordinator (`core/mixed/`, **contract version 12**: `kContractVersion` in `core/mixed/snapshot.h`, `Snapshot.VERSION` in `engine/Snapshot.kt`). The native side builds into `libkotomo_core.so` (`core/mixed/session.h`, `jni/core_jni.cc`); the Kotlin side lives in `engine/Core.kt` and `engine/Snapshot.kt`. Mixed mode runs entirely on this contract (and Japanese mode queries it for cross-language and fuzzy-kana proposals), while standalone Chinese, Japanese, and English modes also call their respective single-engine facades (`engine/Rime.kt`, `Mozc.kt`, `English.kt`). For the architectural rationale, see [decisions.md](decisions.md#adr-008-where-the-coordinator-lives) and [ADR-009](decisions.md#adr-009-the-snapshot-format).
 
 ## Shape
 
-- One Kotlin facade over one native library, called only on the engine thread. The coordinator is
-  that library; it reaches librime, Mozc and the English core through plain C functions of those
-  libraries, so one key is one JNI crossing whatever the number of engines it asks.
-- In: one request, a key or a command with the generation the app counts, encoded as bytes. Out:
-  one snapshot, encoded as bytes. No JSON and no per-candidate JNI calls.
-- The engine holds the composition between requests: the letters and delimiters typed, where each
-  key was touched, the options and the context.
-- Nothing in the contract learns. A selection only says what to commit; learning happens on
-  commit, in a later call, and never for a sensitive field.
+- **Single JNI crossing per key**: One Kotlin facade wraps `libkotomo_core.so` and runs exclusively on the dedicated engine thread. The coordinator queries `librime`, Mozc, and the English suggestion core in-process through plain C function tables, so a keystroke crosses JNI once regardless of how many engines participate.
+- **Compact binary framing**: Every call sends one binary request (a key event or session command tagged with an app-incremented `generation`) and receives one self-contained binary snapshot. Neither JSON nor per-candidate JNI calls exist on the key path.
+- **Stateful native session**: The native `Session` owns the active composition between calls — typed letters and boundary delimiters, per-key touch coordinates, mode options, preceding context, active segment locks, one-level commit undo state, and incremental caches.
+- **Stateless with respect to learning writes**: Candidate selection reports what text to commit without mutating persistent learning state inside the coordinator; the app records confirmed commits only when the target field permits personalization and pushes cost adjustments via `learn` / `learn batch`.
 
 ## Input: the request
 
-All integers are little-endian. A string is a `u16` byte length followed by UTF-8 bytes.
+All integers are little-endian. Strings are encoded as a `u16` byte length followed by raw UTF-8 bytes.
 
 | Field | Type | Meaning |
 |---|---|---|
-| magic | 2 bytes | `KR` |
-| version | u16 | the contract version; the engine refuses any other |
-| generation | u64 | the app's count of keys and commands; the snapshot returns it |
-| command | u8 | one of the codes below |
-| fields | | the command's own, in the order listed |
+| `magic` | 2 bytes | `"KR"` |
+| `version` | `u16` | Contract version (`12`); any other version is rejected |
+| `generation` | `u64` | Monotonic request counter maintained by the app and echoed in the returned snapshot |
+| `command` | `u8` | Command opcode (`0`–`15` below) |
+| `fields` | variable | Command-specific payload in the exact order below |
 
 | Code | Command | Fields | Effect |
 |---|---|---|---|
-| 0 | set | string: the composition | replaces the whole composition (a mode switch hands its letters over); cut at 256 bytes |
-| 1 | key | u32 code point; i16 x, i16 y: the touch in the English engine's 1000 × 600 layout space, −1 for none | appends a letter, or a space or apostrophe as a boundary hint; any other character and a key past 256 bytes change nothing |
-| 2 | backspace | — | deletes the last character |
-| 3 | clear | — | drops the composition without committing |
-| 4 | options | u8 level (0 conservative, 1 balanced, 2 aggressive); u8 switches; u8 targets; i8 × 3 weights for Chinese, Japanese, English; u16 Japanese fuzzy rules | the switches' bits: 0 pinyin → Japanese, 1 English → Japanese kanji words, 2 English → katakana, 3 cross-language words inside a longer composition (off: only as the whole composition), 4 the field must leave no trace (Mozc converts incognito), 5 abbreviated pinyin: a syllable may be typed by its initial alone anywhere in the composition (version 7). The targets' bits name the languages candidates may be written in: 0 Chinese, 1 Japanese, 2 English; Mixed mode sets all three, Japanese mode only Japanese and takes the cross-language candidates (version 3). A weight says how far the person moved that language's weight from its default, −100…100; each point is worth 40 cost units for that language's candidates. The Japanese fuzzy rules' bits (version 8, all clear by default; an unknown bit is refused): 0 long vowel, 1 small っ, 2 ん, 3 voiced (か/が, さ/ざ, た/だ, は/ば), 4 semi-voiced (は/ぱ, ば/ぱ), 5 small ゃ ゅ ょ, 6 じ/ぢ and ず/づ, 7 ら行 for な行 or だ で ど, 8 ひ/し, 9 loanword spellings, 10 romaji l for r, 11 romaji cu for つ |
-| 5 | context | string of text before the composition | Updates the session's in-memory context window (preserving locks and undo). `AnalyzeContextBias` runs a decayed token-level language estimator (decay 0.65, comma 0.45, prior 0.6, cap 2600, conservative scale 0.35; trailing spaces preserve the window, sentence-ending punctuation resets it, short uppercase acronyms are down-weighted by 0.25). `Coordinator` scales that bias by non-cross whole-sentence ambiguity (tapering off at cost gap 4500–7500) so unambiguous inputs stay in their original language, and adds static collocation lift (`collocations.kcol`, up to 6500) or English bigram lift (up to 2000) on the first unlocked piece. Never sets `kLearned` and never overwrites saved manual weights. Ignored and cleared while incognito. |
-| 6 | select | u64: the generation of the snapshot on screen; u8: the stage (0 or 1, version 11); u16: a candidate's index in it | commits that candidate: the snapshot's commit field holds its text and the composition empties when it covers the whole composition (bit 3 of flags set). For a prefix candidate with bit 3 clear (version 9), only the consumed prefix is dropped and the remaining composition converts afresh. When the engine's last generation is another one, that stage was not retained, or the stage has no such candidate, nothing is committed |
-| 7 | alternatives | u16 begin, u16 end: a byte range of the composition | changes nothing; the snapshot's candidates stand for that span alone, in every language, and its focus fields name the span. A span that is empty, runs past the composition or cuts a locked piece gets the ordinary snapshot |
-| 8 | lock | u64: the generation of the alternatives snapshot; u16: a candidate's index in it, or 0xffff for the letters as typed | locks the span to that reading: the rest converts around it, every candidate holds the locked piece and no later conversion rewrites it. When the engine's last snapshot is another one, is not an alternatives snapshot or has no such candidate, nothing is locked |
-| 9 | restore | — | drops every lock; the raw input converts afresh |
-| 10 | commit prefix | u64: the generation of the snapshot on screen; u8: the stage (0 or 1, version 11); u16: a candidate's index in it; u16 end: a byte offset of the composition | commits that candidate's pieces that end at or before the offset, which must be a piece boundary inside the composition; the rest stays composed and keeps its locks, moved to the new offsets. Otherwise nothing is committed |
-| 11 | undo | — | takes back the last commit (select or commit prefix): the composition and its locks return. One level only, and a key or a set after the commit ends it. The app removes the committed text from the field |
-| 12 | learn | string: letters typed, lower case, without delimiters; string: the text they were read as; i16 adjust | sets what the person's history adds to that reading's cost: negative for a reading chosen before, positive for a demoted one, 32767 for one that is never offered, 0 to forget it; both strings empty forgets everything. A candidate's cost moves by its whole input's reading and, when it has several pieces, by each piece's that is not locked. The engine keeps the table in memory only (the app owns the versioned file, `settings-format.md`) and ignores it while the incognito switch is set |
-| 13 | refine | — (the generation is that of the snapshot to refine) | changes nothing; answers with the full list for the composition as stage 1 of that generation. Asked after a snapshot that set `more` |
-| 14 | lock text | u16 begin, u16 end: a byte range on whole-letter boundaries inside the composition; string: the locked surface text; string: optional hiragana reading; u8 target language (0, 1, 2) | locks the span `[begin, end)` to the supplied surface text, optional hiragana reading, and target language (version 10); the remaining composition converts around it without rewriting the locked piece. Ignores partial overlaps with existing locks or non-letter boundaries |
-| 15 | learn batch | u8 `clear_first` (0 or 1); u16 `count` (≤ 4096); then `count` entries: string `input`, string `chosen`, i16 `adjust`, u8 `flags` (bit 0 recallable, bit 1 pinned, bit 2 `raw_pattern` active), i8 `target` (−1..2), i8 `typed` (−1..2), i8 `origin` (−1..5), string `raw_pattern`, string `reading` | applies a batch of learned-reading updates to the sorted `PersonalIndex` in one JNI crossing (version 12, `T15-L01`). `adjust == 0` removes an entry; `clear_first == 1` wipes the index first. When the composition is empty, both `learn` and `learn batch` return an empty snapshot immediately without calling any engine |
+| `0` | `set` | `string` composition | Replaces the entire composition (for example when switching modes mid-composition), truncated at 256 bytes; drops active locks and undo state |
+| `1` | `key` | `u32` code point; `i16` `x`, `i16` `y` (`1000 × 600` QWERTY space, `−1` when absent) | Appends an ASCII letter or a boundary hint (`' '` or `'\''`); non-composable characters or inputs past 256 bytes leave the session unchanged |
+| `2` | `backspace` | — | Deletes the last byte/character of the composition (dropping only the trailing lock if Backspace enters a locked span) |
+| `3` | `clear` | — | Clears the composition, locks, and native undo record without committing |
+| `4` | `options` | `u8` level (`0` conservative, `1` balanced, `2` aggressive); `u8` switches; `u8` targets; `i8 × 3` weights (ZH, JA, EN in `−100..100`, `40` cost units/pt); `u16` Japanese fuzzy mask | Switch bits: `0` pinyin → Japanese, `1` English → Japanese kanji, `2` English → katakana, `3` cross-language inside sentences, `4` incognito / no-trace mode, `5` abbreviated pinyin initials. Target bits: `0` Chinese, `1` Japanese, `2` English. Japanese fuzzy mask bits `0..11`: long vowel, small `っ`, moraic `ん`, voiced, semi-voiced, small `ゃ/ゅ/ょ`, `じ/ぢ` & `ず/づ`, `ら` for `な/だ`, `ひ/し`, loanword variants, `l` as `r`, `cu` for `つ` (unknown bits rejected) |
+| `5` | `context` | `string` preceding text | Updates the session's in-memory preceding-text window without disturbing locks or undo; ignored and cleared while incognito bit `4` is set |
+| `6` | `select` | `u64` snapshot generation; `u8` stage (`0` or `1`); `u16` candidate index | Commits the chosen candidate from the retained Stage-0 or Stage-1 snapshot of that generation: whole-input candidates (`flags` bit `3` set) empty the composition, while prefix candidates (`flags` bit `3` clear) consume only the prefix and re-convert the remainder. Mismatched generations or indices commit nothing |
+| `7` | `alternatives` | `u16` `begin`, `u16` `end` | Non-mutating span query: returns cross-engine candidates covering `[begin, end)` alone and populates `focus begin` / `focus end` (invalid or lock-splitting spans return the normal whole-composition snapshot) |
+| `8` | `lock` | `u64` alternatives generation; `u16` candidate index (`0xffff` = raw typed letters) | Locks the focused span from the preceding `alternatives` snapshot to the chosen piece; unlocked spans convert around it without rewriting confirmed pieces |
+| `9` | `restore` | — | Clears all segment locks and re-converts the raw input |
+| `10` | `commit prefix` | `u64` snapshot generation; `u8` stage (`0` or `1`); `u16` candidate index; `u16` `end` | Commits the candidate's pieces ending at or before piece boundary `end`; remaining input stays composed with surviving locks shifted to new byte offsets (preserving inter-word English spaces) |
+| `11` | `undo` | — | Restores the composition and segment locks from the immediately preceding `select` or `commit prefix` (single-level; cleared by subsequent `key`, `set`, `clear`, or incognito transitions) |
+| `12` | `learn` | `string` normalized input; `string` surface text; `i16` cost adjustment | Adjusts one reading in the in-memory `PersonalIndex` (negative = promoted, positive = demoted, `32767` = blocked, `0` = remove; both strings empty clears all). Ignored while incognito |
+| `13` | `refine` | — (`generation` names the Stage-0 snapshot to refine) | Non-mutating Stage-1 expansion for a snapshot that returned `more = 1`; reuses Stage 0's unlocked prefix lattice and emits up to 2,000 candidates |
+| `14` | `lock text` | `u16` `begin`, `u16` `end`; `string` surface; `string` hiragana reading; `u8` target (`0..2`) | Locks whole-letter span `[begin, end)` directly to an explicit surface, optional kana reading, and target language (used by Japanese inflection and `中日` script conversion) |
+| `15` | `learn batch` | `u8` `clear_first` (`0`/`1`); `u16` `count` (`≤ 4096`); `count` entries of `(input, chosen, i16 adjust, u8 flags, i8 target, i8 typed, i8 origin, raw_pattern, reading)` | Applies up to 4,096 learned-reading updates to `PersonalIndex` in a single JNI crossing (`flags`: bit `0` recallable, bit `1` pinned, bit `2` `raw_pattern` active). Returns an empty snapshot immediately without querying engines when the composition is empty |
 
-Every request is answered with a snapshot of the composition it leaves. A request the engine
-cannot decode (another version, an unknown command, level or switch bit, a weight out of range, a
-truncated or overlong buffer) gets no snapshot and changes nothing. A composition the coordinator
-cannot convert (no letters, or characters other than letters and delimiters) gets a snapshot with
-the composition and no candidates.
+Malformed requests (wrong magic or version, unknown opcode/flags, out-of-range weights, truncated or trailing bytes) return no snapshot and mutate nothing.
 
-The app tracks up to 32 UTF-16 units before the cursor in memory (`ContextTracker`, seeded once
-from `EditorInfoCompat.getInitialTextBeforeCursor` on `onStartInputView`, updated on commit and
-undo, and wiped on cursor jumps, field changes, or when `mayPersonalize` is false) with zero
-per-key `getTextBeforeCursor` IPC calls (`T09-C01`). Prefix commits push the updated context so the
-remaining composition immediately reflects it; `clear` leaves the prior field context in the session
-until replaced or reset. `Coordinator::Convert` looks up `PersonalIndex::ForInput` in `O(log N + k)` before Stage-0
-truncation, recalls up to 4 verified whole-word entries (`kLearnRecallable` / `kLearnPinned`) that
-pass target, cross-language, `raw_pattern`, and lock checks, anchors their cost to the best
-same-language whole sentence (so linear rank penalties cannot bury them), and applies the same
-anchor in Stage 1 so Stage 0 and Stage 1 stay aligned (`T10-L02`).
+### Context, Personal Recall, Privacy, and Two-Stage Refinement
 
-**Privacy isolation (T12-C01, T12-C02).** The app computes one `mayPersonalize` gate
-(`!sensitive && !incognito && !direct && !locked`, where `incognito` includes per-app opt-out
-`appSettings.value.incognito`). Both `mixedOptions` and `japaneseOptions` pass that effective
-`incognito` flag to the coordinator. In the native `Session`, `options` with `incognito` set
-clears both the stored context and the pending undo state, `context` requests received while
-incognito are discarded, `Biased()` ignores `context_` while incognito, and exiting incognito
-never reuses a previous context.
-
-Locks belong to the composition. Typing on keeps them, set and clear drop them, and a backspace
-that reaches into the last locked piece drops that lock alone. One level of undo is supported.
-Both `clear` and switching to incognito drop the native undo record (`T12-C03`), and the app
-binds its undo record to the current field serial so Backspace in a new field never restores a
-previous field's composition.
-
-A composition of sixteen letters or more is answered in two stages. The snapshot of a key, a
-backspace or a set holds only the best sentence of each target language, without key
-corrections, and sets `more`; a refine request then returns the full list for the same
-generation as stage 1, which replaces stage 0 by the rule under "Stale updates". The app asks for
-it as a separate job on the engine thread and skips it when a newer key is already waiting, so
-typing never waits for the later stage. A shorter composition is answered with its candidates
-at once, at most twenty of them and the six best conversions librime has for a whole-input
-pinyin run; when that list was cut short the snapshot sets `more` too, and the refine request
-returns every candidate found: all of librime's conversions of the run in librime's order (up
-to 1500, each 2500 units dearer than the one before, so the other languages' candidates stand
-among the first of them), up to 2000 candidates in all. `yu` lists six Chinese characters at
-once and some six hundred after the refine request, the ones Chinese mode pages through. Whole
-candidates must reach the run's end; when Chinese is a target language, leading non-fuzzy
-complete pinyin syllables (without locks, outside the 16-letter Stage 0 fast path) also add
-syllable-aligned prefix candidates (`flags` bit 3 clear, covering 2–3 syllable non-composed phrases
-and 1st-syllable characters). A prefix never cuts inside a syllable (`shijian` never yields 实际).
-The starting cost puts prefixes after the best whole candidates, and after personal adjustments are
-applied every prefix candidate is clamped to at least the best whole-input candidate's cost plus
-`chinese_prefix_margin` so a learned or pinned prefix cannot overtake a whole sentence (`T09-P01`). Explicit
-selection commits the prefix and keeps the remainder composing. Committing with punctuation when
-only a prefix matched appends the unconsumed remainder before the punctuation so no letters are lost.
-The remainder can request refinement through `more`. A span lookup always clears `more`. With an
-English multi-word candidate, `commit prefix` preserves the spaces inserted by `FinishEnglish`
-between committed pieces and before the remaining piece, so staged commits match a single whole
-commit (`T09-P02`). While one composition is typed the engine caches both span engine answers
-(`CachedEngines`) and invariant prefix lattice edges (`LatticeCache`, `T15-Q01`): appending a key
-reuses prefix edges and proposes only spans touching the new tail, backspace truncates without
-re-proposing the prefix, and Stage-1 `refine` reuses Stage 0's unlocked lattice with zero proposer
-calls. Both caches drop once the composition is empty. When a newer key arrives while a Stage-1
-`refine` pass is already running on the engine thread, the app signals `Core.cancel()`
-(`nativeCancel`, a lock-free atomic epoch bump synchronized only against `close()`) so `refine`
-aborts cooperatively between paths and engine calls and returns an empty sentinel (`stage = 1`,
-`more = true`) without mutating Stage-0 state.
-
-A key that arrives with a touch position near the edge of its key (within 50 units of being as
-close to a neighbouring key: the outer quarter of the key on that side) also gets the composition read with that neighbour: the best
-candidate of at most two such readings is added, marked fuzzy, with a penalty starting at 2500.
-`AddKeyCorrections` keeps an existing first candidate ahead of a correction, and inserts the raw
-typed spelling at index 0 when the original spelling produced no candidates so a correction never
-hijacks slot 0. Blocks and learned adjustments for corrections are checked under the original
-composition rather than the neighboring spelling (`T08-P01`). Keys without a position convert as typed.
-
-A last syllable that is still being typed converts too, so the candidates do not vanish between
-two keys. In a Chinese sentence the last letters may be an unfinished pinyin syllable (`shur`,
-`zhongg`): librime completes it as it does in Chinese mode, at 2500 units more. In a Japanese
-sentence the last one to three letters that begin a kana without finishing one (`r`, `ky`) stay
-as typed after the converted sentence, as a piece of origin 5 whose reading is those letters, at
-3000 units; they never follow an English word and never are the whole composition. An unfinished
-syllable is read only at the end of the composition. Before the end a syllable may be
-abbreviated to its initial (`tq` → 天气, `woxhni` → 我喜欢你) while the abbreviated-pinyin
-switch is on, at the same 2500 units per initial; an initial is not read that way where its
-letters go on to spell a whole syllable (`n` of `nai`), so full pinyin never splits into
-initials.
-
-The Japanese fuzzy rules of the options request add readings a person who mistypes or mishears
-a word may have meant (`core/mixed/fuzzy_kana.h`). A romaji rule respells one kana (`cu` → つ,
-`la` → ら). A kana rule rewrites the reading of a span of two to six kana at one or two places
-(`ときょ` → `とうきょう`, `わだし` → `わたし`) and the span becomes one more edge for every such
-reading that is a key of Mozc's dictionary, so a rule never proposes what is no word. One rule
-makes one reading: rules that share a kana do not chain (は/ば does not bring は/ぱ), though a
-respelled romaji may be what a kana rule starts from (`lamen` → らめん → らーめん). A fuzzy
-edge costs what the span costs as typed plus 1500 units, and Mozc's cost of the sentence
-replaces the estimate as for any kana, so a fuzzy reading ranks among the exact ones by how
-common it is; its candidate carries the fuzzy flag. A sentence read through a rule is dropped
-where Mozc has no word for a segment and only echoes its kana, and on free paths unknown kana
-echoed unchanged by Mozc (`cost <= 1`) pay an echo penalty per kana so they do not outrank real
-words. Particles typed as they sound
-(`wa`, `o`, `e`) are always read and are not one of these rules. Japanese mode takes the
-candidates with the fuzzy flag from the same snapshot it takes the cross-language ones from: up
-to three, those ranked before the reading as typed right after Mozc's best candidate, the others
-after two of Mozc's own.
-
-Inside a longer composition some readings are chance splits far more often than what was meant,
-so only the whole composition may be one: a one-syllable pinyin key read as a Japanese word, and
-an English word of two or three letters read as Japanese (`fune` is not `fun` plus へ).
-
-A space or an apostrophe is a boundary in every language. A reading that runs across one costs
-2500 units more, and the Japanese conversion keeps it: the kana on both sides go to Mozc as
-spans with fixed ends, so `ni kai` is に and かい and never 二階, while each span is still
-converted in the context of the whole sentence. Typed boundaries do not make a Japanese
-sentence dearer: it costs what the same letters cost without them when that is less.
+- **Preceding context & collocations**: On the app side, `ContextTracker` maintains up to 32 UTF-16 units before the cursor in memory (seeded once from `EditorInfoCompat.getInitialTextBeforeCursor` on field entry, updated on confirmed commits/undos, and wiped on cursor jumps, field changes, or non-personalizing states — zero per-key `getTextBeforeCursor` IPC). Inside the coordinator, `AnalyzeContextBias` computes a decayed token-level language estimate (resetting at sentence punctuation and tapering off on unambiguous inputs so clear words stay in their typed language) while `collocations.kcol` and English bigrams boost matching first pieces and internal piece transitions.
+- **Stage-0 personal recall**: Before Stage-0 candidate truncation, `Coordinator::Convert` queries `PersonalIndex` in `O(log N + k)` to recall up to 4 verified whole-word entries (`recallable` or `pinned`) and learned cross-sentence sub-pieces that satisfy target, cross-language, `raw_pattern`, and lock constraints, anchoring whole-word cost against the best same-language sentence across both Stage 0 and Stage 1.
+- **Privacy isolation**: The app computes a single `mayPersonalize` gate (`!sensitive && !incognito && !direct && !locked`, including per-app no-learning). Whenever incognito bit `4` is active in `options`, the native session purges stored context and undo state, ignores incoming `context` commands, and bypasses `PersonalIndex`; leaving incognito starts with an empty context window and binds app-side undo strictly to the current field serial.
+- **Two-stage answers, prefix candidates & cooperative cancellation**:
+  - Compositions of **16 bytes or longer** return a fast Stage-0 snapshot (diverse top paths across target languages, no touch-proximity re-queries, `more = 1`) followed by an asynchronous `refine` job on the engine thread for Stage 1. Shorter compositions return up to 20 mixed candidates plus the top 6 whole-input `librime` conversions immediately, setting `more = 1` whenever additional `librime` candidates (up to 1,500, capped at 2,000 total) remain.
+  - When Chinese is enabled without locks outside the 16-letter Stage-0 fast path, leading complete non-fuzzy pinyin syllables also emit syllable-aligned Chinese prefix candidates (`flags` bit `3` clear), clamped behind the best whole-input sentence by `chinese_prefix_margin` so pinned prefixes never displace full sentences.
+  - `Session` caches both per-span engine queries (`CachedEngines`) and invariant prefix lattice edges (`LatticeCache`) across `key`, `backspace`, and `refine` (Stage-1 `refine` reuses Stage 0's unlocked lattice with zero proposer calls). If a new keystroke arrives while `refine` is executing, the app invokes thread-safe lock-free `Core.cancel()`, causing `refine` to abort cooperatively between paths and engine queries without mutating Stage-0 state.
+- **Touch-proximity correction, trailing partial syllables & fuzzy kana**:
+  - Keys touched within the outer quarter toward an adjacent QWERTY neighbour (`≤ 50` proximity units) evaluate up to two neighbour spellings marked fuzzy (`+2500` base penalty), preserving an existing top candidate (or inserting raw typed letters at slot 0 if exact input yielded nothing) and checking blocklists against the original spelling.
+  - Incomplete final pinyin syllables (`zhongg`) or 1–3 trailing romaji letters beginning a kana (`ky`) stay composable at the tail so candidates never blank out mid-syllable; abbreviated pinyin initials (`tq` → `天气`) apply earlier in the string when switch bit `5` is enabled without splitting valid full syllables.
+  - Enabled Japanese fuzzy bits propose non-chaining romaji (`cu` → `つ`, `la` → `ら`) and 2–6 kana rewrites (`ときょ` → `とうきょう`, `わだし` → `わたし`) verified against `MozcEngine::WordCost`, dropping unknown kana echoes on fuzzy paths and charging an echo penalty on free unknown kana (`cost ≤ 1`). Particles `wa` (`は`), `o` (`を`), and `e` (`へ`) are always proposed, and spaces/apostrophes act as segment boundaries (`ni kai` → `に` + `かい`).
 
 ## Output: the snapshot
 
-One snapshot describes what the app shows after one request: text to commit first, the
-composition, the cursor and the candidates, best first. A whole-input candidate (bit 3 set)
-covers the entire composition; a Chinese prefix candidate (bit 3 clear) covers a single piece
-at `[0, end)`. Every candidate keeps its pieces: the span of the composition each piece stands
-for, its text, its reading, the language the span was typed in and where the text came from. The pieces are
-what a later edit locks or changes, so the other pieces are never rewritten.
+Each snapshot encodes pending commit text, the current composition and cursor, optional `alternatives` focus bounds, and ordered candidates with their constituent pieces:
 
 | Field | Type | Meaning |
 |---|---|---|
-| magic | 2 bytes | `KS` |
-| version | u16 | the contract version; a decoder refuses any other |
-| generation | u64 | the request's generation |
-| stage | u8 | 0 for the first candidates of a generation, 1 and up for later stages |
-| more | u8 | 1 when a later stage will list more (ask with refine), else 0 |
-| input | string | the composition as typed |
-| cursor | u16 | byte offset of the cursor in the composition |
-| focus begin, focus end | u16, u16 | the span an alternatives request asked for; both 0 in every other snapshot |
-| commit | string | text this request commits to the field; empty for most requests |
-| candidate count | u16 | then that many candidates |
-| candidate: text | string | what choosing it commits |
-| candidate: target | u8 | the language it is written in: 0 Chinese, 1 Japanese, 2 English |
-| candidate: cost | i32 | the engine's cost, lower first; comparable only within one snapshot |
-| candidate: flags | u8 | bit 0 cross-language, bit 1 fuzzy or corrected, bit 2 emoji, bit 3 whole composition, bit 4 made cheaper by the person's history, bit 5 same whole-input surface produced in both Chinese and Japanese (version 10) |
-| candidate: piece count | u16 | then that many pieces, in input order |
-| piece: begin, end | u16, u16 | the byte range of the composition the piece stands for |
-| piece: text | string | what the piece commits |
-| piece: reading | string | hiragana for a Japanese piece, otherwise the letters typed |
-| piece: typed | u8 | the language the span was typed in (0, 1, 2 as above) |
-| piece: origin | u8 | 0 librime, 1 Mozc, 2 English dictionary, 3 pinyin → Japanese lexicon, 4 English → Japanese lexicon, 5 a coordinator rule (the particles は, を, へ; letters still being typed after a Japanese sentence) |
-| piece: marks | u8 | bit 0: the piece entered Mozc as a fixed value; bit 1: the person locked it |
+| `magic` | 2 bytes | `"KS"` |
+| `version` | `u16` | Contract version (`12`) |
+| `generation` | `u64` | Echoed request generation |
+| `stage` | `u8` | `0` for initial response, `1` for `refine` expansion |
+| `more` | `u8` | `1` when a `refine` call can supply additional candidates, else `0` |
+| `input` | `string` | Active composition string |
+| `cursor` | `u16` | Cursor byte offset inside `input` |
+| `focus begin`, `focus end` | `u16`, `u16` | Byte span of an `alternatives` query (`0, 0` otherwise) |
+| `commit` | `string` | Text committed by this command (empty for non-committing requests) |
+| `candidate count` | `u16` | Number of encoded candidates |
+| `candidate.text` | `string` | Full surface text committed if chosen |
+| `candidate.target` | `u8` | Target language (`0` Chinese, `1` Japanese, `2` English) |
+| `candidate.cost` | `i32` | Calibrated cost (lower is better; comparable within the same snapshot) |
+| `candidate.flags` | `u8` | Bit `0` cross-language, `1` fuzzy/corrected, `2` emoji, `3` covers whole composition, `4` boosted by personal learning, `5` identical surface produced in both Chinese and Japanese (`sharedZhJa`) |
+| `candidate.piece count` | `u16` | Number of constituent pieces in input byte order |
+| `piece.begin`, `piece.end` | `u16`, `u16` | `[begin, end)` byte range in `input` |
+| `piece.text` | `string` | Surface text of this piece |
+| `piece.reading` | `string` | Hiragana reading for Japanese pieces; raw typed letters otherwise |
+| `piece.typed` | `u8` | Source language the span was typed in (`0..2`) |
+| `piece.origin` | `u8` | `0` `librime`, `1` Mozc, `2` English dictionary, `3` pinyin → Japanese lexicon, `4` English → Japanese lexicon, `5` coordinator rule (particles `は/を/へ` or trailing partial romaji) |
+| `piece.marks` | `u8` | Bit `0` entered Mozc as `FIXED_VALUE`; bit `1` locked by user |
 
-A decoder checks everything: the magic, the version, every length against the buffer, that every
-string is UTF-8, the languages and origins against their ranges, the cursor, the focus and every piece range
-against the composition, the marks against their two bits, `more` against 0 and 1, and that no byte is left over. A buffer that fails any check is dropped
-whole.
-
-The unified candidate of the plan maps onto it as follows: text, target language and cost are
-candidate fields; the raw input range, the source language, the reading, the dictionary source
-and the segmentation are the pieces; fuzzy, cross-language and emoji are flags. Match confidence
-is the cost. Emoji are still added by the app (`Candidates.mixed`), after the engine's candidates
-at the place the emoji weight gives; no snapshot carries one yet.
+`Snapshot.decode` validates magic, version, buffer bounds, UTF-8 well-formedness, enum ranges, piece ranges against `input`, flag masks, and zero trailing bytes, discarding any invalid buffer in full.
 
 ## Stale updates
 
-The app keeps the generation and stage of the snapshot on screen. A new snapshot replaces it only
-when its generation is higher, or when the generation is the same and its stage is higher
-(`Replaces` in `core/mixed/snapshot.h`, `Snapshot.replaces` in the app). Anything else is dropped
-unread: a slow answer to an old key never overwrites the answer to a newer one, in every language
-alike. Version 11 selection and `commit prefix` carry the snapshot's generation, stage (0 or 1),
-and index. The native session retains both stage 0 and stage 1 candidate lists for the current
-generation so a tap against stage 0 still resolves to the exact candidate the person saw after
-stage 1 refinement arrives (`T09-C01`). The app's `MixedEngine.commit` checks the tapped text
-against the recorded stage first, then safely relocates it within the current snapshot of the same
-input. If neither matches, it leaves the composition intact and returns a rejected result instead of
-clearing the engine (`T09-P04`).
+The UI tracks the `(generation, stage)` pair currently rendered. A newly arrived snapshot replaces the active view if and only if `new.generation > current.generation` or (`new.generation == current.generation && new.stage > current.stage`) (`Replaces` in C++, `Snapshot.replaces` in Kotlin). Outdated responses are discarded immediately.
+
+Because Stage 1 may arrive right as the user taps a Stage-0 pill, `select` and `commit prefix` transmit the tapped snapshot's exact `(generation, stage, index)`, and the native session retains both Stage-0 and Stage-1 candidate vectors for the latest generation. `MixedEngine.commit` verifies the tapped surface against that stage first (falling back to safe surface relocation within the same input), rejecting stale mismatches cleanly without wiping the composition.
 
 ## The engines behind the coordinator
 
-The coordinator links no engine and resolves no symbol of another library. It asks eight
-questions (`core/mixed/engines.h`). Each engine library holds a static table of plain C functions
-that answer its questions and returns the table's address through a JNI getter (`Rime.api()`,
-`Mozc.api()`, `English.api()`); `Core.open` passes the addresses, with Mozc's and the English
-engine's handles, to the coordinator's library, which calls through them
-(`core/mixed/device/api_engines.h`). Every table starts with a version, and the coordinator
-refuses one it was not built for. The libraries still export nothing but their JNI entry points.
-An engine that is not there (a build without Mozc) is a missing table: its questions find
-nothing and the other languages keep working.
+`libkotomo_core.so` links against none of the three language engines and resolves zero cross-library dynamic symbols. Instead, `libkotomo_rime.so`, `libkotomo_mozc.so`, and `libkotomo_english.so` each expose only JNI symbols and return the address of a versioned static C function table (`Rime.api()`, `Mozc.api()`, `English.api()`), which `Core.open` hands to `core/mixed/device/api_engines.h`. If an optional engine table is absent, its queries return empty results while the remaining languages continue operating normally.
 
-| Question | Answered by | Table |
+| Coordinator Query | Answered By | C Function Table |
 |---|---|---|
-| which pinyin syllables does the start of these letters spell | librime's spelling table (prism) of the session's schema, mapped when the session opens, so fuzzy rules and corrections apply as in Chinese mode; unfinished syllables (the schema's abbreviations, and the letters as a whole when they only begin a syllable) are listed with a mark | `core/rime/jni/kotomo_rime_api.h`: `spellings` |
-| convert this run of syllables | librime's session with the syllables joined by apostrophes (also querying the un-apostrophed key for `user_table` entries in Kotomo's run-time tables, recovering an exact split if Chinese-mode key correction hijacked Poet's single sentence), emitting each candidate's quantized `rime::Phrase::weight()` (`weight_milli`) and `KotomoRimeSource` (`user_phrase`, `user_table`, `phrase`, `sentence`, `completion`; table version 3, `T10-Q02`) | `kotomo_rime_api.h`: `convert` |
-| map this romaji to hiragana | Mozc's romaji table | `core/mozc/kotomo_mozc_api.h`: `hiragana` |
-| convert this reading with these spans pinned, and these spans kept as one segment each | Mozc's converter (`MozcEngine::PinnedConvert`, table version 3); English words and locked non-kana spans enter the same single call as `FIXED_VALUE` spans (falling back to general-noun POS) so Mozc preserves full left/right context and returns per-segment N-best lists (`T10-Q03`) | `kotomo_mozc_api.h`: `convert` |
-| is this reading a word, and how common | Mozc's dictionary, exact lookup of the key (`MozcEngine::WordCost`); asked only for the readings of the Japanese fuzzy rules (table version 3) | `kotomo_mozc_api.h`: `known` |
-| is this an English word, and how common | the English dictionary, exact lookup | `core/english/jni/english_api.h`: `lookup` |
-| how likely is this English word after the previous word | the English dictionary, bigram lookup (`getWordAttributesInContext`, table version 2) | `core/english/jni/english_api.h`: `bigram` |
-| what English corrections, completions or splits match this token | LatinIME's full suggestion engine (`Dictionary::getSuggestions` with built-in QWERTY `ProximityInfo`, optional touch points and previous word, returning score and exact/correction/completion/split/autocorrect flags; table version 3, `T08-Q01`) | `core/english/jni/english_api.h`: `suggest` |
+| Prefix pinyin syllable spellings | `librime` deployed schema prism (`Prism::CommonPrefixSearch` + `QuerySpelling`), reflecting active fuzzy/double-pinyin/correction rules | `core/rime/jni/kotomo_rime_api.h` (`v3`): `spellings` |
+| Convert syllable span | `librime` session over apostrophe-joined syllables (plus un-apostrophed `user_table` lookup and exact-split recovery), returning surface, quantized `weight_milli`, and `KotomoRimeSource` provenance | `kotomo_rime_api.h` (`v3`): `convert` |
+| Map romaji prefix to hiragana | Mozc composer romaji table | `core/mozc/kotomo_mozc_api.h` (`v3`): `hiragana` |
+| Convert kana sentence with pinned values & boundaries | `MozcEngine::PinnedConvert` — single-call converter invocation carrying cross-language Japanese words, inline English words, and locked non-kana spans as `FIXED_VALUE` segments with full left/right context and per-segment N-best alternatives | `kotomo_mozc_api.h` (`v3`): `convert` |
+| Verify exact Japanese dictionary reading & word cost | `MozcEngine::WordCost` (`DictionaryInterface::LookupExact`), gating Japanese fuzzy-kana proposals | `kotomo_mozc_api.h` (`v3`): `known` |
+| Exact English word lookup & unigram probability | AOSP LatinIME binary dictionary structure policy (`getWordId` / attributes) | `core/english/jni/english_api.h` (`v3`): `lookup` |
+| English two-word bigram probability | LatinIME `getWordAttributesInContext` | `english_api.h` (`v3`): `bigram` |
+| English proximity corrections, completions & splits | LatinIME `Dictionary::getSuggestions` over a built-in 32 × 16 QWERTY `ProximityInfo` grid (JVM-free) | `english_api.h` (`v3`): `suggest` |
 
-No answer learns, and none keeps state between calls except librime's: the coordinator converts
-in librime's one session, replacing and clearing its composition, so Mixed mode keeps its
-composition in the coordinator and Chinese mode's composition is never open at the same time.
-On the host the conversion corpus loads the four libraries into one JVM and crosses the same
-boundary (`tests/conversion/run.sh`); the coordinator's own corpus runner links librime and the
-English core and reaches Mozc, which builds only inside its Bazel workspace, through a line
-service (`core/mozc/kotomo_mozc_service.cc`), which is not part of this contract.
+On development hosts, `tests/conversion/run.sh` loads all four native libraries into a single JVM across this exact JNI and C-table boundary; the standalone `kotomo_mixed_corpus` binary links `librime` and the English engine directly and talks to Mozc's Bazel binary over a local line service (`core/mozc/kotomo_mozc_service.cc`).
 
 ## Versioning
 
-Any change to a field, its encoding, a command, a flag or an origin value raises the contract
-version on both sides in one change set, with their tests. A side that reads another version
-drops the buffer; nothing is guessed across versions. The engines' function tables carry their
-own versions (`KOTOMO_RIME_API_VERSION` and its siblings), raised with any change to a table.
+Any change to request opcodes, field widths, flags, origins, or semantics increments `kContractVersion` and `Snapshot.VERSION` together in one atomic change set alongside C++ and Kotlin codec tests. Each engine's C function table likewise carries its own version integer (`KOTOMO_RIME_API_VERSION`, `KOTOMO_MOZC_API_VERSION`, `KOTOMO_ENGLISH_API_VERSION`), checked strictly at `Core.open`.

@@ -1,0 +1,146 @@
+# User Guide
+
+This guide walks through installing Kotomo, typing in Mixed and single-language modes, editing sentence segments, looking up Japanese pitch accents and conjugations, managing dictionaries and personal learning, using the encrypted clipboard and optional on-device AI tools, and backing up or syncing your configuration.
+
+## 1. Installation and First-Time Setup
+
+Download the signed APK matching your device architecture from [GitHub Releases](https://github.com/YuanZhe-99/Kotomo/releases):
+
+| Device Type | APK File | Requirements |
+|---|---|---|
+| **Android Phones, Tablets & Foldables** (ARM64) | `Kotomo-v<version>-arm64-v8a.apk` | Android 8.0 (API 26) or newer |
+| **Android Emulators & ChromeOS** (`x86_64`) | `Kotomo-v<version>-x86_64.apk` | Android 8.0 (API 26) or newer |
+
+To enable and activate Kotomo:
+1. Install and open **Kotomo** from your app launcher.
+2. On the home screen setup card, tap **Enable in system settings** and toggle **Kotomo** on in Android's on-screen keyboard list.
+3. Return to Kotomo, tap **Choose Kotomo**, and select **Kotomo** in the system input-method picker.
+4. Tap the **Try it** text box on the home screen to test typing immediately.
+
+- **Interface language**: On Android 13 and newer, open **Settings › Interface language** inside Kotomo to switch the UI between English, Simplified Chinese (`简体中文`), Traditional Chinese (`繁體中文`), and Japanese (`日本語`) independently of your system locale.
+- **Before first unlock (Direct Boot)**: If your phone restarts and asks for your PIN or password before unlocking storage, Kotomo runs with built-in Chinese and English layouts and default settings only, without accessing personal files, clipboard history, or Japanese user storage until you unlock the device.
+
+## 2. Input Modes and Mixed-Language Typing
+
+Kotomo provides five switchable modes on the language key (or by long-pressing the space bar):
+
+| Mode | Badge | Best For |
+|---|---|---|
+| **Mixed** (default) | `混` / `Mix` | Typing Chinese pinyin, English, and Japanese romaji continuously on one keyboard without switching modes |
+| **Chinese** | `中` | Dedicated Chinese typing with double pinyin, 9-key T9, `v` quick input, `u` stroke lookup, and regional scripts |
+| **Japanese** | `日` | Dedicated Japanese romaji or 12-key flick typing with bunsetsu resizing and cross-language lookup |
+| **English** | `EN` | Direct English typing with touch-proximity correction, next-word prediction, and smart spacing |
+| **PC** (optional) | `PC` | Sending full US desktop key combinations (`Ctrl`, `Alt`, `Meta`, `Esc`, `Fn`) to SSH and remote-desktop apps |
+
+### How Mixed Mode Works
+
+In **Mixed** mode, you do not need to toggle languages mid-thought:
+- **Whole-sentence trilingual conversion**: Type `chidai ni kai ni ikou` (or unspaced `chidainikainiikou`) to get `池袋に買いに行こう`, or `mingtian meeting yuyue` to convert Chinese and English together.
+- **Cross-language Japanese lookup**:
+  - Type Chinese pinyin to get Japanese kanji words (`dongjing` → `東京`, `mianjie` → `面接`).
+  - Type English words to get katakana loanwords or Japanese words of the same meaning (`coffee` → `コーヒー`, `zailiucard` → `在留カード`).
+  - Each cross-language direction (`pinyin_to_kanji`, `english_to_kanji`, `english_to_katakana`, and whether cross-language words appear inside longer sentences) can be toggled individually in **Settings › Mixed mode** (and **Settings › Japanese**).
+- **Conversion aggressiveness & language weights**: Under **Settings › Mixed mode**, choose **Conservative** (strongly favors the typed language), **Balanced** (default: keeps original-language candidates ahead of cross-language ones unless personal learning prefers another), or **Aggressive**, and fine-tune sliders for Chinese, English, Japanese, and Emoji.
+- **Language badges**: Mixed candidates display compact `中`, `EN`, `日`, or `中日` (shared Chinese/Japanese kanji surface) badges so you can tell identical characters apart at a glance.
+
+### Space, Enter, and Long-Press Enter While Composing
+
+Each composing mode lets you customize what **Space**, **Enter**, and **Long-press Enter** do while letters are underlined:
+
+| Mode | Default Space | Default Enter | Default Long-Press Enter |
+|---|---|---|---|
+| **Mixed** | **Separate** (marks a word boundary without committing) | **First candidate** | **Raw letters** (`shown`) |
+| **Chinese** | **Commit first candidate** | **Raw letters** (`shown`) | **First candidate** |
+| **Japanese** | **Next candidate** (cycles conversions in place) | **Kana as shown** (`shown`) | **First candidate** |
+
+While composing pinyin in Chinese or Mixed mode on the letter layout, the **Shift** key temporarily becomes the syllable separator **`'` (`分词`)** (for example `xi'an` → `西安`) unless Caps Lock is active.
+
+### Per-App Mode Rules
+
+Open the **More** (`⋯`) panel on the left of the idle toolbar to apply quick per-app rules for the app you are currently typing in:
+- **Fix this mode here**: Always open Kotomo in the selected mode whenever you focus this app.
+- **Code in this app**: Treat ordinary text boxes in this app (such as code editors or terminals) as code fields with half-width ASCII punctuation and no smart-quote substitution.
+- **Don't learn in this app**: Disable all personal learning, context tracking, and emoji history in this app (equivalent to per-app incognito mode).
+
+## 3. Segment Editing, Japanese Dictionary, and Conjugations
+
+### Editing Individual Segments and Partial Commits
+
+Tap the expand arrow (`⌄`) at the right end of the candidate bar while composing:
+- **All candidates view**: Browse up to hundreds of single-character or phrase candidates in a multi-column grid.
+- **Segments view** (Mixed and Japanese modes):
+  - **Mixed mode**: Tap any segment chip at the top to choose or lock a specific Chinese, English, Japanese, or raw-letter piece. Confirmed pieces stay locked while surrounding unlocked text re-converts in context. Tap **Commit up to here** to commit the leading segments and keep typing the rest, or **Restore input** to clear all locks.
+  - **Japanese mode**: Tap **Shorter** or **Longer** to adjust a bunsetsu boundary, then pick each segment's conversion in turn.
+
+### Shared `中日` Kanji Script Switching
+
+Long-press any candidate carrying the `中日` badge (or any Chinese/Japanese Han candidate) to open the two-row details bar above the keys. Tap **`→ 日`** or **`→ 中`** to convert between Chinese character forms and Japanese Shinjitai (`図書館` ↔ `图书馆`) on the spot.
+
+### Japanese Dictionary, Pitch Accent, Forms, and Patterns
+
+Long-pressing a Japanese word or conjugable sentence in Japanese or Mixed mode opens the full-height Japanese inspection panel without shifting keyboard height:
+
+- **Dictionary (`Dict`)**: Shows part of speech, transitivity, multi-reading selector pills (`いく` / `ゆく`), NHK-aligned mora pitch-accent contour diagrams (`⓪`, `①`, `②…`), numbered Chinese and English senses, offline **`ja-JP` audio playback** (speaker icon), a **Bookmark** star (saved locally to your vocabulary book), a **Base / Form** query toggle, and — when Writing Help is enabled — an **AI Explain** button.
+- **Conjugation (`Forms`, Beta)**: Displays a 2D matrix across 13 grammatical forms (dictionary, negative, `-te`, past, potential, passive, causative, causative-passive, imperative, volitional, conditional `-eba` / `-tara`, stem) and 4 politeness registers (**Plain**, **Polite**, **Honorific**, **Humble**), including irregular keigo verbs (`行く` → `いらっしゃる` / `参る`). In a full sentence (`池袋に買いに行こう`), choosing a form replaces only the predicate while keeping prefixes and particles intact (`池袋に買いに参ります`).
+- **Grammar Patterns (`Patterns`, Beta)**: Filters 55 bundled JLPT N5–N1 grammar patterns compatible with the word's part of speech across colloquial and formal variants and joins stems phonologically on tap.
+
+## 4. Chinese, Japanese, and English Typing Features
+
+### Chinese Tools (`Settings › Chinese`)
+- **Scripts & regional vocabulary**: Switch output among **Simplified**, **Traditional** (OpenCC standard), **Traditional (Taiwan)**, and **Traditional (Hong Kong)** (promoting regional terms such as `滑鼠` and `資訊`). You can also switch scripts per app from the **More** panel.
+- **Double pinyin & 9-key**: Choose full pinyin or **Microsoft**, **Sogou**, **Xiaohe**, or **Ziranma** double pinyin, or enable the **9-key** keypad layout.
+- **Fuzzy pinyin & key correction**: Toggle 11 independent, non-chaining fuzzy-pinyin pairs (`z/zh`, `c/ch`, `s/sh`, `n/l`, `f/h`, `l/r`, `an/ang`, `en/eng`, `in/ing`, `ian/iang`, `uan/uang`) and QWERTY neighbouring-key correction (`nohao` → `你好`). Schema redeployment runs in a background `:deploy` process so typing never pauses.
+- **`v` quick input**: Type `v` at the start of a Chinese composition for dates (`vrq`), times (`vsj`), weekdays (`vxq`), Chinese numerals and formal currency (`v1234` → `一千二百三十四` / `壹仟贰佰叁拾肆`), arithmetic (`v1+2*3` → `7`), Unicode hex (`vu4e2d`), or your own `key=text` shortcuts.
+- **`u` stroke lookup**: Type `u` followed by `h` (横 `一`), `s` (竖 `丨`), `p` (撇 `丿`), `n` (捺/点 `丶`), and `z` (折 `𠃍`) to look up unfamiliar characters by stroke order (`uhs` → `十`).
+
+### Japanese Tools (`Settings › Japanese`)
+- **Layouts**: Switch between QWERTY **Romaji** and traditional **12-key flick** (`あかさたな…` with the `゛゜小` voicing/small-kana cycle key).
+- **Fuzzy readings**: Toggle 12 independent rules covering omitted/extra long vowels (`tokyo` → `東京`), geminate `っ` (`zashi` → `雑誌`), moraic `ん` (`konichiha` → `こんにちは`), voiced/semi-voiced consonants (`wadashi` → `私`), yoon (`kiyou` → `今日`), yotsugana (`じ/ぢ`, `ず/づ`), `ら/な/だ`, `ひ/し`, loanword variants, `l` as `r` (`lamen` → `ラーメン`), and `cu` for `つ`. Fuzzy proposals are validated against Mozc's dictionary so non-words never pollute candidates.
+
+### English & Punctuation Tools (`Settings › English`, `Settings › Keys and gestures`)
+- **Touch-coordinate correction & prediction**: Uses exact key tap coordinates to weigh neighbouring QWERTY keys (`helo` → `hello`) and suggests next words from bigram context while keeping your literal typed word in slot 1.
+- **Smart punctuation & symbol pages**: Optional **Smart quotes** (`“”` / `‘’`) and **Auto-pair brackets** (`()`, `[]`, `「」`, …) outside code/URL/email fields. Two symbol pages expose all 32 printable ASCII symbols without duplicates; long-pressing full-width punctuation on the letter bar selects its half-width ASCII counterpart first (and vice versa on symbol pages).
+
+## 5. Layouts, Gestures, Themes, and Multimodal Input
+
+- **Split, Foldable, One-Handed & Floating**:
+  - Wide screens and unfolded foldables split the letter rows automatically into left and right thumb zones (`Auto`, `Always`, or `Never` in **Settings › Layout and size**); half-folded tabletop posture places keys cleanly below the hinge.
+  - Toggle **One-handed** mode (left or right, with draggable width remembered per screen and orientation) from the **More** panel, or undock the keyboard with the **Floating** tool.
+- **PC Remote-Control Layout**: Turn on **PC layout** in **Settings › Input modes** to unlock a US desktop keyboard with latching/locking `Ctrl`, `Alt`, `Win`/`⌘`, `Shift`, `Esc`, `Tab`, arrow cluster, and an `Fn` page (`F1`–`F12`, `Home`/`End`/`PgUp`/`PgDn`, and host-specific shortcuts for Windows, macOS, or Linux).
+- **Gestures & Customization**: Slide across the **Space bar** to move the cursor, swipe left from **Backspace** to delete whole words, double-tap **Shift** within 400 ms for **Caps Lock**, double-tap **Space** for a period, customize `a`–`z` long-press symbols, and tune height, key gap, label size, key/candidate tap haptics, and toolbar button order.
+- **Themes & Emoji Styles (`Settings › Themes`)**: Follow System, Light, Dark, or Android 12+ Material You Dynamic Color; pick built-in plain or city palettes; create custom themes with background photos and per-mode theme assignments; export/import theme JSON files; or download **Noto Color Emoji** / import a `.ttf` emoji font for the emoji panel.
+- **Hardware Keyboards, Handwriting & Voice**:
+  - **External USB/Bluetooth keyboards**: Compose in Chinese, Japanese, or Mixed mode with only the candidate bar shown; press `1`–`9` to pick candidates, `Esc` to clear, and `Shift+Space` to cycle modes.
+  - **Handwriting & Stylus**: Tap **Handwriting** on the toolbar (or write directly in any text field with an Android 14+ stylus after downloading the ~20 MB ML Kit ink model in **Settings › Keys and gestures**).
+  - **Voice typing**: Tap **Voice** on the toolbar on Android 12+ devices with system on-device speech recognition installed; audio never leaves the device's local speech service.
+
+## 6. Dictionaries and Personal Learning
+
+### Managing Personal Learning (`Settings › Privacy`)
+- Open **See what was learned** to search and filter (`All`, `Pinned`, `Lowered`, `Hidden`) every reading Mixed mode has learned. For any entry, choose **Keep first** (pins to top), **Rank lower**, **Never offer** (blocks), or **Delete**.
+- Toggle **Encrypt what was learned** to seal `learned.kenc` with an Android Keystore key, export/import plain JSON snapshots, or tap **Clear learning data** to wipe librime user dictionaries, Mozc history, Mixed learned readings, and emoji recents at once.
+
+### User, LLM-Generated, and Downloadable Dictionaries (`Settings › Dictionaries`)
+- **Your dictionary**: Add Chinese words manually (high priority), import TSV, CSV, JSON, or Rime `.dict.yaml` files with a validation and conflict preview (sandboxed in a lower-priority tier so untrusted lists never override core vocabulary), roll back the last change in one tap, or enable **Password protection** (`PBKDF2-HMAC-SHA256`, 600,000 rounds + `AES-256-GCM`).
+- **Make a dictionary with an AI model**: Tap **Copy prompt** on the Dictionaries page, paste it into any LLM with your topic or document, save the resulting JSON, and import it with **Made with an AI model** ticked (weights are automatically capped at 20).
+- **Downloadable Chinese packs**: Download and convert upstream packs (`rime-ice` base/extended, 11 `THUOCL` domain lists such as IT, Medicine, Law, Finance, and Idioms, plus `fcitx5-pinyin-zhwiki` web slang) directly on your device over HTTPS.
+- **Layered Japanese reference dictionaries**: Download verified **JMdict Common** or **JMdict Full** packs, or import local **Yomitan** `.zip`, JMdict JSON, or `.kdic` archives, and reorder their lookup priority above the bundled Japanese dictionary.
+
+## 7. Clipboard, On-Device AI, Backup, and Troubleshooting
+
+### Clipboard History and Verification Codes
+- Open the **Clipboard** tool on the toolbar (or **Settings › Privacy › See, search and edit the history**) to search, pin, edit, batch-delete, or save **Quick phrases** across text and image (`PNG`, `JPEG`, `WebP`, `GIF`) clips.
+- Whenever you copy a message containing a one-time verification code (OTP), a single-row **Quick-paste strip** appears in the candidate bar for 60 seconds offering the extracted code pill first; starting to type suppresses the banner in that field without shifting keyboard height.
+- Tap **Not in this app** inside the clipboard panel to exclude an app from clipboard capture, or toggle **Incognito** in the **More** panel to suspend all learning and clipboard recording globally.
+
+### Optional Writing Help and Offline Translation (`Settings › Writing help`)
+- Turn on **Writing help** (off by default) to enable three local tools outside sensitive and incognito fields:
+  - **AI button** (foreground Gemini Nano via AICore on supported devices): **Proofread** or rewrite (**Rephrase**, **More formal**, **Friendlier**, **Longer**, **Shorter**) selected English or Japanese text.
+  - **AI Explain** (inside the Japanese Dictionary panel): Generate word meanings, usage nuances, and examples in Simplified Chinese, Traditional Chinese, English, or Japanese.
+  - **Translate tool** (keyboard panel, ML Kit on-device models ~30 MB per language): Translate offline between Chinese, English, and Japanese.
+- Every AI or translation result previews before touching your text; tap **Replace** to apply (with one-tap **Undo** on the candidate bar) or **Copy**.
+
+### Backups, Sync, and Diagnostics (`Settings › Backup and sync`, `Settings › Diagnostics`)
+- **Manual & automatic backups**: Export selected modules (**Settings**, **Themes**, **Your dictionary**, **Learned readings**, **Keyboard memory** — never the clipboard) to a `.kbak` archive with optional password encryption, schedule daily/weekly automatic folder backups, preview newer-data warnings before restoring, and use **Undo restore** if needed.
+- **Folder & HTTPS WebDAV sync**: Sync chosen modules across devices through a local/cloud-synced folder or your own confirmed **HTTPS WebDAV** server. Concurrent changes surface side-by-side conflicts (**Keep this device's** vs. **Use the synced copy**) rather than overwriting data silently.
+- **Diagnostics**: Open **Settings › Diagnostics** to inspect key-to-candidate latency percentiles (`p50` / `p95`), engine thread timings, memory usage, and native engine / dictionary self-check status (containing timings and counts only — never typed text).

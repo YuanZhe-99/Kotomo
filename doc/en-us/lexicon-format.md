@@ -1,11 +1,10 @@
 # The compiled cross-language lexicon
 
-The cross-language lexicon maps what is typed in one language to Japanese words: pinyin to kanji
-words, English words to loanwords and to words that mean the same. `lexicon/CrossLexicon.java`
-generates it as two text tables; the app never reads those. A host tool compiles them into one
-read-only file, `cross.klx`, which the mixed-input coordinator maps into memory and searches by
-key. This is **format version 2** (`kLexiconVersion` in `core/mixed/cross_lexicon.h`, upgraded in
-Q12-C / `T10-Q04`).
+Kotomo ships two read-only uncompressed binary indexes mapped directly from the APK by the mixed-input coordinator and app-side rankers:
+1. **`cross.klx`** (**`KOLX` format version 2**, `core/mixed/cross_lexicon.h`): Maps Chinese pinyin readings to Japanese kanji words and English words to Japanese katakana loanwords and semantic equivalents.
+2. **`collocations.kcol`** (**`KCOL` format version 1**, `core/mixed/collocations.h` and `ime/Collocations.kt`): Stores static Chinese and Japanese adjacent-word collocations for context-aware homophone disambiguation and high-confidence idle next-word suggestions.
+
+Both files are reproducible build outputs (never committed to git) and inherit the open-source licenses of their upstream input datasets ([third-party.md](third-party.md)).
 
 ## Build
 
@@ -16,89 +15,62 @@ cmake --build build/host/mixed --target kotomo_lexicon_compile
 build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexicon/en-ja.tsv build/lexicon/cross.klx
 ```
 
-The compiler accepts both 10-column v2 tables (with `base_cost` and `pos:common:deriv:flags`
-metadata) and legacy 8-column test tables, refuses any table with a bad line and names it (fewer
-than eight columns, bad column count, an empty key, surface or reading, a string over 255 bytes, a
-cost or `base_cost` outside 0–65535, an unknown class, or out-of-range metadata), then maps its own
-output back before it reports success. The app build packs `build/lexicon/cross.klx` uncompressed as
-the asset `cross.klx`; without the file the app builds with no cross-language conversion, and
-`KOTOMO_REQUIRE_LEXICON=1` makes its absence an error. Stored uncompressed it adds its whole size
-(44.1 MiB / 46,291,867 bytes for the v2 tables of 2026-12-23, +4.35 MiB over v1 for the 4 extra
-metadata bytes per entry) to the APK, which the user accepted on 2026-11-11 for mapping it in place.
-The file is build output and is never committed; it keeps the licenses of the data it derives
-from (`third-party.md`).
+`CrossLexicon.java` downloads (or reuses SHA-256-verified `.deps/` copies of) Mozc `dictionary_oss`, Unihan, CC-CEDICT, OpenCC Japanese Shinjitai tables, and JMdict (`jmdict-simplified`), emitting 10-column TSV tables with Mozc word costs, part-of-speech classes, commonness tiers, derivation confidence, and sentence-eligibility flags.
+
+`kotomo_lexicon_compile` accepts 10-column v2 tables (as well as 8-column synthetic test tables), rejects any malformed row with file and line diagnostics (wrong column count, empty key/surface/reading, UTF-8 string exceeding 255 bytes, `cost` or `base_cost` outside `0..65535`, unknown entry class, or out-of-range metadata nibbles), writes `cross.klx`, and memory-maps its own output back through `CrossLexicon` verification before succeeding.
+
+`app/build.gradle.kts` packages `build/lexicon/cross.klx` uncompressed (`noCompress += "klx"`, ~44.1 MiB) so the OS maps pages directly from the APK without extracting a duplicate file. Setting `KOTOMO_REQUIRE_LEXICON=1` makes a missing `cross.klx` or `collocations.kcol` a hard build error.
 
 ## Layout
 
-All integers are little-endian. The sections follow each other without padding.
+All integer fields in `cross.klx` are little-endian and packed contiguously without padding:
 
 | Section | Content |
 |---|---|
-| header, 32 bytes | `KOLX`; u32 version; u32 pinyin key count; u32 English key count; u32 entry count; u32 size of the strings section; u32 length of the longest key; u32 zero |
-| pinyin keys | one record per key plus a sentinel: u32 offset of the key in the strings section, u32 index of the key's first entry. A key's entries end where the next record's begin; the sentinel holds the end of the last key's |
-| English keys | the same, for the English → Japanese table |
-| entries, 16 bytes each | u32 offset of the surface, u32 offset of the reading, u16 cost, u16 base_cost, u8 syllables, u8 class, u8 pos_common, u8 deriv_flags |
-| strings | every distinct string once: one length byte, then that many UTF-8 bytes |
+| Header (`32` bytes) | Magic `"KOLX"` (4 B); `u32` version (`2`); `u32` pinyin key count; `u32` English key count; `u32` total entry count; `u32` string-pool byte length; `u32` maximum key length; `u32` reserved (`0`) |
+| Pinyin key directory | `(pinyin_keys + 1)` records of `8` bytes (`u32` string-pool key offset, `u32` first entry index); a key's entries span `[record[i].first, record[i+1].first)` |
+| English key directory | `(english_keys + 1)` records of `8` bytes in the same format |
+| Entry table (`16` bytes each) | `u32` surface offset; `u32` reading offset; `u16` `cost`; `u16` `base_cost`; `u8` `syllables`; `u8` `class`; `u8` `pos_common`; `u8` `deriv_flags` |
+| String pool | Deduplicated length-prefixed UTF-8 strings (`u8` byte length followed by UTF-8 bytes) |
 
-Keys are sorted bytewise within their table, so a lookup is a binary search over the key records;
-a key's entries are sorted by cost, then surface. The pinyin table's entries come first, then the
-English table's.
+Keys are sorted lexicographically by raw UTF-8 bytes within each directory for `O(log K)` binary search; entries under each key are ordered by ascending `cost`, then `surface`. Pinyin entries precede English entries.
 
-| Entry field | Meaning |
+| Entry Field | Meaning |
 |---|---|
-| surface | the Japanese word |
-| reading | its reading in hiragana |
-| cost | total rank cost (Mozc word cost plus derivation or sense penalties); lower is likelier |
-| base_cost | pure Mozc word cost before derivation penalties (`9000` when absent from Mozc) |
-| syllables | for a pinyin key, how many syllables it has; 0 otherwise |
-| class | 0 pinyin → Japanese; 1 English → a Japanese word that means the same; 2 English → its katakana loanword; 3 English → a made-up katakana spelling |
-| pos_common | low nibble: Mozc POS class (`CrossPos` 0 common noun, 1 suru noun, 2 place, 3 person name, 4 other proper noun, 5 other content word, 6 dependent/affix/symbol); high nibble: commonness tier (0 very common … 3 rare/archaic) |
-| deriv_flags | low nibble: derivation/sense confidence tier (0 exact CC-CEDICT or primary gloss … 3 polyphone/weak/transliteration); high nibble: bit flags (`1` in-sentence eligible, `2` backed by Mozc, `4` JMdict common, `8` non-English loanword) |
+| `surface` | Target Japanese surface form (kanji, katakana, or mixed script) |
+| `reading` | Hiragana reading |
+| `cost` | Total ranking cost (Mozc base word cost plus derivation or sense penalties; lower is more likely) |
+| `base_cost` | Pure Mozc dictionary word cost prior to derivation penalties (`9000` when absent from Mozc) |
+| `syllables` | Pinyin syllable count for pinyin keys; `0` for English keys |
+| `class` | `0` pinyin → Japanese; `1` English → semantic Japanese equivalent; `2` English → attested katakana loanword; `3` English → rule-transliterated katakana |
+| `pos_common` | Low nibble: Mozc POS class (`CrossPos` `0` common noun, `1` `する` noun, `2` place name, `3` person name, `4` other proper noun, `5` other content word, `6` dependent/affix/symbol); high nibble: commonness tier (`0` very common … `3` rare/archaic) |
+| `deriv_flags` | Low nibble: derivation/sense confidence tier (`0` exact CC-CEDICT or primary gloss … `3` polyphone/weak/transliteration); high nibble: bit flags (`0x1` eligible inside unspaced sentences, `0x2` backed by Mozc dictionary, `0x4` JMdict `common`, `0x8` non-English loanword origin) |
 
-The part-of-speech ids of the text tables are not in the file: when a word enters a conversion as
-a pinned span, Mozc's glue looks its ids up by reading and surface.
+Raw Mozc `lid`/`rid` integers are omitted from `cross.klx`; when a cross-language candidate enters `MozcEngine::PinnedConvert`, Mozc's glue resolves exact POS IDs by `(reading, surface)` at conversion time.
 
 ## Reading
 
-The coordinator maps the file read-only (from the APK in place, at the asset's offset) and
-parses nothing at start; a lookup touches only the pages it reads. The file is a boundary: a
-reader checks the magic, the version and that the section sizes add up to the file's size when it
-opens the file, and checks every offset, range, class, POS class and tier when it follows them. A
-damaged file finds nothing; it never reads outside the map. A reader refuses any other version
-(including format version 1).
+`CrossLexicon::Map` memory-maps `cross.klx` read-only at its page-aligned APK asset offset with zero startup parsing, faulting in only pages touched during binary search. Because disk/APK files are treated as a trust boundary, open-time validation verifies the `"KOLX"` magic, exact format version `2`, and exact section byte arithmetic against total file length, while every lookup validates string offsets, entry slices, class codes, and nibble bounds before dereferencing. Damaged or version-mismatched files return empty results without out-of-bounds reads.
 
 ## Versioning
 
-Any change to the layout or to the meaning of a field raises the version in the compiler and the
-reader in one change set; the file is rebuilt with the app, so no migration exists.
+Any change to record layout, endianness, or nibble/flag semantics increments `kLexiconVersion` in both `kotomo_lexicon_compile` and `CrossLexicon` in the same commit. Because `cross.klx` ships embedded inside each APK build, no on-device migration path is needed.
 
 ## Static collocation index (`collocations.kcol`)
 
-`tool/BuildCollocations.java` compiles a second read-only binary asset, `collocations.kcol` (**format
-version 1**, magic `"KCOL"`), for context-aware homophone disambiguation, compound ranking and
-high-confidence idle next-word prediction (`PLAN.md` §9.11, `T10-C01`, `T10-C04`, `T10-N01`):
+`tool/BuildCollocations.java` compiles `collocations.kcol` (**format version 1**, magic `"KCOL"`) for context-aware homophone disambiguation, internal Mixed-sentence piece transitions, and high-confidence idle next-word predictions:
 
 ```bash
 java -Xmx1g tool/BuildCollocations.java build/lexicon/collocations.kcol
 ```
 
-Chinese pairings are derived from `third_party/rime-essay/essay.txt` (aligned to both Traditional and
-Simplified forms through OpenCC's `TSCharacters.txt`) using smoothed pointwise mutual information so
-generic high-frequency suffixes do not dominate; Japanese pairings are derived from 3–4 character
-all-Han compounds in Mozc's `dictionary00–09.txt` (`.deps/mozc/`). Each prefix trims its entries in
-independent `(language, next-length)` buckets so multi-character compounds never crowd out
-single-character collocations and Chinese entries never crowd out Japanese ones on shared kanji. Like
-`cross.klx`, the file is packed uncompressed into the APK (`noCompress += "kcol"`), required when
-`KOTOMO_REQUIRE_LEXICON=1`, never committed, and carries the licenses of its inputs (`third-party.md`).
+Chinese collocations are mined from `third_party/rime-essay/essay.txt` (projected to both Traditional and Simplified forms via OpenCC `TSCharacters.txt`) using smoothed pointwise mutual information (PMI) so generic high-frequency particles do not drown out domain pairings. Japanese collocations are extracted from 3–4 character all-Han compounds in Mozc `dictionary00–09.txt`. Entries per prefix are trimmed in independent `(language, next_length)` buckets so multi-character compounds never crowd out single-character continuations and Chinese pairs never evict Japanese pairs on shared kanji.
 
 | Section | Content |
 |---|---|
-| header, 20 bytes | `KCOL`; u16 version (1); u16 zero; u32 prefix count; u32 entry count; u32 byte size of the string pool |
-| prefixes, 12 bytes each | u32 offset in the string pool; u16 byte length; u16 entry count; u32 index of the prefix's first entry. Sorted bytewise by UTF-8 prefix for `O(log P)` binary search |
-| entries, 8 bytes each | u32 offset in the string pool; u16 byte length; u8 weight (1–255); u8 language (0 Chinese, 1 Japanese). Sorted by descending weight per prefix |
-| string pool | deduplicated raw UTF-8 bytes referenced by `(offset, length)` |
+| Header (`20` bytes) | Magic `"KCOL"` (4 B); `u16` version (`1`); `u16` reserved (`0`); `u32` prefix count; `u32` entry count; `u32` string-pool byte size |
+| Prefix directory (`12` bytes each) | `u32` string-pool offset; `u16` UTF-8 byte length; `u16` entry count; `u32` first entry index — sorted bytewise by UTF-8 prefix for `O(log P)` binary search |
+| Entry table (`8` bytes each) | `u32` string-pool offset; `u16` UTF-8 byte length; `u8` quantized PMI weight (`1..255`); `u8` language (`0` Chinese, `1` Japanese) — sorted by descending weight per prefix |
+| String pool | Deduplicated raw UTF-8 byte slices addressed by `(offset, length)` |
 
-Both readers — `core/mixed/collocations.h` (page-aligned `mmap` inside `libkotomo_core.so`) and
-`ime/Collocations.kt` (lock-free positional `ByteBuffer` reads on the app side for single-language
-reranking and idle next-word suggestions) — validate the header, version, section bounds and every
-string range before reading, returning empty results on any damaged or mismatched file.
+Both `core/mixed/collocations.h` (native `mmap` reader inside `libkotomo_core.so`) and `ime/Collocations.kt` (lock-free positional `ByteBuffer` reader on the Kotlin side) validate the header, version, section bounds, and string slices on open and lookup, degrading safely to empty results on any corrupt or mismatched asset.

@@ -1,8 +1,8 @@
 # Kotomo privacy policy
 
-Kotomo is an input method (keyboard) for Chinese, English and Japanese. This policy describes what
-the app stores, learns and sends, as built. It changes in the same commit as anything that changes
-those (AGENTS.md, "Documentation maintenance").
+Kotomo is an input method (keyboard) for Chinese, English, and Japanese on Android. This policy
+describes what the app stores locally, learns on your device, and transmits when you use optional
+network features.
 
 ## In short
 

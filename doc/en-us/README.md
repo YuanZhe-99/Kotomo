@@ -1,47 +1,47 @@
-# Kotomo documentation
+# Kotomo Documentation
 
-**These docs are the authoritative description of the code.** `doc/en-us/` is the source;
-`doc/zh-cn/` mirrors it file for file. Plans and open work are not documented here; while the plan
-is active it lives only in the repository's `PLAN.md`.
+Kotomo is a local-first Chinese, English, and Japanese input method for **Android**, combining a Kotlin input method service, custom Canvas keyboard, and Jetpack Compose settings app with a C++ mixed-input coordinator over [librime](https://github.com/rime/librime), [Mozc](https://github.com/google/mozc), AOSP LatinIME's suggestion core, and [OpenCC](https://github.com/BYVoid/OpenCC).
 
-Kotomo is an Android input method for Chinese, English and Japanese. Pinyin, English and Japanese
-romaji are typed on one keyboard, and in Mixed mode one continuous string holding all three
-converts as a whole sentence. Kotlin carries the input method service, the keyboard and the
-settings app; a C++ engine reached through JNI carries the mixed-input coordinator over librime
-(Chinese), Mozc (Japanese), AOSP LatinIME's suggestion engine (English) and OpenCC.
+`doc/en-us/` is the authoritative English reference and `doc/zh-cn/` is its full Simplified Chinese mirror.
 
-| Document | Covers |
-|---|---|
-| [decisions.md](decisions.md) | Architecture decision records: what was decided, why, and what would reopen it |
-| [upstream.md](upstream.md) | Upstream contracts and quirks: the engines, the Android IME platform, ML Kit, the data sets |
-| [settings-format.md](settings-format.md) | The settings file: keys, defaults, versioning and how the keyboard reads it |
-| [ai.md](ai.md) | Writing help: proofreading and rewriting with Gemini Nano, the hand-off, the rules it follows |
-| [clipboard.md](clipboard.md) | The clipboard history: what is recorded, its encrypted file, verification codes, the quick-paste strip |
-| [dictionaries.md](dictionaries.md) | Dictionaries: sources and priority, readings, import and export, the versioned files, packs and the online catalog |
-| [engine-contract.md](engine-contract.md) | The engine ↔ app contract: one facade, one JNI crossing per key, the versioned snapshot, stale updates, how the coordinator reaches the engines |
-| [lexicon-format.md](lexicon-format.md) | The compiled cross-language lexicon (`cross.klx`) and static collocation index (`collocations.kcol`): how they are built, their binary layouts, how they are read and checked |
-| [third-party.md](third-party.md) | Reused code, data and assets, licenses and obligations; design acknowledgements |
-| [platform-notes.md](platform-notes.md) | What is implemented and verified on each device and Android version, gate status |
-| [development.md](development.md) | Environment, commands, the dev loop |
-| [translation-guide.md](translation-guide.md) | Mirror rules and the glossary |
-| [version-history.md](version-history.md) | Releases and the upstream versions they used |
-| [functions/INDEX.md](functions/INDEX.md) | Per-module and per-file roles and key declarations |
+## Guides and Reference
+
+| Document | Audience | Covers |
+|---|---|---|
+| [user-guide.md](user-guide.md) | Users | Installation, input modes, Mixed-mode whole-sentence typing, segment editing, Japanese dictionary & conjugations, language tools, layouts, dictionaries, clipboard, AI, and backups |
+| [dictionaries.md](dictionaries.md) | Users & Developers | Dictionary priority tiers, entry & reading validation, TSV/CSV/JSON/Rime import & export, password encryption, downloadable packs, and layered `.kdic` Japanese reference dictionaries |
+| [clipboard.md](clipboard.md) | Users & Developers | Text & image clipboard recording rules, Keystore encryption (`KCLP` / `KCLI`), clip classification, verification-code extraction, and the constant-height quick-paste strip |
+| [ai.md](ai.md) | Users & Developers | Opt-in on-device AI rules, foreground `AiActivity` hand-off, Gemini Nano proofreading, rewriting & Japanese word explanation, and ML Kit offline translation |
+| [backup.md](backup.md) | Users & Developers | `.kbak` backup archives, optional password sealing, restore preview & Keystore-sealed undo (`KUND`), automatic folder backups, and folder / HTTPS WebDAV sync |
+| [settings-format.md](settings-format.md) | Developers | Preferences DataStore keys & defaults, theme & library JSON schemas, emoji style files, keyboard memory, vocabulary bookmarks, learned readings (`KLRN`), and Direct Boot |
+| [engine-contract.md](engine-contract.md) | Developers | Engine ↔ app binary contract (version 12): request commands, versioned candidate snapshots, stale-update ordering, cooperative Stage-1 cancellation, and engine C function tables |
+| [lexicon-format.md](lexicon-format.md) | Developers | Binary layout, build pipeline, validation, and memory-mapped reading for `cross.klx` (`KOLX` v2) and `collocations.kcol` (`KCOL` v1) |
+| [decisions.md](decisions.md) | Developers | Architecture decision records (ADR-001 through ADR-017) covering engines, library isolation, UI toolkits, prebuilt schemas, permissions, and storage security |
+| [platform-notes.md](platform-notes.md) | Users & Developers | Supported Android form factors and OS versions, system integration details, build host toolchains, verification coverage, and current known limitations |
+| [upstream.md](upstream.md) | Developers | Verified upstream contracts and integration specifics for `librime`, Mozc, OpenCC, LatinIME, the Android IME framework, ML Kit, and lexical datasets |
+| [third-party.md](third-party.md) | Users & Developers | Bundled and downloadable open-source code, dictionary datasets, fonts, license obligations, source audit, and interaction design acknowledgements |
+| [development.md](development.md) | Developers | Build prerequisites across Linux, macOS, and Windows (WSL2), native & lexicon commands, conversion corpus evaluation, emulator setup, release signing, and CI |
+| [translation-guide.md](translation-guide.md) | Contributors | Structural mirror rules between `doc/en-us/` and `doc/zh-cn/`, writing style, and English–Chinese terminology glossary |
+| [version-history.md](version-history.md) | Users & Developers | Release changelog and historical upstream version checks |
+| [functions/INDEX.md](functions/INDEX.md) | Developers | Package-by-package and module-by-module directory of responsibilities and primary entry declarations |
 
 ## Upstream versions
 
-Kotomo follows the latest release of each upstream, pinned by commit; `build-lock.json` records
-what each build used. The table shows the latest version at the last check (2026-12-23).
+Kotomo tracks the latest stable releases of its upstream engines, Android toolchain, and data sources, pinned with cryptographic hashes in `build-lock.json` and `gradle/libs.versions.toml`.
 
-| Component | Policy | Latest at last check |
+| Component | Version | Source of Truth |
 |---|---|---|
-| librime | latest GitHub release | 1.19.0 |
-| Mozc | latest tag (Mozc publishes no GitHub releases) | 3.35.6354 |
-| OpenCC | latest GitHub release | 1.4.2 |
-| English engine: AOSP LatinIME's native code in HeliBoard's maintained copy | latest HeliBoard release | HeliBoard 4.2 |
-| Android platform | newest stable API as `compileSdk` and `targetSdk` | API 37 (Android 17) |
-| Android Gradle Plugin, Gradle, Kotlin, NDK | latest stable | 9.5.3, 9.9.4, 2.5.0, r30 (30.0.16248370) |
-| Compose BOM, Activity Compose, DataStore | latest stable | 2026.12.00, 1.13.0, 1.3.0 |
-| ML Kit GenAI proofreading, rewriting and prompt; ML Kit translation, digital ink | latest | 1.0.0-beta1, 1.0.0; 17.0.3, 19.0.0 |
-| JMdict (through jmdict-simplified), Unihan, CLDR | latest published release | 3.6.2+20261221203755; Unicode 18.0.0; CLDR 49 |
-| CC-CEDICT | latest MDBG export | 2026-12-23T06:21:29Z |
-| Noto Emoji, Twemoji | latest release | v2026-09-24-unicode18_0; 17.0.3 |
+| librime | 1.19.0 | `build-lock.json`, `third_party/librime` |
+| Mozc | 3.35.6354 | `build-lock.json`, `third_party/mozc` |
+| OpenCC | ver.1.4.2 | `build-lock.json`, `third_party/opencc` |
+| English engine (HeliBoard AOSP LatinIME core) | HeliBoard v4.2 | `build-lock.json`, `third_party/heliboard` |
+| Boost (headers) / LevelDB / marisa-trie / yaml-cpp | 1.93.0 / 1.23 / v0.3.1 / 0.9.0 | `build-lock.json` |
+| Android SDK (`compileSdk` / `targetSdk` / `minSdk`) | API 37.2 / 37 / 26 | `app/build.gradle.kts`, `build-lock.json` |
+| Gradle / Android Gradle Plugin / Kotlin / NDK | 9.9.4 / 9.5.3 / 2.5.0 / 30.0.16248370 | `gradle/libs.versions.toml`, `build-lock.json` |
+| Compose BOM / Activity Compose / DataStore | 2026.12.00 / 1.13.1 / 1.3.0 | `gradle/libs.versions.toml` |
+| ML Kit GenAI (Proofreading & Rewriting / Prompt) | 1.0.0-beta1 / 1.0.0 | `gradle/libs.versions.toml` |
+| ML Kit (Translate / Digital Ink Recognition) | 17.0.3 / 19.0.0 | `gradle/libs.versions.toml` |
+| JMdict (`jmdict-simplified`) | 3.6.2+20261221203755 | `build-lock.json` |
+| CC-CEDICT | 2026-12-23T06:21:29Z | `build-lock.json` |
+| Unicode / Unihan / CLDR (`cldr-json`) | 18.0.0 / 49.0.0 | `build-lock.json` |
+| Noto Color Emoji / Twemoji | v2026-09-24-unicode18_0 / 17.0.3 | `app/src/main/java/com/yuanzhe/kotomo/ime/EmojiStyles.kt`, `third-party.md` |

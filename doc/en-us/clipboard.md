@@ -1,152 +1,72 @@
 # Clipboard
 
-Kotomo keeps its own clipboard history, because Android clears the system clipboard at most 60
-minutes after the last access (Android 13+) and keeps only one clip. The code lives in
-`app/src/main/java/com/yuanzhe/kotomo/ime/clipboard/`: `ClipboardHistory.kt` (recording, storage,
-classification), `VerificationCodes.kt` (code extraction), `ClipboardPanel.kt` (the panel in the
-keyboard's place) and `QuickPaste.kt` (the strip above the keys); the settings app's history page
-is `settings/ClipboardPage.kt`.
+Kotomo maintains an encrypted on-device clipboard history for text and images because Android 13+ clears the system clipboard after at most 60 minutes and holds only a single primary clip. Implementation lives in `app/src/main/java/com/yuanzhe/kotomo/ime/clipboard/` (`ClipboardHistory.kt`, `VerificationCodes.kt`, `ClipboardPanel.kt`, `QuickPaste.kt`) and `settings/ClipboardPage.kt`.
 
 ## What is recorded
 
-The keyboard listens with `ClipboardManager.OnPrimaryClipChangedListener` (only the default input
-method and the focused app may read the clipboard, Android 10+) and hands each primary clip to
-`ClipboardHistory.onPrimaryClip` with `allowed = ClipboardHistory.allowedIn(field, settings)`.
+`KotomoService` listens via `ClipboardManager.OnPrimaryClipChangedListener` (on Android 10+, only the active default IME and the focused app can read the system clipboard) and passes incoming clips to `ClipboardHistory.onPrimaryClip` gated by `ClipboardHistory.allowedIn(field, settings)`.
 
-| Case | History | Quick-paste strip |
+| Context / Condition | Persistent History | Quick-Paste Strip |
 |---|---|---|
-| Incognito mode | nothing | nothing |
-| Password fields (`TYPE_TEXT_VARIATION_PASSWORD`, `…_VISIBLE_PASSWORD`, `…_WEB_PASSWORD`, `TYPE_NUMBER_VARIATION_PASSWORD`) and fields with `IME_FLAG_NO_PERSONALIZED_LEARNING` | nothing | nothing |
-| Fields of an app the person excluded (`clipboard.excluded_apps`) | nothing | nothing |
-| Clip marked `ClipDescription.EXTRA_IS_SENSITIVE` (`android.content.extra.IS_SENSITIVE`, also set by password managers before Android 13) | never | never |
-| History switched off (`clipboard.history`) | nothing | offered (memory only) |
-| Quick paste switched off (`clipboard.quick_paste`) | recorded | nothing |
-| Anything else (URL and e-mail fields included) | recorded | offered |
+| Global incognito mode or per-app "Don't learn in this app" | Nothing | Nothing |
+| Password fields (`TYPE_*_VARIATION_*PASSWORD`) and `IME_FLAG_NO_PERSONALIZED_LEARNING` fields | Nothing | Nothing |
+| Focused app listed in `clipboard.excluded_apps` | Nothing | Nothing |
+| Clip carrying `ClipDescription.EXTRA_IS_SENSITIVE` (`android.content.extra.IS_SENSITIVE`) | Never | Never |
+| History disabled (`clipboard.history = false`) | Nothing | Offered (in memory only) |
+| Quick paste disabled (`clipboard.quick_paste = false`) | Recorded | Nothing |
+| Standard, URL, and e-mail fields | Recorded | Offered |
 
-- The field that decides is the one the keyboard is attached to when it sees the clip: the current
-  field when the clipboard listener fires, or the field the keyboard is next shown in, where it
-  checks the clipboard again. The app the text was copied from never decides. A password copied
-  from an app that does not mark it sensitive, and seen by the keyboard in an ordinary field, is
-  therefore recorded like any other text. For the same reason an excluded app is the app being
-  typed in, not the app the text came from: the clipboard panel's "Not in this app" adds the
-  current app, and the settings' history page lists the excluded apps with Remove.
-- A clip the keyboard saw while it was not allowed to record (a sensitive field, incognito mode)
-  stays refused: it is neither recorded nor offered when the keyboard is next shown in an ordinary
-  field with the same clip still on the clipboard. Only the clip's timestamp is remembered, in
-  memory and in `files/clipboard/refused` (the number alone); its text is never read, so the
-  refusal also survives a restart of the keyboard's process. A history that is merely switched off
-  is not a refusal.
-- Switching the history off deletes nothing: what is already saved stays until it expires or the
-  person deletes it, and the switch's description says so.
-- For text clips, only the first item's plain text is taken; blank text and text longer than
-  20,000 characters are ignored.
-- For image clips (`image/png`, `image/jpeg`, `image/webp`, `image/gif`), only the first item's
-  `content://` URI is read on the history's background thread (`Dispatchers.IO`) when recording is
-  allowed: files larger than 10 MB are ignored, and static images larger than 4,096 pixels on
-  either edge are downscaled to fit 2,048 pixels as PNG. Intents and other URIs are ignored.
-- The time of a clip is the clipboard's own timestamp (`ClipDescription.getTimestamp`, UTC
-  milliseconds), so reading the same clip again when the keyboard opens changes nothing.
-- Copying text or an image already in the history (by exact text or SHA-256 hash) moves it to the
-  front and keeps its pin.
-- Clips from another device (`EXTRA_IS_REMOTE_DEVICE`) are treated like local ones.
+- **Evaluated against the active target field**: Android does not reveal which app placed a clip on the system clipboard, so eligibility is determined by the field Kotomo is attached to when it observes the clip (and re-checked whenever focus moves to a new field). Likewise, **Not in this app** (`clipboard.excluded_apps`) excludes clips observed while typing in that app.
+- **Sticky refusal across restarts**: Any clip first observed while recording is forbidden (sensitive field, incognito mode, excluded app) is permanently refused for its timestamp: only its numeric UTC timestamp is written to `files/clipboard/refused` (never the text or image), ensuring it is neither recorded nor offered later if the user moves to an ordinary text box or restarts the IME process. Turning `clipboard.history` off does not delete existing history items; saved clips remain until they expire or are cleared manually.
+- **Text & image bounds**:
+  - Text clips inspect the first item's plain text; blank strings and strings exceeding 20,000 characters are ignored.
+  - Image clips (`image/png`, `image/jpeg`, `image/webp`, `image/gif`) resolve the first item's `content://` URI on `Dispatchers.IO`: files over 10 MB are ignored, and static images wider or taller than 4,096 px are downscaled proportionally to fit within 2,048 px as PNG. Arbitrary `Intent` and non-image URIs are ignored.
+- **Deduplication**: Clips use `ClipDescription.getTimestamp` (UTC milliseconds). Re-copying identical text or an image with the same SHA-256 digest promotes the existing entry to the top while preserving its pin and quick-phrase flags.
 
 ## Pins, quick phrases, expiry and the cap
 
-- Pinned items and quick phrases are kept until the person removes them.
-- Other items expire after the retention (`clipboard.retention_days`, 7 by default, 1–90) and at
-  most 200 of them are kept overall, including at most 30 unpinned image clips, newest first.
-  Expiry runs when the file is read, with every change,
-  when something is copied while the history is switched off, and through
-  `ClipboardHistory.expire()`, which the keyboard calls when the panel opens. A read that finds
-  expired items rewrites the file without them at once, so expired text and removed image files do
-  not stay on disk; when nothing is left, the file and `images/` directory are deleted. While the
-  keyboard's process lives, the history also arranges a check for the moment its oldest unpinned item
-  expires, so expired text and images go without the keyboard being used; after the process ends,
-  the next read does it.
-- `ClipboardHistory.clearUnpinned()` deletes every item that is neither pinned nor a phrase (the
-  Privacy page's Clear button) and prunes their encrypted image files.
+- **Pinned items and quick phrases** never expire and remain until the user unpins or deletes them.
+- **Retention & capacity limits**: Unpinned clips expire after `clipboard.retention_days` (default `7`, configurable `1`–`90`), capped at **200 items** overall and **30 unpinned images**, newest first.
+- **Proactive pruning**: Expiration runs on load, on every write, when opening `ClipboardPanel`, and on an in-process timer scheduled for the exact expiry timestamp of the oldest unpinned clip. Expired entries and unreferenced encrypted image files are purged from disk immediately; when no items remain, `history.kcb` and `images/` are removed completely.
+- **Clear unpinned**: `ClipboardHistory.clearUnpinned()` (invoked from **Settings › Privacy**) removes all entries that are neither pinned nor quick phrases and deletes their encrypted image payloads.
 
 ## The history page
 
-Settings → Privacy → See, search and edit the history lists the items newest first:
+**Settings › Privacy › See, search and edit the history** lists stored clips newest first:
 
-- Search narrows the list to items whose text holds the query (ignoring case); the categories are
-  All, Pinned, Phrases, Codes, Links, Phone numbers, Addresses, Images and Text (`ClipFilter`).
-- Tapping a text item edits it: its text (re-tagged as it changes; editing it into the text of another
-  item merges the two and keeps either one's pin and phrase mark), its pin and whether it is a
-  quick phrase; tapping an image item previews it and lets the person toggle its pin or delete it.
-- Select all shown, or tick items, then delete them at once.
-- Add a quick phrase: kept until deleted, shown with the pinned items in the keyboard's panel.
-- The apps where nothing is kept, each with Remove.
+- **Search & category filters**: Filter case-insensitively by text across `All`, `Pinned`, `Phrases`, `Codes`, `Links`, `Phone numbers`, `Addresses`, `Images`, and `Text` (`ClipFilter`).
+- **Inline editing & image preview**: Tap a text clip to edit its body (automatically re-classifying its tag and merging duplicates while preserving pins/phrase flags), toggle **Pin**, or mark it as a **Quick phrase**; tap an image clip to preview, pin/unpin, or delete it.
+- **Batch deletion & excluded apps**: Multi-select or **Select all** visible items to delete in one action, create standalone quick phrases, and review or remove apps from the `clipboard.excluded_apps` exclusion list.
 
 ## Classification
 
-`ClipKind.of` sorts each text clip with local rules, in this order: a bare code (4–8 digits,
-`123-456`, or 4–8 capitals and digits with at least two digits), a link (one URL and nothing else),
-a phone number (7–15 digits with a `+`, separators, or nine digits and more), a message of at most
-160 characters whose likeliest code scores 70 or more, an address (Japanese prefecture and city
-shapes, 丁目 and 番地; Chinese province, city and district or road and number shapes; an English
-number and street word; never with sentence punctuation), else plain text. Image clips take
-`ClipKind.IMAGE` before calling `ClipKind.of`. A quick phrase shows the phrase tag whatever its
-kind.
+Image items receive `ClipKind.IMAGE`; text clips are classified locally by `ClipKind.of` in priority order:
+1. **Bare code**: 4–8 digits, hyphen/space-paired 3- or 4-digit groups (`123-456`), or 4–8 uppercase alphanumeric characters containing at least two digits.
+2. **Link**: A single standalone HTTP/HTTPS URL.
+3. **Phone number**: 7–15 digits with a leading `+`, standard phone separators, or 9+ contiguous digits.
+4. **Verification message**: Text up to 160 characters containing a plausibly scored OTP (`≥ 70` points).
+5. **Address**: Japanese prefecture/city/`丁目`/`番地` patterns, Chinese province/city/district/road patterns, or English street-number patterns without sentence-ending punctuation.
+6. **Plain text**: Everything else (quick phrases always display the phrase badge regardless of content).
 
 ## Verification codes
 
-`VerificationCodes.find` returns every plausible code in a text, likeliest first, each with a
-score and a context snippet of about 12 characters on each side, cut with "…". When several are
-plausible they are all shown, the first marked as likelier (PLAN §10.7).
+`VerificationCodes.find` extracts one-time passcodes locally from copied text (Kotomo never reads system notifications), returning ranked candidates with ~12-character surrounding context snippets:
 
-- A text with no code keyword yields nothing, unless the whole text is a code. Keywords include
-  code, verification, OTP, passcode, PIN, one-time, 2FA; 验证码, 驗證碼, 校验码, 动态码, 动态密码,
-  确认码, 安全码, 认证码, 口令; 認証コード, 確認コード, 認証番号, 暗証番号, ワンタイム, パスコード.
-  English keywords match between non-letters, so `您的OTP为…` is found.
-- Candidates: one group of 4–8 digits; two equal groups of 3 or 4 digits joined by a space or a
-  hyphen (pasted joined); 4–8 capitals and digits with at least two digits. Full-width digits and
-  letters are read as ASCII; full-width punctuation is kept.
-- Not codes: digit groups joined by `.`, `,`, `:` or `/` (amounts, times, dates), three or more
-  groups or nine digits and more (phone numbers, dates, IDs), a leading `+`, a currency sign or
-  code before, and a unit after (年, 月, 日, 分, 元, 円, %, yen, dollars, …).
-- Score (points): 50 for six digits, 40 for four, 35 for five, seven or eight, 30 for letters and
-  digits; plus 40 when a keyword is within 12 characters, 20 within 40; minus 30 after an account
-  tail (尾号, ending in), 50 after an order word (订单, order, #), 40 after a phone word, 15 for a
-  year from 1900 to 2099. Codes under 30 points are dropped; a bare code scores 100.
+- **Keyword requirement**: Multi-word messages must contain a verification keyword (`code`, `verification`, `OTP`, `passcode`, `PIN`, `one-time`, `2FA`, `验证码`, `驗證碼`, `校验码`, `动态码`, `动态密码`, `确认码`, `安全码`, `认证码`, `口令`, `認証コード`, `確認コード`, `認証番号`, `暗証番号`, `ワンタイム`, `パスコード`) unless the entire clip is a bare code.
+- **Candidate shapes & exclusions**: Matches 4–8 digits, two equal 3–4 digit groups separated by a space or hyphen (pasted joined), or 4–8 uppercase letters+digits (with `≥ 2` digits; full-width ASCII digits/letters normalized). Rejects dates, prices, times, ratios (`.`, `,`, `:`, `/`), 9+ digit sequences, leading `+`, currency prefixes, and measurement suffixes (`年`, `月`, `日`, `分`, `元`, `円`, `%`, `yen`, `dollars`, …).
+- **Scoring**: Base 50 pts (6 digits), 40 pts (4 digits), 35 pts (5/7/8 digits), or 30 pts (alphanumeric); `+40` with a keyword within 12 chars (`+20` within 40 chars); penalties for account tails (`尾号`, `ending in`: `−30`), order IDs (`订单`, `order`, `#`: `−50`), phone labels (`−40`), and 4-digit years `1900`–`2099` (`−15`). Candidates below 30 pts are discarded; bare codes score 100.
 
 ## Quick-paste strip
 
-`QuickPaste` offers what was just copied for 60 seconds after copying, once per clip, in a
-single-row strip inside `barContainer` at the exact height of `bar_height` (`52dp`, zero keyboard
-height change, obscuring top-ordered inline autofill surfaces while shown): a leading More button
-so tools remain one tap away (opening the More panel also reveals the full toolbar above it), a
-scrollable row of rounded pill chips, and a trailing Close button. Pasting a clip, closing the strip
-or copying something newer removes the global offer, and the same clip (same text or image hash and
-time) is not offered again. Starting to type or insert text in a field (`suppressIn`) silences the
-current clip for that field so committing words never bounces it back, while still offering newer
-copies in non-empty fields and keeping unsuppressed clips available in other fields within the 60 s
-window. For text, the strip shows a pill per code, the likeliest highlighted, then the copied text;
-in number fields, or when the whole clip is the code, only the codes. For a copied image, the strip
-shows a single-row thumbnail pill only when the focused field declares support for a compatible image
-MIME type (`EditorInfoCompat.getContentMimeTypes`) and is not a number field; tapping it commits the
-image through `InputConnectionCompat.commitContent` with a temporary `FileProvider` URI
-(`${applicationId}.clipboard.fileprovider`). Nothing of the strip is written to disk. Codes come only
-from what was copied: the keyboard never reads notifications (the user decided on 2026-11-13 not to,
-since Android 15 hides one-time codes from notification listeners it does not trust, `upstream.md`).
-`ClipboardAppTest.aCopiedCodeIsOfferedAndTyped` (CLIP-27) checks text codes on the emulator: a
-copied message's code is offered and typed, the same message marked sensitive offers nothing;
-`ClipboardAppTest.aCopiedImageIsSavedAndCommitted` (CLIP-33) checks encrypted image capture and
-`commitContent` delivery; and `ClipboardAppTest.quickPasteKeepsConstantHeightMoreButtonAndSuppressesOnTyping`
-checks constant height, the More button, per-field typing suppression, and fresh offers in a non-empty field.
+`QuickPaste` surfaces a newly copied clip for **60 seconds**, once per clip, inside `barContainer` at the exact `bar_height` (`52dp`) so the keyboard never jumps vertically:
 
-**Outstanding offers in 0.2.2.** `onClip` checks field eligibility for new clips. `updateQuickStrip`
-and the tap handler do not repeat that check for an existing offer after the field changes.
-On the Android 16 emulator the strip stayed visible when moving from an ordinary field to one
-with `IME_FLAG_NO_PERSONALIZED_LEARNING`. `QuickPaste.offer` also accepts a late result with
-an older timestamp. The field-switch and
-out-of-order image cases are tracked in [PLAN §9.11](../../PLAN.md#911-前文与个人选词).
+- **Layout**: Leading **More** button (keeping all toolbar tools one tap away), horizontally scrollable rounded pill chips (extracted OTP codes highlighted first, followed by the text snippet — or code pills alone in numeric fields), and a trailing **Close** button.
+- **Image chips**: Shown only when the focused editor advertises matching MIME support via `EditorInfoCompat.getContentMimeTypes` and is not numeric; tapping delivers the image via `InputConnectionCompat.commitContent` backed by a short-lived `FileProvider` URI (`${applicationId}.clipboard.fileprovider`).
+- **Typing suppression & field-switch safety**: Typing or committing text in a field (`suppressIn`) silences the current offer for that field so subsequent commits never bounce the banner back, while keeping the clip available if the user switches to another eligible field within the 60-second window. Every field switch and tap re-verifies `allowedIn` and active field serials (hiding the strip immediately in password, `IME_FLAG_NO_PERSONALIZED_LEARNING`, incognito, or excluded-app fields) and ignores out-of-order older clip timestamps.
 
 ## Storage format
 
-The history lives in `files/clipboard/history.kcb` in the app's credential-protected storage.
-Android backup and device transfer exclude it (`data_extraction_rules.xml`, `allowBackup="false"`).
+Persistent history resides in `files/clipboard/history.kcb` inside credential-protected app storage, excluded from Android cloud backup and device transfer (`data_extraction_rules.xml`, `allowBackup="false"`):
 
 ```
 offset  size  content
@@ -162,40 +82,11 @@ per record:
   per field: writeUTF(key), int length, UTF-8 bytes of the value
 ```
 
-- The key is the Android Keystore key `kotomo_clipboard` (AES-256, GCM, no padding); it never
-  leaves the Keystore.
-- Header fields: `format_version` (this build writes `2` and never lowers a newer value) and
-  `updated_utc_ms`.
-- Item fields: `id`, `text`, `time_utc_ms` (UTC milliseconds), `pinned` and `phrase` (`1` or `0`),
-  and for image items: `image` (`<64 lowercase hex sha256>.kci`), `mime` (`image/png`,
-  `image/jpeg`, `image/webp` or `image/gif`), `width` and `height` (`1..4096`).
-  Kinds and codes are derived when read, never stored.
-- Encrypted image payloads live under `files/clipboard/images/<sha256>.kci`, framed identically with
-  magic `"KCLI"` and version byte `1`:
-  - `0..3`: magic `"KCLI"`
-  - `4`: container version (`1`)
-  - `5..16`: fresh 12-byte AES-GCM IV
-  - `17..n`: AES-256-GCM ciphertext of the raw encoded image bytes (128-bit tag, AAD = bytes `0..4`)
-- Temporary share copies written under `cacheDir/clipboard_share/` when pasting an image through
-  `FileProvider` are bounded (at most the 3 newest files) and expire after 5 minutes.
-- Orphaned `.kci` or `.tmp` files under `files/clipboard/images/` not referenced by the active
-  list are deleted whenever the history loads, saves, expires, or sets aside an unreadable index.
-- Fields this version does not know, in the header or in an item, are kept when the file is
-  rewritten. A newer format version adds fields only; a change that is not compatible raises the
-  container version.
-- A file with a newer container version is left untouched: the history starts empty for that run
-  and is never written, so newer data is not overwritten. A file that cannot be decrypted or
-  parsed (a lost key, damage) is moved aside to `history.kcb.unreadable` and the history starts
-  empty. At most one such file is kept (a newer one replaces it), and it is deleted once the
-  retention has passed since it was last written, checked at every read and every expiry. When
-  the Keystore cannot give the key, the history works in memory only. A `history.kcb.tmp` left by
-  a write that a crash interrupted is deleted when the history is next read.
-- Every change rewrites the file through `history.kcb.tmp` and an atomic replace, on one background
-  thread in submission order. The keyboard reads only the in-memory snapshot
-  (`ClipboardHistory.items`).
+- **Hardware-backed encryption**: Sealed with the non-exportable Android Keystore `AES-256-GCM` key `kotomo_clipboard`. Encrypted image payloads are stored separately under `files/clipboard/images/<sha256>.kci` using an identical envelope with magic `"KCLI"` and container version `1`.
+- **Schema & forward compatibility**: Header stores `format_version` (`2`) and `updated_utc_ms`; items store `id`, `text`, `time_utc_ms`, `pinned`, `phrase`, and optional image metadata (`image`, `mime`, `width`, `height`). Unknown header/item fields are preserved verbatim; files with a newer container version are left untouched in memory-only mode; corrupted or undecryptable files are rotated to `history.kcb.unreadable` (retained at most one retention period) while orphaned `.kci` / `.tmp` files and expired `cacheDir/clipboard_share/` files (max 3 files, 5-minute TTL) are swept automatically.
+- **Atomic off-main-thread writes**: Updates serialize through `history.kcb.tmp` and atomic rename on a single background writer thread; the UI reads only the lock-free in-memory `ClipboardHistory.items` snapshot.
 
 ## Privacy
 
-- Nothing copied is logged, sent or used for learning; the code has no log calls with clip text.
-- Sensitive fields, sensitive clips and incognito mode record nothing (table above).
-- The history is encrypted at rest with a Keystore key and excluded from Android backup.
+- Copied text and images are never logged, transmitted over the network, included in `.kbak` backups or WebDAV sync, or fed into language-model learning.
+- Sensitive fields, sensitive clips (`EXTRA_IS_SENSITIVE`), per-app exclusions, and incognito mode suppress both disk recording and quick-paste offers.

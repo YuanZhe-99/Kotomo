@@ -1,84 +1,65 @@
 # 备份与同步
 
-Kotomo 把用户的数据备份到用户选择的文件中，并可以按部分恢复（`PLAN.md` §11.6）。它遵循行为约定中关于版本化数据的规则：每个文件带格式版本、保留未知成员、使用 UTC 时间，恢复从不静默替换更新的数据。
+Kotomo 支持按模块选择性导出与恢复个人配置和学习数据，并支持通过本地共享目录或 HTTPS WebDAV 服务器进行多端同步。所有持久化数据格式均携带明确的 `format_version`，完整保留新版本写入的未知字段，统一采用 UTC 毫秒时间戳，并在恢复时保护本机较新的数据不被静默覆盖。
 
-## 备份包含什么
+## 备份包含的内容
 
-| 部分 | 备份中的文件 | 从哪里取出、经什么放回 |
+| 模块 | `.kbak` 归档内文件 | 导出与恢复路径 |
 |---|---|---|
-| 设置 | `settings/settings.json`：设置文件的每个值及其类型 | `SettingsStore.exportRaw`、`importRaw`（替换整个文件；读取时检查每个已知键的范围） |
-| 主题 | `themes/current.json`、`themes/library.json`、`themes/images/<名称>.png` | 主题文件、主题库以及它们使用的图片（`settings-format.md`） |
-| 你的词库 | `dictionary/user.json`：按 `user.json` 的格式保存的列表（`dictionaries.md`） | `DictionaryStore.exportUser`、`restoreUser`：替换整个列表，每个词条按读取该文件时的规则检查；恢复前的列表成为上一个版本，因此“回滚”可以撤销。受密码保护的词库锁定时不包含；解锁时其词条进入备份，只有备份设了密码才加密 |
-| 学到的读法 | `learned/learned.json`，混合模式学习数据的明文导出 | `MixedLearning.export`、`import`：合并，所以备份之后在本机学到的读法会保留 |
-| 键盘记忆 | `memory/memory.json`：按 App 的模式与字形、Emoji 历史、单手宽度 | `MemoryFormat` |
+| 设置（`settings`） | `settings/settings.json`（Preferences DataStore 带类型的键值导出） | `SettingsStore.exportRaw` / `importRaw`：在修改 DataStore **之前**预先校验 `format_version`、`values` 结构、字段传输类型、枚举取值域及数值范围（`SettingsFormat.validateRawEntry`）；任一条目非法即整包拒绝，现有设置毫发无损 |
+| 主题（`themes`） | `themes/current.json`、`themes/library.json`、`themes/images/<name>.png` | 当前主题、保存的主题库、分模式绑定关系及自定义背景 PNG 图片（[settings-format.md](settings-format.md)） |
+| 个人词库（`dictionary`） | `dictionary/user.json` | `DictionaryStore.exportUser` / `restoreUser`：逐条校验词条并将恢复前的词库轮转为 `user.prev.json` 以支持回滚。密码保护处于锁定状态时不导出；已解锁状态下正常写入（若备份包自身设置了密码则随整包加密） |
+| 已学习读法（`learned`） | `learned/learned.json` | `MixedLearning.export` / `import`：严格校验容量与边界，并分别按使用时间（`used_utc_ms`）与手动排序时间（`rank_utc_ms`）独立合并，保留本机较新的学习记录并自动剥离外部未验证的召回来历标记 |
+| 键盘记忆（`memory`） | `memory/memory.json` | `MemoryFormat`：按应用记忆的输入模式、简繁字形、按应用禁学/代码开关、Emoji 使用历史及按屏幕记忆的单手宽度 |
 
-剪贴板历史从不进入备份：它用从不离开设备的密钥加密，也是 Kotomo 保存的最敏感的数据（`PLAN.md` §14）。下载的词库与翻译模型也不在其中，它们可以重新下载。
+**永不纳入备份的数据**：剪贴板历史（由不可导出的 Android Keystore 硬件密钥加密，属于最敏感的瞬态数据）以及可按需重新下载的在线词库包与 ML Kit 语言模型。
 
-## 文件
+## 备份文件格式
 
-备份（`.kbak`）是一个 ZIP，包含 `manifest.json` 与各部分的文件。设了密码时，它用与受保护词库相同的容器封装（AES-256-GCM，PBKDF2-HMAC-SHA256 600,000 轮，ADR-012），头部把内容标为 `backup`；密码不保存，也无法找回。
+`.kbak` 备份包是一个包含 `manifest.json` 与所选模块文件的 ZIP 归档。当用户为备份设置密码时，整个 ZIP 会被封装进与受保护词库一致的认证加密容器中（`PBKDF2-HMAC-SHA256` 600,000 次迭代派生密钥 + `AES-256-GCM`，内容类型标记为 `"backup"`，详见 [dictionaries.md](dictionaries.md#密码保护)）。密码绝不落盘保存，遗忘后无法找回。
 
-| 清单成员 | 类型 | 含义 |
+| 清单字段 | 类型 | 含义 |
 |---|---|---|
-| `format_version` | int | 格式版本；本版本写 1，拒绝更新的版本 |
-| `created_utc_ms` | int | 备份的时间，UTC 毫秒 |
-| `app_version` | string | 制作它的 Kotomo 版本 |
-| `modules` | object | 按部分（`settings`、`themes`、`dictionary`、`learned`、`memory`）：`updated_utc_ms`（该数据在设备上最后改变的时间）、`files`、`bytes` |
+| `format_version` | int | 容器清单格式版本（当前为 `1`；遇到更高版本时安全拒绝） |
+| `created_utc_ms` | long | 备份创建时间的 UTC 毫秒时间戳 |
+| `app_version` | string | 生成该备份包的 Kotomo 版本号 |
+| `modules` | object | 各模块（`settings`、`themes`、`dictionary`、`learned`、`memory`）的元数据：`updated_utc_ms`、`files` 与 `bytes` |
 
-读取备份是信任边界：解包前后至多 64 MB、至多 2,000 个文件，条目名只能是 `<部分>/<名称>` 或 `<部分>/<文件夹>/<名称>` 且不含 `..`，每个部分放回时再由其所有者检查一次。
+读取 `.kbak` 属于严格的信任边界：压缩前与解压后总大小均限制在 64 MB 以内、文件总数不超过 2,000 个，ZIP 条目路径仅允许 `<module>/<name>` 或 `<module>/<folder>/<name>` 且严禁包含 `..`，写入前再由各模块存储层二次校验内容合法性。
 
-## 恢复
+## 恢复与撤销流程
 
-1. 用户选择文件；加密的文件会要求输入密码。
-2. 预览显示它的制作时间与版本，以及每个部分的大小。在本机上比备份更晚改变的部分标为"本机数据更新"，默认不勾选，所以除非用户勾选，较新的数据不会被替换。
-3. 应用所选部分前，`Backups.restore` 将当前数据以 AES-256-GCM 封装写入 `files/backup/before-restore.kbak`
-   （Android Keystore 密钥 `kotomo_backup_undo`，魔数 `"KUND"`，容器版本 1，`T19-L04`）。若写入或加密撤销副本失败，
-   恢复直接中止且不改动现有数据（`T19-L03`）。清除学习数据会同步从 `before-restore.kbak` 中擦除 `learned`
-   模块（若无其它模块则删除该文件），同时保留其它可撤销模块与用户外部备份。
-4. 恢复先关闭自动同步，这样在用户查看之前，恢复的数据不会被发送或替换。
-
-**设置导入（`T19-S02`）。** `SettingsStore.importRaw` 在写入 DataStore **之前** 校验 `format_version`、
-`values` 对象、每条记录的传输类型（含有限浮点数与全字符串 `string_set`）以及所有已知键的类型、枚举值域和
-数值范围（`SettingsFormat.validateRawEntry`）。任意一条无效都会整份拒绝并保留原有设置（含隐私开关）。
-含支持类型未知键的有效导出文件仍可正常往返。
-
-**撤销与同步不变量（`T19-L03`–`T19-L05`）。** `Backups.undo` 对已学习读法执行精确恢复
-（`MixedLearning.restoreExact`），移除本轮刚导入的条目，同时保留恢复开始后的新提交或手动排序修改。
-若任一模块撤销失败，仅将失败模块保留在 `before-restore.kbak` 以便重试并返回 `false`。同步上传记录 `collect`
-时采样的时间戳（而非 `put` 之后），确保传输期间的修改下次仍会上传；同步下载将所有待接收模块合并为一次 `restore`，
-一次撤销即可还原整批。
+1. **选择文件并解密**：用户挑选 `.kbak` 文件；若已加密则输入备份密码。
+2. **预览与较新数据保护**：恢复预览界面展示备份创建时间、应用版本及各模块体积。凡本机数据 `updated_utc_ms` 晚于备份包的模块均会标注**“本机有更新的数据”**并默认取消勾选，除非用户主动勾选，否则绝不覆盖本机新数据。
+3. **Keystore 加密的恢复前撤销快照**：在改动任何模块之前，`Backups.restore` 会先将当前本机数据写入 `files/backup/before-restore.kbak`，并使用 Android Keystore 密钥 `kotomo_backup_undo` 进行 `AES-256-GCM` 封装（魔数 `"KUND"`，容器版本 `1`）。若创建或加密撤销快照失败，恢复流程会立即中止，确保现有数据零改动。
+4. **自动暂停后台同步**：执行恢复前会自动关闭定时同步开关，防止刚恢复的数据在用户核对前被远端覆盖或立即上传。
+5. **一键撤销与清除学习联动**：点击**撤销恢复**（`Backups.undo`）可还原快照模块——其中已学习读法采用精确替换（`MixedLearning.restoreExact`），在干净移除外部导入词条的同时保留恢复之后新产生的选词或手动调序；若个别模块撤销失败，仅失败模块会留在 `before-restore.kbak` 中供重试。执行**清除学习数据**时也会同步擦除 `before-restore.kbak` 中的 `learned` 模块（若无其他模块则直接删除该文件）。
 
 ## 自动备份
 
-设置 → 备份与同步 → 自动备份 每天或每周把所有可读部分的备份写入用户选择的文件夹（用户授权的文档树），并保留最新的 `kotomo-auto-*` 文件（默认五份），更早的被删除。自动备份不加密，因为无法为它保存密码；页面上写明了这一点。配置是 `files/backup/config.json`：
+**设置 › 备份与同步 › 自动备份**支持按天或按周将所有未锁定模块的完整快照自动写入用户授权的 SAF 文件夹（`content://`），并仅保留最新的若干份 `kotomo-auto-*` 文件（默认保留 5 份，超出部分自动清理）。由于无人值守任务无法保存或弹窗询问用户密码，自动备份文件不加密，界面在开启前会明确告知。配置保存在 `files/backup/config.json`：
 
-| 成员 | 类型 | 含义 |
+| 字段 | 类型 | 含义 |
 |---|---|---|
-| `format_version` | int | 格式版本；本版本写 1 |
-| `folder` | string | 授权文件夹的 `content://` 地址 |
-| `interval_days` | int：0、1、7 | 0 为关闭 |
-| `keep` | int，1–30 | 保留的自动备份数 |
-| `last_utc_ms` | int | 上一次的时间 |
+| `format_version` | int | 格式版本（`1`） |
+| `folder` | string | 已授权 SAF 目录树的 `content://` 地址 |
+| `interval_days` | int（`0`、`1`、`7`） | 自动备份周期天数（`0` 表示关闭） |
+| `keep` | int（`1`–`30`） | 保留的最近自动备份份数 |
+| `last_utc_ms` | long | 上一次完成自动备份的 UTC 毫秒时间戳 |
 
-JobScheduler 任务在电量不低时运行它。任务不跨重启保留（那需要 Kotomo 没有声明的开机权限）：键盘与设置应用启动时重新安排。页面列出文件夹中的备份，最新的在前，每个都可以恢复。
+自动备份通过 `JobScheduler` 在电量非低时运行。由于 Kotomo 不申请开机自启广播权限，键盘服务与设置应用会在每次启动时重新注册该调度任务。
 
-未做：增量备份（每次备份都是完整的；各部分都是小的 JSON 文件与图片）。
+## 多端同步
 
-## 同步
+同步模块（`backup/Sync.kt`）支持通过本地同步目录或用户自有的 HTTPS WebDAV 目录在多台设备间同步选定模块：
 
-同步（`PLAN.md` §11.7，`backup/Sync.kt`）在一个位置保存所选部分的副本，并带来其他设备在那里的改动。它沿用 MyApps-DATA 的不变量，用 Kotlin 重写。
-
-| 规则 | 实现方式 |
+| 规则 | 实现机制 |
 |---|---|
-| 默认关闭 | `kind` 为 `off`；在用户选择位置并点按“立即同步”或开启每日同步之前不连接任何地方 |
-| 位置 | 用户选择的文件夹（可由其他应用同步的文档树），或已存在的 HTTPS WebDAV 文件夹；只使用 GET、PUT 与 DELETE |
-| 只连接确认过的服务器 | 第一次连接 WebDAV 之前，说明写明主机；请求只发往该主机，不跟随重定向 |
-| 同步什么 | 默认为设置、主题与词库；学到的读法与键盘记忆（历史数据）只在勾选时同步；剪贴板从不同步 |
-| 每个部分一个文件 | `kotomo-sync-<部分>.kbak`，即不带密码的备份容器，只含该部分 |
-| 冲突从不自动处理 | 每个部分的状态记录上次同步时本机数据的时间与副本的哈希。只有本机改了：发送；只有副本改了：接收（经由恢复，所以本页的撤销可以撤回）；两边都改了，或第一次同步时两边都有数据：冲突，列出“保留本机的”与“使用同步副本” |
-| 锁与重试 | `kotomo-sync-lock.json` 写明设备与五分钟后的到期时间；设备遇到别的锁时等待 2、4、8 秒，然后报告忙；同步结束时删除锁。锁是尽力而为：文件夹与普通 WebDAV 都没有原子的创建操作 |
-| 恢复暂停同步 | 恢复先关闭每日同步 |
-| UTC 与未知成员 | 每个文件保存 UTC 毫秒，并保留更新版本写入的成员 |
-| 密码 | 只保存在本机，用 Keystore 密钥以 AES-GCM 加密于 `files/sync/password.kenc`；从不同步或备份 |
-
-`files/sync/config.json`：`format_version`（1）、`kind`（`off`、`folder`、`webdav`）、`folder`（`content://` 地址）、`url`（只接受 `https://`）、`user`、`confirmed_host`、`modules`（部分名称）、`auto`、`device`（用于锁的随机 id）。`files/sync/state.json`：`modules`（每个部分的 `local_utc_ms` 与 `remote_sha256`）、`conflicts`、`last_utc_ms`。每日同步是一个 JobScheduler 任务，WebDAV 时需要网络，冲突留给用户处理。
+| 默认关闭 | `kind` 初始为 `off`；在用户选定同步位置并点击**立即同步**或开启每日自动同步前不发起任何读写连接 |
+| 支持的同步位置 | 用户授权的 SAF 目录（`folder`，可由第三方网盘客户端同步）或已存在的 **HTTPS WebDAV** 目录（`webdav`，仅使用 `GET`、`PUT` 与 `DELETE`） |
+| 服务器域名显式确认 | 首次连接 WebDAV 前弹窗写明目标主机域名；请求仅发往经确认的 `confirmed_host`（强制 `https://`），且绝不跟随重定向 |
+| 可选同步范围 | 默认勾选**设置**、**主题**与**个人词库**；**已学习读法**与**键盘记忆**需用户手动勾选；**剪贴板**永不同步 |
+| 分模块容器与原子批处理 | 每个模块在远端独立存为 `kotomo-sync-<module>.kbak`。上传时间戳在采集本地数据（`collect`）那一刻采样，确保传输期间产生的新修改留待下次同步；多模块下载合并为单次 `Backups.restore` 调用，一次撤销即可覆盖整批变更 |
+| 冲突显式裁决 | `files/sync/state.json` 记录各模块的 `local_utc_ms` 与 `remote_sha256`。单侧变更自动上传或下载；若双侧均发生变化（或首次同步时两侧均有数据），则登记为冲突并列出**保留本机数据**与**使用同步副本**供用户决定 |
+| 尽力而为的租约锁 | 同步开始时写入带随机设备 ID 与 5 分钟过期时间的 `kotomo-sync-lock.json`；遇到他机锁定时按 2 s、4 s、8 s 退避重试后提示繁忙，同步结束时删除锁文件 |
+| 凭据硬件加密存储 | WebDAV 密码经 Android Keystore `AES-256-GCM` 密钥加密保存在本机 `files/sync/password.kenc` 中，绝不随备份或同步文件外传 |
