@@ -49,7 +49,7 @@ internal val CODE = listOf(
     Credit("marisa-trie", "0.3.1", "BSD-2-Clause", R.string.use_marisa, "https://github.com/s-yata/marisa-trie"),
     Credit("yaml-cpp", "0.9.0", "MIT", R.string.use_yaml, "https://github.com/jbeder/yaml-cpp"),
     Credit("OpenCC", "1.4.2", "Apache-2.0 (rapidjson MIT)", R.string.use_opencc, "https://github.com/BYVoid/OpenCC"),
-    Credit("Boost (headers)", "1.92.0", "BSL-1.0", R.string.use_boost, "https://www.boost.org/", "https://www.boost.org/LICENSE_1_0.txt"),
+    Credit("Boost (headers)", "1.93.0", "BSL-1.0", R.string.use_boost, "https://www.boost.org/", "https://www.boost.org/LICENSE_1_0.txt"),
     Credit("AOSP LatinIME suggestion core, through HeliBoard", "HeliBoard 4.2", "Apache-2.0", R.string.use_latinime, "https://github.com/HeliBorg/HeliBoard", "https://www.apache.org/licenses/LICENSE-2.0"),
     Credit("AOSP LatinIME dicttool", "127336e9", "Apache-2.0", R.string.use_dicttool, "https://android.googlesource.com/platform/packages/inputmethods/LatinIME", "https://www.apache.org/licenses/LICENSE-2.0"),
     Credit("Mozc", "3.35.6354", "BSD-3-Clause", R.string.use_mozc, "https://github.com/google/mozc", "https://github.com/google/mozc/blob/master/LICENSE"),

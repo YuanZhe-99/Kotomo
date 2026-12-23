@@ -15,7 +15,7 @@ cmake_minimum_required(VERSION 3.22)
 project(kotomo_rime C CXX)
 
 set(KOTOMO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "Kotomo repository root")
-set(KOTOMO_BOOST_DIR "${KOTOMO_ROOT}/.deps/boost/boost_1_92_0" CACHE PATH "Boost release tree")
+set(KOTOMO_BOOST_DIR "${KOTOMO_ROOT}/.deps/boost/boost_1_93_0" CACHE PATH "Boost release tree")
 set(tp "${KOTOMO_ROOT}/third_party")
 
 if(NOT EXISTS "${KOTOMO_BOOST_DIR}/boost/version.hpp")
