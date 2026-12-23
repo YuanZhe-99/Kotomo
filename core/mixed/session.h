@@ -56,7 +56,12 @@ class Session {
   ///   kLearn sets, forgets (adjust 0) or clears (both strings empty) what history adds to a
   ///   reading's cost.
   /// Side effects: asks the engines through the coordinator.
-  Snapshot Handle(const Request& request);
+  Snapshot Handle(const Request& request, ConvertTrace* trace = nullptr);
+
+  /// Attributes a failed conversion of the active composition to one of the five failure causes
+  /// (T10-Q01). Only called by host evaluation tools; never on the typing key path.
+  FailureCause DiagnoseFailure(const std::vector<std::string>& wanted, const Lang* target, int rank,
+                               bool negative, const ConvertTrace& trace) const;
 
   /// Returns: the composition as typed.
   const std::string& composition() const { return composition_; }

@@ -1,0 +1,55 @@
+# Q12 calibration set (PLAN.md §9.12, T10-Q01).
+# Physically isolated from tests/conversion/holdout.tsv (zero shared IDs, normalized inputs,
+# stem= tags, or pattern= tags). Calibration scripts and parameter tuning may read ONLY this file.
+# Columns: id, mode, context, input, expected, rank, notes
+id	mode	context	input	expected	rank	notes
+Q12C-001	mixed		change	change	1	stem=change;pattern=cal_en_over_rare_zh: common English beats rare homophone
+Q12C-002	mixed		change	!刬革	1	stem=change;pattern=cal_en_over_rare_zh_neg: rare pinyin homophone must not take rank 1
+Q12C-003	mixed		neko	猫|ねこ	1	stem=neko;pattern=cal_ja_over_rare_zh: common Japanese beats rare pinyin homophone
+Q12C-004	mixed		neko	!讷口	1	stem=neko;pattern=cal_ja_over_rare_zh_neg: rare pinyin homophone must not take rank 1
+Q12C-005	mixed		mianjie	面接	1	stem=mianjie;pattern=cal_p2j_over_rare_zh;p2j: high-frequency kanji word over rare phrase
+Q12C-006	mixed		mianjie	!米按揭	1	stem=mianjie;pattern=cal_p2j_over_rare_zh_neg: composed rare pinyin must not take rank 1
+Q12C-007	mixed		zailiucard	在留カード	1	stem=zailiu_card;pattern=cal_p2j_en2ja_compound;p2j;en2ja: cross-language compound
+Q12C-008	mixed		zailiucard	!在刘card|!在刘Card	1	stem=zailiu_card;pattern=cal_p2j_en2ja_compound_neg: rare surname must not win rank 1
+Q12C-009	mixed		range	range	1	stem=range;pattern=cal_en_over_rare_zh_2: English word beats rare pinyin split
+Q12C-010	mixed		segu ni ikou	渋谷に行こう	1	stem=segu_ikou;pattern=cal_p2j_spaced_ja;p2j: spaced p2j + romaji sentence
+Q12C-011	mixed		seguniikou	渋谷に行こう	3	stem=segu_ikou_unspaced;pattern=cal_p2j_unspaced_ja;p2j: unspaced p2j + romaji sentence
+Q12C-012	mixed		xinsu de tabeyou	新宿で食べよう	1	stem=xinsu_tabeyou;pattern=cal_p2j_de_verb;p2j: spaced place + de + verb
+Q12C-013	mixed		xinsudetabeyou	新宿で食べよう	3	stem=xinsu_tabeyou_unspaced;pattern=cal_p2j_de_verb_unspaced;p2j: unspaced place + de + verb
+Q12C-014	mixed		konggang made ikimasu	空港まで行きます	1	stem=konggang_ikimasu;pattern=cal_p2j_made_polite;p2j: p2j noun + polite Japanese predicate
+Q12C-015	mixed		coffee wo nomitai	コーヒーを飲みたい	1	stem=coffee_nomitai;pattern=cal_en2ja_wo_tai;en2ja: en2ja + wo + desiderative
+Q12C-016	mixed		hotel wo yoyakushita	ホテルを予約した	1	stem=hotel_yoyaku;pattern=cal_en2ja_wo_past;en2ja: en2ja + wo + past verb
+Q12C-017	mixed		ticketokaimashita	チケットを買いました	3	stem=ticket_kaimashita;pattern=cal_en2ja_o_unspaced;en2ja: unspaced en2ja + particle o
+Q12C-018	mixed		dianche ni noru	電車に乗る	1	stem=dianche_noru;pattern=cal_p2j_ni_plain;p2j: p2j noun + ni + plain verb
+Q12C-019	mixed		womingtianyouyigemeeting	我明天有一个meeting	3	stem=zh_en_meeting;pattern=cal_zh_en_unspaced: unspaced Chinese + English code-switch
+Q12C-020	mixed		qingbaemailfageiwo	请把email发给我	3	stem=zh_en_email;pattern=cal_zh_en_embedded: English embedded inside unspaced Chinese
+Q12C-021	mixed		ashitameetinggaaru	明日ミーティングがある|明日meetingがある	3	stem=ja_en_meeting_unspaced;pattern=cal_ja_en_unspaced;en2ja: unspaced Japanese + English
+Q12C-022	mixed	读	shu	书	1	stem=shu_ctx;pattern=cal_ctx_zh_colloc_1: context collocation 读 -> 书
+Q12C-023	mixed	种	shu	树	1	stem=shu_ctx;pattern=cal_ctx_zh_colloc_2: context collocation 种 -> 树
+Q12C-024	mixed	种。	shu	书|数|术|树	1	stem=shu_ctx;pattern=cal_ctx_sentence_end_reset: sentence-end punctuation resets context
+Q12C-025	mixed	我很	ai	爱	1	stem=ai_ctx;pattern=cal_ctx_tri_zh: Chinese context keeps 爱 first
+Q12C-026	mixed	We use 	ai	AI	3	stem=ai_ctx;pattern=cal_ctx_tri_en: English trailing-space context boosts AI
+Q12C-027	mixed	これは	ai	愛|あい	3	stem=ai_ctx;pattern=cal_ctx_tri_ja: Japanese context boosts 愛/あい
+Q12C-028	mixed	新聞	kisha	記者	3	stem=kisha_ctx;pattern=cal_ctx_ja_compound: Japanese context disambiguates 記者
+Q12C-029	mixed	今天的	meeting	meeting	1	stem=meeting_ctx;pattern=cal_ctx_zh_to_en: Chinese context + English noun
+Q12C-030	mixed	打开API	wendang	文档	1	stem=api_acronym_guard;pattern=cal_ctx_acronym_guard: embedded uppercase acronym does not lock English
+Q12C-031	mixed	打开API	wendang	!wendang	1	stem=api_acronym_guard;pattern=cal_ctx_acronym_guard_neg: Chinese word beats raw letters after acronym
+Q12C-032	mixed		helo	hello	3	stem=helo_typo;pattern=cal_en_typo_drop: English dropped-letter typo in Mixed mode
+Q12C-033	mixed		meting	meeting	3	stem=meting_typo;pattern=cal_en_typo_double: English missing-double-letter typo in Mixed mode
+Q12C-034	mixed		recieve	receive	3	stem=recieve_typo;pattern=cal_en_typo_transpose: English transposition typo in Mixed mode
+Q12C-035	mixed		tomorow	tomorrow	3	stem=tomorow_typo;pattern=cal_en_typo_long: longer English typo in Mixed mode
+Q12C-036	mixed		compu	computer	3	stem=compu_prefix;pattern=cal_en_prefix_complete: English prefix completion in Mixed mode
+Q12C-037	mixed		coffe	coffee|コーヒー	3	stem=coffe_en2ja;pattern=cal_en_typo_to_en2ja;en2ja: English typo feeding En->Ja or English
+Q12C-038	mixed		pengy	朋友	1	stem=pengy_unfinished;pattern=cal_zh_unfinished_1: unfinished Chinese syllable stays rank 1
+Q12C-039	mixed		beij	北京	1	stem=beij_unfinished;pattern=cal_zh_unfinished_2: unfinished Chinese place name stays rank 1
+Q12C-040	mixed		nihao	你好	1	stem=nihao_guard;pattern=cal_exact_zh_guard: exact Chinese unaffected by English suggestions
+Q12C-041	mixed		sakura	桜|さくら	1	stem=sakura_guard;pattern=cal_exact_ja_guard: exact Japanese unaffected by English suggestions
+Q12C-042	mixed		dagu	打鼓|大姑|大骨|大股	1	stem=dagu_echo;pattern=cal_echo_zh_pos: Chinese word beats unknown kana echo
+Q12C-043	mixed		dagu	!だぐ|!ダグ	3	stem=dagu_echo;pattern=cal_echo_zh_neg: unknown kana echo suppressed below top 3
+Q12C-044	mixed		dapo	打破	1	stem=dapo_echo;pattern=cal_echo_zh_2_pos: common Chinese verb beats echo
+Q12C-045	mixed		dapo	!だぽ|!ダポ	3	stem=dapo_echo;pattern=cal_echo_zh_2_neg: unknown kana echo suppressed
+Q12C-046	mixed+jfuzzy:voiced		zagura	桜	1	stem=zagura_voiced;pattern=cal_echo_jfuzzy_pos: voiced fuzzy Japanese word beats echo
+Q12C-047	mixed+jfuzzy:voiced		zagura	!ざぐら|!ザグラ	1	stem=zagura_voiced;pattern=cal_echo_jfuzzy_neg: unknown kana echo must not win rank 1 (decision 19)
+Q12C-048	mixed		mode	mode	1	stem=mode_echo;pattern=cal_echo_en_pos: English word stays rank 1 over echo
+Q12C-049	mixed		womingtianqugongsi	我明天去公司	1	stem=zh_long_clean;pattern=cal_cross_noise_zh_sent: pure Chinese sentence avoids cross-language pollution
+Q12C-050	mixed		nide	你的	1	stem=nide_clean;pattern=cal_cross_noise_zh_short: short Chinese phrase beats kana split

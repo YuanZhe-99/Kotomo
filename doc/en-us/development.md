@@ -80,16 +80,23 @@ unset or point it at a full JDK for `build-mozc.sh`. `run.sh` also runs
 `FuzzyRimeTest` (T08: the private schema, the staged swap, going back to the prebuilt data). and the dictionary tests `DictionaryRimeTest` and `DictionaryPacksTest`; with `KOTOMO_PACKS=1` the latter converts every downloadable dictionary from the files `build-lock.json` pins (they must be in `.deps/`) with the app's own converters and prints counts, time and memory. `DictionaryDownloadTest` (instrumentation) downloads from the real sources and is skipped, not passed, when they cannot be reached. `PLAN.md` §17 lists the interfaces the plan
 asks for that do not exist yet.
 
-**Corpus checks and multi-step replay (`T10-G01`).** Both the JVM route (`ConversionCorpusTest`,
+**Corpus checks, five-category failure attribution, and frozen holdout (`T10-G01`, `T10-Q01`).** Both the JVM route (`ConversionCorpusTest`,
 313 rows) and the standalone coordinator route (`kotomo_mixed_corpus`, 138 Mixed rows and 89
 single-language rows; 86 rows requiring app-side fuzzy deployments, double pinyin, regional scripts,
 9-key or emoji assembly are listed with explicit skip reasons) pass preceding `context` (preserving
-trailing spaces), record both Stage-0 and Stage-1 ranks, report Top-1, Top-3, Stage-0 hit/Top-3, MRR
-and Stage-0 → Stage-1 flip counts, and fail on five strict conditions (`CorpusEvaluator`): an
-existing `PASS` regressing, a newly added line failing (`known_fail` is reserved for baseline
-`FAIL`s), baseline rows missing from the corpus, zero executed rows, or a missing baseline file.
+trailing spaces), record Stage-0, Stage-1, and full internal candidate-pool ranks, report Top-1,
+Top-3, Top-5, pool recall, Stage-0 hit/Top-3, MRR, Stage-0 → Stage-1 flip rate, cross-language
+noise rate, and five-category mechanistic failure attribution (`lattice_missing_edge`,
+`beam_pruned`, `finish_truncated`, `ranked_too_low`, `display_reranked`, plus `negative_too_high`),
+and fail on five strict conditions (`CorpusEvaluator`): an existing `PASS` regressing, a newly
+added line failing (`known_fail` is reserved for baseline `FAIL`s), baseline rows missing from the
+corpus, zero executed rows, or a missing baseline file. `run.sh` also verifies physical isolation
+between `tests/conversion/calibration.tsv` and the frozen `tests/conversion/holdout.tsv`
+(`tests/conversion/holdout.sha256`, zero shared IDs, normalized inputs, `stem=` tags, or `pattern=`
+tags), evaluates `calibration.tsv` with full per-line attribution, and evaluates `holdout.tsv` in
+`--summary-only` mode (aggregate metrics only, per-line details redacted).
 `SequenceReplayTest` replays multi-step learning, decay across restarts, Stage-0 personal recall and
-paired preceding-context homophone/language-bias checks against the real host engines ([PLAN §9.11](../../PLAN.md#911-前文与个人选词)).
+paired preceding-context homophone/language-bias checks against the real host engines ([PLAN §9.11](../../PLAN.md#911-前文与个人选词), [PLAN §9.12](../../PLAN.md#912-候选质量与混合整句排序升级)).
 
 On Windows with JDK 21, `SettingsRawTest` uses `ReplacingFilePreferencesStorage` (`T19-S01`) so
 JVM unit tests exercise real settings export/import assertions without tripping DataStore 1.3.0's

@@ -14,7 +14,133 @@
 
 namespace kotomo::mixed {
 
+const char* FailureCauseName(FailureCause cause) {
+  switch (cause) {
+    case FailureCause::kNone: return "none";
+    case FailureCause::kLatticeMissingEdge: return "lattice_missing_edge";
+    case FailureCause::kBeamPruned: return "beam_pruned";
+    case FailureCause::kFinishTruncated: return "finish_truncated";
+    case FailureCause::kRankedTooLow: return "ranked_too_low";
+    case FailureCause::kDisplayReranked: return "display_reranked";
+    case FailureCause::kNegativeTooHigh: return "negative_too_high";
+  }
+  return "none";
+}
+
 namespace {
+
+/// Returns whether `text` matches any expected surface in `wanted`.
+bool MatchesWanted(std::string_view text, const std::vector<std::string>& wanted) {
+  return std::find(wanted.begin(), wanted.end(), text) != wanted.end();
+}
+
+/// Checks whether finishing `path` with expanded per-segment engine limits can produce any text
+/// in `wanted` (diagnostic only, never called on the key path).
+bool ExpandedChineseHits(const Path& path, Engines& engines,
+                         const std::vector<std::string>& wanted) {
+  std::vector<std::string> partial = {""};
+  constexpr size_t kMaxCombo = 256;
+  for (size_t i = 0; i < path.edges.size();) {
+    const Edge& first = *path.edges[i];
+    std::vector<std::string> pieces;
+    if (first.locked != nullptr || first.kind != EdgeKind::kPinyin) {
+      pieces.push_back(first.text);
+      ++i;
+    } else {
+      std::string syllables;
+      size_t end = i;
+      for (; end < path.edges.size() && path.edges[end]->kind == EdgeKind::kPinyin; ++end) {
+        if (!syllables.empty()) syllables += '\'';
+        syllables += path.edges[end]->text;
+      }
+      const auto words = engines.Chinese(syllables, 32);
+      if (words.empty()) return false;
+      for (const ChineseWord& w : words) pieces.push_back(w.text);
+      i = end;
+    }
+    std::vector<std::string> next;
+    for (const std::string& prefix : partial) {
+      for (const std::string& p : pieces) {
+        next.push_back(prefix + p);
+        if (next.size() >= kMaxCombo) break;
+      }
+      if (next.size() >= kMaxCombo) break;
+    }
+    partial = std::move(next);
+  }
+  for (const std::string& s : partial) {
+    if (MatchesWanted(s, wanted)) return true;
+  }
+  return false;
+}
+
+/// Checks whether finishing a Japanese `path` while allowing per-segment N-best combinations can
+/// produce any text in `wanted` (diagnostic only, never called on the key path).
+bool ExpandedJapaneseHits(const Input& input, const Path& path, Engines& engines,
+                          const Options& options, const std::vector<std::string>& wanted) {
+  std::vector<std::string> partial = {""};
+  constexpr size_t kMaxCombo = 256;
+  const auto is_outside = [](const Edge& e) {
+    return e.kind == EdgeKind::kEnglish || e.kind == EdgeKind::kPending ||
+           (e.locked != nullptr && e.reading.empty());
+  };
+  for (size_t i = 0; i < path.edges.size();) {
+    const Edge& edge = *path.edges[i];
+    if (is_outside(edge)) {
+      const std::string text = edge.locked != nullptr ? edge.locked->text : edge.text;
+      for (std::string& s : partial) s += text;
+      ++i;
+      continue;
+    }
+    size_t end = i;
+    std::vector<JapaneseSpan> spans;
+    bool free_run = false;
+    for (; end < path.edges.size() && !is_outside(*path.edges[end]); ++end) {
+      const Edge& e = *path.edges[end];
+      if (e.kind == EdgeKind::kKana) {
+        const bool hinted = e.begin > 0 && input.hint[e.begin];
+        if (free_run && hinted) spans.back().fixed = true;
+        if (!free_run || hinted) spans.push_back({.reading = {}, .surface = {}, .fixed = hinted});
+        spans.back().reading += e.reading;
+        free_run = true;
+      } else {
+        if (free_run && e.begin > 0 && input.hint[e.begin]) spans.back().fixed = true;
+        spans.push_back({.reading = e.reading, .surface = e.text});
+        free_run = false;
+      }
+    }
+    const auto segments = engines.Japanese(spans, options.incognito);
+    if (!segments || segments->empty()) return false;
+    for (const JapaneseSegment& seg : *segments) {
+      if (seg.words.empty()) return false;
+      std::vector<std::string> next;
+      const size_t cap = seg.pinned ? 1 : std::min<size_t>(seg.words.size(), 8);
+      for (const std::string& prefix : partial) {
+        for (size_t k = 0; k < cap; ++k) {
+          next.push_back(prefix + seg.words[k].text);
+          if (next.size() >= kMaxCombo) break;
+        }
+        if (next.size() >= kMaxCombo) break;
+      }
+      partial = std::move(next);
+    }
+    i = end;
+  }
+  for (const std::string& s : partial) {
+    if (MatchesWanted(s, wanted)) return true;
+  }
+  return false;
+}
+
+/// Checks whether finishing an English `path` produces any text in `wanted`.
+bool ExpandedEnglishHits(const Path& path, const std::vector<std::string>& wanted) {
+  std::string text;
+  for (const Edge* e : path.edges) {
+    if (!text.empty()) text += ' ';
+    text += e->locked != nullptr ? e->locked->text : e->text;
+  }
+  return MatchesWanted(text, wanted);
+}
 
 /// Applies "original language first" (AGENTS.md, behavior contract): a cross-language candidate
 /// never stands before every whole-input candidate written in the language its cross-language
@@ -49,7 +175,11 @@ void OriginalLanguageFirst(std::vector<Candidate>* candidates) {
 }  // namespace
 
 Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
-                              std::span<const Piece> locks) {
+                              std::span<const Piece> locks, ConvertTrace* trace) {
+  if (trace != nullptr) {
+    trace->pool.clear();
+    trace->pre_display.clear();
+  }
   Snapshot snapshot{.generation = generation, .stage = 0, .input = {}, .cursor = 0,
                     .candidates = {}};
   const auto input = ParseInput(composition);
@@ -371,6 +501,7 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
     std::stable_sort(found.begin(), found.end(),
                      [](const Candidate& a, const Candidate& b) { return a.cost < b.cost; });
   }
+  if (trace != nullptr) trace->pool = found;
   std::unordered_map<std::string, size_t> seen;
   for (Candidate& candidate : found) {
     const auto existing = seen.find(candidate.text);
@@ -390,9 +521,76 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
     seen.emplace(candidate.text, snapshot.candidates.size());
     snapshot.candidates.push_back(std::move(candidate));
   }
+  if (trace != nullptr) trace->pre_display = snapshot.candidates;
   if (options_.level != Level::kAggressive) OriginalLanguageFirst(&snapshot.candidates);
   snapshot.more = cut;
   return snapshot;
+}
+
+FailureCause Coordinator::DiagnoseFailure(std::string_view composition,
+                                          const std::vector<std::string>& wanted,
+                                          const Lang* target, int rank, bool negative,
+                                          const ConvertTrace& trace,
+                                          std::span<const Piece> locks) {
+  if (negative) return FailureCause::kNegativeTooHigh;
+  // 1. Check whether the expected output passed before post-ranking/display reordering.
+  int pre_pos = 0;
+  for (const Candidate& c : trace.pre_display) {
+    if (target != nullptr && c.target != *target) continue;
+    ++pre_pos;
+    if (MatchesWanted(c.text, wanted)) {
+      if (rank == 0 || pre_pos <= rank) return FailureCause::kDisplayReranked;
+      break;
+    }
+  }
+  // 2. Check whether the expected output was produced anywhere in the internal candidate pool.
+  for (const Candidate& c : trace.pool) {
+    if (target != nullptr && c.target != *target) continue;
+    if (MatchesWanted(c.text, wanted)) return FailureCause::kRankedTooLow;
+  }
+  // 3. Rebuild the lattice and separate finish truncation, beam pruning, and missing lattice edges.
+  const auto input = ParseInput(composition);
+  if (!input) return FailureCause::kLatticeMissingEdge;
+  Lattice lattice(input->size());
+  for (const Piece& lock : locks) {
+    const auto begin = std::find(input->offset.begin(), input->offset.end() - 1, lock.begin);
+    const auto last = std::find(input->offset.begin(), input->offset.end() - 1, lock.end - 1);
+    if (lock.begin >= lock.end || begin == input->offset.end() - 1 ||
+        last == input->offset.end() - 1) {
+      continue;
+    }
+    lattice.Lock(begin - input->offset.begin(), last - input->offset.begin() + 1, lock);
+  }
+  ProposePinyin(*input, engines_, options_, &lattice);
+  ProposeJapanese(*input, engines_, options_, &lattice);
+  ProposeEnglish(*input, engines_, options_, &lattice);
+  ProposeCross(*input, lexicon_, options_, &lattice);
+
+  const auto check_decode = [&](const Options& decode_opts) -> bool {
+    const auto try_lang = [&](Lang lang) {
+      if (target != nullptr && *target != lang) return false;
+      if (!options_.targets[static_cast<int>(lang)]) return false;
+      for (const Path& path : Decode(lattice, lang, decode_opts)) {
+        if (lang == Lang::kChinese && ExpandedChineseHits(path, engines_, wanted)) {
+          return true;
+        }
+        if (lang == Lang::kJapanese &&
+            ExpandedJapaneseHits(*input, path, engines_, options_, wanted)) {
+          return true;
+        }
+        if (lang == Lang::kEnglish && ExpandedEnglishHits(path, wanted)) return true;
+      }
+      return false;
+    };
+    return try_lang(Lang::kChinese) || try_lang(Lang::kJapanese) || try_lang(Lang::kEnglish);
+  };
+
+  if (check_decode(options_)) return FailureCause::kFinishTruncated;
+  Options wide = options_;
+  wide.beam = std::max<size_t>(wide.beam * 6, 96);
+  wide.paths = std::max<size_t>(wide.paths * 6, 48);
+  if (check_decode(wide)) return FailureCause::kBeamPruned;
+  return FailureCause::kLatticeMissingEdge;
 }
 
 }  // namespace kotomo::mixed

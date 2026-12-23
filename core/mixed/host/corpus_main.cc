@@ -1,20 +1,29 @@
-// Runs the conversion corpus (tests/conversion/corpus.tsv, PLAN.md §13.2, §13.3) through the
-// mixed-input coordinator's Session on the host, feeding context (preserving trailing spaces) and
-// recording both Stage 0 and Stage 1 positions, compared against tests/conversion/baseline-mixed.tsv.
+// Runs the conversion corpus (tests/conversion/corpus.tsv, PLAN.md §13.2, §13.3, §9.12 T10-Q01)
+// through the mixed-input coordinator's Session on the host, feeding context (preserving trailing
+// spaces), recording Stage 0/Stage 1 ranks, internal candidate-pool recall, cross-language noise,
+// and five-category mechanistic failure attribution (`lattice_missing_edge`, `beam_pruned`,
+// `finish_truncated`, `ranked_too_low`, `display_reranked`, plus `negative_too_high`).
 //
-// Usage: kotomo_mixed_corpus <repository root> [--baseline <file>] [--update]
+// Usage: kotomo_mixed_corpus <repository root> [--baseline <file>] [--update] [--corpus <file>]
+//                            [--out-prefix <name>] [--summary-only]
+//                            [--verify-split <calibration.tsv> <holdout.tsv> <holdout.sha256>]
 //        kotomo_mixed_corpus <repository root> --convert <composition>
 //        kotomo_mixed_corpus <repository root> --refine <composition>
-// Writes: build/conversion/mixed-results.tsv, mixed-metrics.tsv and mixed-report.txt.
+// Writes: build/conversion/<prefix>-results.tsv (omitted with --summary-only),
+//         <prefix>-metrics.tsv, and <prefix>-report.txt.
 // Exit status: 0 when all checks pass (or --update); 1 on a regression, failing new Mixed line,
-//   missing baseline, missing baseline row, or zero executed lines; 2 on usage/engine error.
+//   missing baseline, missing baseline row, zero executed lines, or split/freeze violation;
+//   2 on usage/engine error.
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -36,7 +45,7 @@ namespace {
 constexpr size_t kShown = 5;
 
 struct Line {
-  std::string id, mode, context, input;
+  std::string id, mode, context, input, notes;
   std::vector<std::string> wanted;
   bool negative = false;
   int rank = 1;
@@ -44,10 +53,14 @@ struct Line {
 
 struct Outcome {
   bool pass = false;
-  int position = 0;        // 1-based place in final snapshot; 0 when absent
-  int stage0_position = 0; // 1-based place in Stage 0 snapshot; 0 when absent
+  int position = 0;         // 1-based place in final snapshot; 0 when absent
+  int stage0_position = 0;  // 1-based place in Stage 0 snapshot; 0 when absent
+  int pool_position = 0;    // 1-based place in full pre-truncation pool; 0 when absent
   bool staged = false;
   bool top1_changed = false;
+  bool top1_cross = false;
+  bool expected_cross = false;
+  FailureCause cause = FailureCause::kNone;
   std::string shown;
   std::string gap;
 };
@@ -58,17 +71,23 @@ struct BaselineRow {
 };
 
 struct Metrics {
-  int count = 0, top1 = 0, top3 = 0, s0_hit = 0, s0_top3 = 0;
+  int count = 0, top1 = 0, top3 = 0, top5 = 0, pool_hit = 0, s0_hit = 0, s0_top3 = 0;
   int miss = 0, low = 0, staged = 0, flip = 0;
+  int non_cross = 0, cross_noise = 0;
+  int causes[7] = {};  // indexed by FailureCause
   double mrr_sum = 0.0;
 
-  void Add(const Outcome& o) {
+  void Add(const Outcome& o, bool negative) {
+    if (!o.pass) ++causes[static_cast<int>(o.cause)];
+    if (negative) return;
     ++count;
+    if (o.pool_position != 0) ++pool_hit;
     if (o.position == 0) {
       ++miss;
     } else {
       if (o.position == 1) ++top1;
       if (o.position <= 3) ++top3;
+      if (o.position <= 5) ++top5;
       mrr_sum += 1.0 / o.position;
       if (!o.pass) ++low;
     }
@@ -78,19 +97,89 @@ struct Metrics {
     }
     if (o.staged) ++staged;
     if (o.top1_changed) ++flip;
+    if (!o.expected_cross) {
+      ++non_cross;
+      if (o.top1_cross) ++cross_noise;
+    }
   }
 
   std::string Format(const char* label) const {
     auto pct = [](int a, int b) { return b == 0 ? 0.0 : 100.0 * a / b; };
-    char buf[256];
+    char buf[512];
     std::snprintf(buf, sizeof buf,
-                  "  %-14s n=%3d top1=%3d (%.1f%%) top3=%3d (%.1f%%) s0_hit=%3d s0_top3=%3d "
-                  "MRR=%.4f miss=%d low=%d staged=%d flip=%d\n",
-                  label, count, top1, pct(top1, count), top3, pct(top3, count), s0_hit, s0_top3,
-                  count == 0 ? 0.0 : mrr_sum / count, miss, low, staged, flip);
+                  "  %-14s n=%3d top1=%3d (%.1f%%) top3=%3d (%.1f%%) top5=%3d (%.1f%%) "
+                  "pool=%3d (%.1f%%) s0_hit=%3d s0_top3=%3d MRR=%.4f staged=%d flip=%d (%.1f%%) "
+                  "xnoise=%d/%d (%.1f%%) miss=%d low=%d\n",
+                  label, count, top1, pct(top1, count), top3, pct(top3, count), top5,
+                  pct(top5, count), pool_hit, pct(pool_hit, count), s0_hit, s0_top3,
+                  count == 0 ? 0.0 : mrr_sum / count, staged, flip, pct(flip, staged),
+                  cross_noise, non_cross, pct(cross_noise, non_cross), miss, low);
+    return buf;
+  }
+
+  std::string FormatAttribution() const {
+    char buf[512];
+    std::snprintf(buf, sizeof buf,
+                  "  attribution: lattice_missing_edge=%d beam_pruned=%d finish_truncated=%d "
+                  "ranked_too_low=%d display_reranked=%d negative_too_high=%d\n",
+                  causes[static_cast<int>(FailureCause::kLatticeMissingEdge)],
+                  causes[static_cast<int>(FailureCause::kBeamPruned)],
+                  causes[static_cast<int>(FailureCause::kFinishTruncated)],
+                  causes[static_cast<int>(FailureCause::kRankedTooLow)],
+                  causes[static_cast<int>(FailureCause::kDisplayReranked)],
+                  causes[static_cast<int>(FailureCause::kNegativeTooHigh)]);
     return buf;
   }
 };
+
+/// Minimal self-contained SHA-256 (FIPS 180-4) for verifying `tests/conversion/holdout.sha256`.
+std::string Sha256Hex(std::string_view data) {
+  static constexpr uint32_t k[64] = {
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+  uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+                   0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+  const auto rotr = [](uint32_t x, unsigned n) { return (x >> n) | (x << (32 - n)); };
+  std::vector<uint8_t> buf(data.begin(), data.end());
+  const uint64_t bit_len = static_cast<uint64_t>(buf.size()) * 8;
+  buf.push_back(0x80);
+  while ((buf.size() % 64) != 56) buf.push_back(0);
+  for (int i = 7; i >= 0; --i) buf.push_back(static_cast<uint8_t>((bit_len >> (i * 8)) & 0xff));
+  for (size_t off = 0; off < buf.size(); off += 64) {
+    uint32_t w[64];
+    for (int i = 0; i < 16; ++i) {
+      w[i] = (uint32_t(buf[off + i * 4]) << 24) | (uint32_t(buf[off + i * 4 + 1]) << 16) |
+             (uint32_t(buf[off + i * 4 + 2]) << 8) | uint32_t(buf[off + i * 4 + 3]);
+    }
+    for (int i = 16; i < 64; ++i) {
+      const uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+      const uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (int i = 0; i < 64; ++i) {
+      const uint32_t s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const uint32_t ch = (e & f) ^ ((~e) & g);
+      const uint32_t t1 = hh + s1 + ch + k[i] + w[i];
+      const uint32_t s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+      const uint32_t t2 = s0 + maj;
+      hh = g; g = f; f = e; e = d + t1;
+      d = c; c = b; b = a; a = t1 + t2;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d;
+    h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+  }
+  char hex[65];
+  for (int i = 0; i < 8; ++i) std::snprintf(hex + i * 8, 9, "%08x", h[i]);
+  return std::string(hex, 64);
+}
 
 bool HoldsEmoji(const std::string& text) {
   for (size_t i = 0; i + 2 < text.size(); ++i) {
@@ -115,6 +204,26 @@ std::vector<std::string> Split(const std::string& text, char separator) {
   }
 }
 
+std::string NormalizeInput(std::string_view input) {
+  std::string out;
+  out.reserve(input.size());
+  for (const char c : input) {
+    if (c >= 'A' && c <= 'Z') out.push_back(static_cast<char>(c - 'A' + 'a'));
+    else if (c >= 'a' && c <= 'z') out.push_back(c);
+  }
+  return out;
+}
+
+std::string ExtractTag(std::string_view notes, std::string_view key) {
+  const std::string needle = std::string(key) + "=";
+  const size_t pos = notes.find(needle);
+  if (pos == std::string_view::npos) return {};
+  const size_t start = pos + needle.size();
+  size_t end = notes.find_first_of("; \t", start);
+  if (end == std::string_view::npos) end = notes.size();
+  return std::string(notes.substr(start, end - start));
+}
+
 bool ReadCorpus(const fs::path& file, std::vector<Line>* lines) {
   std::ifstream in(file, std::ios::binary);
   if (!in) return false;
@@ -122,9 +231,9 @@ bool ReadCorpus(const fs::path& file, std::vector<Line>* lines) {
     if (!row.empty() && row.back() == '\r') row.pop_back();
     if (row.empty() || row[0] == '#') continue;
     const std::vector<std::string> f = Split(row, '\t');
-    if (f.size() < 6) return false;
+    if (f.size() < 7) return false;
     if (f[0] == "id") continue;
-    Line line{.id = f[0], .mode = f[1], .context = f[2], .input = f[3], .wanted = {}};
+    Line line{.id = f[0], .mode = f[1], .context = f[2], .input = f[3], .notes = f[6], .wanted = {}};
     for (std::string want : Split(f[4], '|')) {
       if (!want.empty() && want[0] == '!') {
         line.negative = true;
@@ -139,9 +248,72 @@ bool ReadCorpus(const fs::path& file, std::vector<Line>* lines) {
   return true;
 }
 
-std::vector<const Candidate*> Filter(const Snapshot& snapshot, const Lang* target) {
+/// Verifies physical isolation (zero ID, normalized-input, stem=, or pattern= leakage) between
+/// calibration and holdout corpora and checks the frozen SHA-256 of `holdout_file` (T10-Q01).
+bool VerifySplitAndFreeze(const fs::path& corpus_file, const fs::path& cal_file,
+                          const fs::path& holdout_file, const fs::path& freeze_file,
+                          std::vector<std::string>* errors) {
+  std::vector<Line> base, cal, hold;
+  if (!ReadCorpus(corpus_file, &base)) errors->push_back("cannot read " + corpus_file.string());
+  if (!ReadCorpus(cal_file, &cal)) errors->push_back("cannot read " + cal_file.string());
+  if (!ReadCorpus(holdout_file, &hold)) errors->push_back("cannot read " + holdout_file.string());
+  if (!errors->empty()) return false;
+
+  // Verify holdout SHA-256 freeze lock (normalizing CRLF -> LF for Windows checkout parity).
+  std::ifstream hf(holdout_file, std::ios::binary);
+  std::ifstream ff(freeze_file, std::ios::binary);
+  if (!hf || !ff) {
+    errors->push_back("missing holdout or freeze file: " + freeze_file.string());
+  } else {
+    std::string raw((std::istreambuf_iterator<char>(hf)), std::istreambuf_iterator<char>());
+    std::string norm;
+    norm.reserve(raw.size());
+    for (const char c : raw) {
+      if (c != '\r') norm.push_back(c);
+    }
+    const std::string got = Sha256Hex(norm);
+    std::string want_line;
+    std::getline(ff, want_line);
+    const std::string want = want_line.substr(0, want_line.find_first_of(" \t\r\n"));
+    if (got != want) {
+      errors->push_back("holdout SHA-256 mismatch: got " + got + ", frozen " + want);
+    }
+  }
+
+  std::set<std::string> seen_ids;
+  for (const auto* set_ptr : {&base, &cal, &hold}) {
+    for (const Line& l : *set_ptr) {
+      if (!seen_ids.insert(l.id).second) errors->push_back("duplicate id across sets: " + l.id);
+    }
+  }
+  std::set<std::string> cal_inputs, cal_stems, cal_patterns;
+  for (const Line& l : cal) {
+    cal_inputs.insert(NormalizeInput(l.input));
+    const std::string stem = ExtractTag(l.notes, "stem");
+    const std::string pat = ExtractTag(l.notes, "pattern");
+    if (stem.empty()) errors->push_back("calibration line missing stem= tag: " + l.id);
+    else cal_stems.insert(stem);
+    if (pat.empty()) errors->push_back("calibration line missing pattern= tag: " + l.id);
+    else cal_patterns.insert(pat);
+  }
+  for (const Line& l : hold) {
+    const std::string norm = NormalizeInput(l.input);
+    if (cal_inputs.count(norm)) errors->push_back("holdout input leakage (" + l.id + "): " + norm);
+    const std::string stem = ExtractTag(l.notes, "stem");
+    const std::string pat = ExtractTag(l.notes, "pattern");
+    if (stem.empty()) errors->push_back("holdout line missing stem= tag: " + l.id);
+    else if (cal_stems.count(stem)) errors->push_back("holdout stem leakage (" + l.id + "): " + stem);
+    if (pat.empty()) errors->push_back("holdout line missing pattern= tag: " + l.id);
+    else if (cal_patterns.count(pat)) {
+      errors->push_back("holdout pattern leakage (" + l.id + "): " + pat);
+    }
+  }
+  return errors->empty();
+}
+
+std::vector<const Candidate*> Filter(const std::vector<Candidate>& all, const Lang* target) {
   std::vector<const Candidate*> list;
-  for (const Candidate& candidate : snapshot.candidates) {
+  for (const Candidate& candidate : all) {
     if (target == nullptr || candidate.target == *target) list.push_back(&candidate);
   }
   return list;
@@ -156,15 +328,28 @@ int FindPosition(const std::vector<const Candidate*>& list, const std::vector<st
   return 0;
 }
 
-Outcome Judge(const Line& line, const Snapshot& snapshot, const Snapshot* stage0, const Lang* target) {
-  const auto list = Filter(snapshot, target);
+Outcome Judge(const Line& line, const Snapshot& snapshot, const Snapshot* stage0,
+              const ConvertTrace& trace, const Lang* target,
+              const std::function<FailureCause()>& diagnose) {
+  const auto list = Filter(snapshot.candidates, target);
+  const auto pool_list = Filter(trace.pool, target);
   Outcome outcome;
   for (size_t i = 0; i < std::min(list.size(), kShown); ++i) {
     outcome.shown += (i ? " / " : "") + list[i]->text;
   }
   outcome.position = FindPosition(list, line.wanted);
+  outcome.pool_position = FindPosition(pool_list, line.wanted);
+  outcome.top1_cross = !list.empty() && ((list.front()->flags & kCross) != 0);
+  if (outcome.position > 0) {
+    outcome.expected_cross = (list[outcome.position - 1]->flags & kCross) != 0;
+  } else if (outcome.pool_position > 0) {
+    outcome.expected_cross = (pool_list[outcome.pool_position - 1]->flags & kCross) != 0;
+  } else {
+    outcome.expected_cross = line.notes.find("p2j") != std::string::npos ||
+                             line.notes.find("en2ja") != std::string::npos;
+  }
   if (stage0 != nullptr) {
-    const auto s0_list = Filter(*stage0, target);
+    const auto s0_list = Filter(stage0->candidates, target);
     outcome.staged = true;
     outcome.stage0_position = FindPosition(s0_list, line.wanted);
     const std::string s0_top = s0_list.empty() ? "" : s0_list.front()->text;
@@ -177,9 +362,8 @@ Outcome Judge(const Line& line, const Snapshot& snapshot, const Snapshot* stage0
       outcome.position != 0 && (line.rank == 0 || outcome.position <= line.rank);
   outcome.pass = line.negative ? !within : within;
   if (!outcome.pass) {
-    outcome.gap = line.negative           ? "a forbidden result ranks too high"
-                  : outcome.position == 0 ? "not produced"
-                                          : "produced but ranked too low";
+    outcome.cause = diagnose();
+    outcome.gap = FailureCauseName(outcome.cause);
   }
   return outcome;
 }
@@ -278,14 +462,17 @@ int main(int argc, char** argv) {
   if (argc < 2) {
     std::fprintf(stderr,
                  "usage: %s <repository root> [--baseline <file>] [--update] [--corpus <file>]\n"
+                 "                            [--out-prefix <name>] [--summary-only]\n"
+                 "                            [--verify-split <cal> <holdout> <sha256>]\n"
                  "       %s <repository root> --convert <composition>\n"
                  "       %s <repository root> --refine <composition>\n",
                  argv[0], argv[0], argv[0]);
     return 2;
   }
   const fs::path root = argv[1];
-  std::string baseline_path, corpus_path, convert_arg, refine_arg;
-  bool compare = false, update = false;
+  std::string baseline_path, corpus_path, convert_arg, refine_arg, out_prefix = "mixed";
+  std::string split_cal, split_holdout, split_freeze;
+  bool compare = false, update = false, summary_only = false, verify_split = false;
   for (int i = 2; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--baseline" && i + 1 < argc) {
@@ -293,6 +480,15 @@ int main(int argc, char** argv) {
       baseline_path = argv[++i];
     } else if (arg == "--corpus" && i + 1 < argc) {
       corpus_path = argv[++i];
+    } else if (arg == "--out-prefix" && i + 1 < argc) {
+      out_prefix = argv[++i];
+    } else if (arg == "--summary-only") {
+      summary_only = true;
+    } else if (arg == "--verify-split" && i + 3 < argc) {
+      verify_split = true;
+      split_cal = argv[++i];
+      split_holdout = argv[++i];
+      split_freeze = argv[++i];
     } else if (arg == "--update") {
       update = true;
     } else if (arg == "--convert" && i + 1 < argc) {
@@ -305,8 +501,21 @@ int main(int argc, char** argv) {
     }
   }
 
+  if (verify_split) {
+    std::vector<std::string> errors;
+    const fs::path base_corpus = root / "tests" / "conversion" / "corpus.tsv";
+    if (!VerifySplitAndFreeze(base_corpus, split_cal, split_holdout, split_freeze, &errors)) {
+      std::fprintf(stderr, "T10-Q01 split/freeze check FAILED:\n");
+      for (const std::string& e : errors) std::fprintf(stderr, "  %s\n", e.c_str());
+      return 1;
+    }
+    std::printf("T10-Q01 split/freeze check: PASS (%s vs %s, freeze %s)\n", split_cal.c_str(),
+                split_holdout.c_str(), split_freeze.c_str());
+    if (corpus_path.empty() && !compare && convert_arg.empty() && refine_arg.empty()) return 0;
+  }
+
   const fs::path build = root / "build";
-  const fs::path scratch = build / "conversion" / "mixed-work";
+  const fs::path scratch = build / "conversion" / ("mixed-work-" + out_prefix);
   std::error_code ignored;
   fs::remove_all(scratch, ignored);
   fs::create_directories(scratch / "rime-user");
@@ -340,7 +549,7 @@ int main(int argc, char** argv) {
       composition.erase(0, composition.find(' ') + 1);
     }
     const auto start = std::chrono::steady_clock::now();
-    Print(Coordinator(*engines, *lexicon, options).Convert(composition, 1));
+    Print(Coordinator(*engines, *lexicon, options, nullptr, collocations.get()).Convert(composition, 1));
     std::printf("%.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     return 0;
   }
@@ -366,7 +575,9 @@ int main(int argc, char** argv) {
 
   Session session(*engines, *lexicon, collocations.get());
   std::string results = "id\tstatus\tposition\tshown\n";
-  std::string metrics_tsv = "id\tmode\thas_context\tnegative\trank\tstatus\tposition\tstage0_position\tstaged\ttop1_changed\n";
+  std::string metrics_tsv =
+      "id\tmode\thas_context\tnegative\trank\tstatus\tposition\tpool_position\tstage0_position\t"
+      "staged\ttop1_changed\ttop1_cross\texpected_cross\tcause\n";
   std::string mixed_report, single_report;
   std::vector<std::pair<std::string, std::string>> skipped;
   std::vector<std::string> regressed, fixed, failing_new, passing_new, known_fail, rank_slip, missing;
@@ -401,58 +612,78 @@ int main(int argc, char** argv) {
     const auto start = std::chrono::steady_clock::now();
     Snapshot snapshot;
     std::optional<Snapshot> stage0;
+    ConvertTrace trace;
+    const Lang* target_ptr = mixed ? nullptr : &single.at(line.mode);
+    Outcome outcome;
     if (use_calibrated) {
       Options with_rules = CalibratedOptions();
       with_rules.japanese_fuzzy = fuzzy;
-      snapshot = Coordinator(*engines, *lexicon, with_rules).Convert(line.input, ++generation);
+      Coordinator coord(*engines, *lexicon, with_rules, nullptr, collocations.get());
+      snapshot = coord.Convert(line.input, ++generation, {}, &trace);
       if (snapshot.more) {
         stage0 = snapshot;
-        snapshot = Coordinator(*engines, *lexicon, with_rules.Full()).Convert(line.input, generation);
+        Coordinator full_coord(*engines, *lexicon, with_rules.Full(), nullptr, collocations.get());
+        snapshot = full_coord.Convert(line.input, generation, {}, &trace);
+        outcome = Judge(line, snapshot, &*stage0, trace, target_ptr, [&]() {
+          return full_coord.DiagnoseFailure(line.input, line.wanted, target_ptr, line.rank,
+                                            line.negative, trace);
+        });
+      } else {
+        outcome = Judge(line, snapshot, nullptr, trace, target_ptr, [&]() {
+          return coord.DiagnoseFailure(line.input, line.wanted, target_ptr, line.rank,
+                                       line.negative, trace);
+        });
       }
     } else {
       session.Handle({.generation = ++generation, .command = Command::kClear});
       session.Handle({.generation = ++generation, .command = Command::kOptions, .fuzzy = fuzzy});
       session.Handle({.generation = ++generation, .command = Command::kContext, .text = line.context});
-      snapshot = session.Handle({.generation = ++generation, .command = Command::kSet, .text = line.input});
+      snapshot = session.Handle({.generation = ++generation, .command = Command::kSet, .text = line.input}, &trace);
       if (snapshot.more) {
         stage0 = snapshot;
-        snapshot = session.Handle({.generation = generation, .command = Command::kRefine});
+        snapshot = session.Handle({.generation = generation, .command = Command::kRefine}, &trace);
       }
+      outcome = Judge(line, snapshot, stage0 ? &*stage0 : nullptr, trace, target_ptr, [&]() {
+        return session.DiagnoseFailure(line.wanted, target_ptr, line.rank, line.negative, trace);
+      });
       session.Handle({.generation = ++generation, .command = Command::kClear});
       session.Handle({.generation = ++generation, .command = Command::kContext, .text = ""});
     }
     millis.push_back(std::chrono::duration<double, std::milli>(
                          std::chrono::steady_clock::now() - start).count());
-    const Outcome outcome = Judge(line, snapshot, stage0 ? &*stage0 : nullptr, mixed ? nullptr : &single.at(line.mode));
     executed_ids.insert(line.id);
-    if (!line.negative) {
-      all_metrics.Add(outcome);
-      (mixed ? mixed_metrics : single_metrics).Add(outcome);
+    all_metrics.Add(outcome, line.negative);
+    (mixed ? mixed_metrics : single_metrics).Add(outcome, line.negative);
+    if (!summary_only) {
+      const std::string ctx_tag = line.context.empty() ? "" : (" ctx='" + line.context + "'");
+      const std::string s0_tag = outcome.staged
+                                     ? (" s0=" + (outcome.stage0_position ? std::to_string(outcome.stage0_position) : "-") +
+                                        (outcome.top1_changed ? "*" : ""))
+                                     : "";
+      char row[2048];
+      std::snprintf(row, sizeof row, "%s %s %s%s '%s' want %s%s within %d: at %s (pool=%s)%s [%s]%s%s\n",
+                    outcome.pass ? "PASS" : "FAIL", line.id.c_str(), full_mode.c_str(),
+                    ctx_tag.c_str(), line.input.c_str(), line.negative ? "!" : "",
+                    line.wanted.front().c_str(), line.rank,
+                    outcome.position ? std::to_string(outcome.position).c_str() : "-",
+                    outcome.pool_position ? std::to_string(outcome.pool_position).c_str() : "-",
+                    s0_tag.c_str(), outcome.shown.c_str(), outcome.gap.empty() ? "" : " -- cause: ",
+                    outcome.gap.c_str());
+      (mixed ? mixed_report : single_report) += row;
+      results += line.id + "\t" + (outcome.pass ? "PASS" : "FAIL") + "\t" +
+                 (outcome.position ? std::to_string(outcome.position) : "-") + "\t" + outcome.shown + "\n";
     }
-    const std::string ctx_tag = line.context.empty() ? "" : (" ctx='" + line.context + "'");
-    const std::string s0_tag = outcome.staged
-                                   ? (" s0=" + (outcome.stage0_position ? std::to_string(outcome.stage0_position) : "-") +
-                                      (outcome.top1_changed ? "*" : ""))
-                                   : "";
-    char row[2048];
-    std::snprintf(row, sizeof row, "%s %s %s%s '%s' want %s%s within %d: at %s%s [%s]%s%s\n",
-                  outcome.pass ? "PASS" : "FAIL", line.id.c_str(), full_mode.c_str(),
-                  ctx_tag.c_str(), line.input.c_str(), line.negative ? "!" : "",
-                  line.wanted.front().c_str(), line.rank,
-                  outcome.position ? std::to_string(outcome.position).c_str() : "-",
-                  s0_tag.c_str(), outcome.shown.c_str(), outcome.gap.empty() ? "" : " -- gap: ",
-                  outcome.gap.c_str());
-    (mixed ? mixed_report : single_report) += row;
     (mixed ? mixed_total : single_total) += 1;
     (mixed ? mixed_pass : single_pass) += outcome.pass ? 1 : 0;
-    results += line.id + "\t" + (outcome.pass ? "PASS" : "FAIL") + "\t" +
-               (outcome.position ? std::to_string(outcome.position) : "-") + "\t" + outcome.shown + "\n";
-    metrics_tsv += line.id + "\t" + line.mode + "\t" + (line.context.empty() ? "0" : "1") + "\t" +
-                   (line.negative ? "1" : "0") + "\t" + std::to_string(line.rank) + "\t" +
-                   (outcome.pass ? "PASS" : "FAIL") + "\t" +
+    metrics_tsv += (summary_only ? std::string("REDACTED") : line.id) + "\t" + line.mode + "\t" +
+                   (line.context.empty() ? "0" : "1") + "\t" + (line.negative ? "1" : "0") + "\t" +
+                   std::to_string(line.rank) + "\t" + (outcome.pass ? "PASS" : "FAIL") + "\t" +
                    (outcome.position ? std::to_string(outcome.position) : "-") + "\t" +
+                   (outcome.pool_position ? std::to_string(outcome.pool_position) : "-") + "\t" +
                    (outcome.stage0_position ? std::to_string(outcome.stage0_position) : "-") + "\t" +
-                   (outcome.staged ? "1" : "0") + "\t" + (outcome.top1_changed ? "1" : "0") + "\n";
+                   (outcome.staged ? "1" : "0") + "\t" + (outcome.top1_changed ? "1" : "0") + "\t" +
+                   (outcome.top1_cross ? "1" : "0") + "\t" + (outcome.expected_cross ? "1" : "0") +
+                   "\t" + FailureCauseName(outcome.cause) + "\n";
     if (baseline && mixed) {
       const auto before = baseline->find(line.id);
       if (before == baseline->end()) {
@@ -485,12 +716,16 @@ int main(int argc, char** argv) {
                 mixed_pass, mixed_total, single_pass, single_total, skipped.size(),
                 millis.empty() ? 0.0 : millis[millis.size() / 2],
                 millis.empty() ? 0.0 : millis.back());
-  std::string report = "S6: the conversion corpus through the mixed-input coordinator (host)\n\n" +
+  std::string report = "Conversion corpus through the mixed-input coordinator (" + out_prefix +
+                       ", host" + (summary_only ? ", summary-only" : "") + ")\n\n" +
                        std::string("Metrics (positive lines):\n") +
                        all_metrics.Format("ALL") + mixed_metrics.Format("mixed") +
-                       single_metrics.Format("single") + "\n" +
-                       mixed_report + "\n" + single_report + "\n" + summary;
-  if (!skipped.empty()) {
+                       single_metrics.Format("single") + all_metrics.FormatAttribution() + "\n";
+  if (!summary_only) {
+    report += mixed_report + "\n" + single_report + "\n";
+  }
+  report += summary;
+  if (!summary_only && !skipped.empty()) {
     report += "\nSkipped (" + std::to_string(skipped.size()) + "):\n";
     for (const auto& [id, reason] : skipped) report += "  SKIPPED " + id + " " + reason + "\n";
   }
@@ -524,9 +759,12 @@ int main(int argc, char** argv) {
   if (mixed_total + single_total == 0) {
     report += "ERROR: zero corpus lines executed\n";
   }
-  std::ofstream(build / "conversion" / "mixed-results.tsv") << results;
-  std::ofstream(build / "conversion" / "mixed-metrics.tsv") << metrics_tsv;
-  std::ofstream(build / "conversion" / "mixed-report.txt") << report;
+  fs::create_directories(build / "conversion");
+  if (!summary_only) {
+    std::ofstream(build / "conversion" / (out_prefix + "-results.tsv")) << results;
+  }
+  std::ofstream(build / "conversion" / (out_prefix + "-metrics.tsv")) << metrics_tsv;
+  std::ofstream(build / "conversion" / (out_prefix + "-report.txt")) << report;
   std::fputs(report.c_str(), stdout);
   return failed ? 1 : 0;
 }

@@ -278,7 +278,7 @@ void Session::DropPrefix(size_t bytes) {
   locks_ = std::move(kept);
 }
 
-Snapshot Session::Handle(const Request& request) {
+Snapshot Session::Handle(const Request& request, ConvertTrace* trace) {
   std::string commit;
   bool alternatives = false;
   const bool answers_last = request.shown == last_generation_;
@@ -521,7 +521,7 @@ Snapshot Session::Handle(const Request& request) {
     // The span alone, in every language the options allow; its pieces are placed in the input.
     snapshot = Coordinator(engines_, lexicon_, options, &learned_, collocations_)
                    .Convert(std::string_view(composition_).substr(request.begin, request.end - request.begin),
-                            request.generation);
+                            request.generation, {}, trace);
     for (Candidate& candidate : snapshot.candidates) {
       for (Piece& piece : candidate.pieces) {
         piece.begin = static_cast<uint16_t>(piece.begin + request.begin);
@@ -538,14 +538,16 @@ Snapshot Session::Handle(const Request& request) {
     // finished once, and no key corrections; kRefine brings the rest.
     Options quick = options;
     quick.paths = 1;
-    snapshot = Coordinator(engines_, lexicon_, quick, &learned_, collocations_).Convert(composition_, request.generation, locks_);
+    snapshot = Coordinator(engines_, lexicon_, quick, &learned_, collocations_)
+                   .Convert(composition_, request.generation, locks_, trace);
     snapshot.more = !snapshot.candidates.empty();
   } else {
     // A refinement is the later stage of the generation it was asked for, and lists everything;
     // any other answer says so (Snapshot::more) when it was cut short.
     const bool refine = request.command == Command::kRefine;
     const Options listed = refine ? options.Full() : options;
-    snapshot = Coordinator(engines_, lexicon_, listed, &learned_, collocations_).Convert(composition_, request.generation, locks_);
+    snapshot = Coordinator(engines_, lexicon_, listed, &learned_, collocations_)
+                   .Convert(composition_, request.generation, locks_, trace);
     AddKeyCorrections(options, &snapshot);
     if (snapshot.candidates.size() > listed.candidates) snapshot.candidates.resize(listed.candidates);
     if (refine) {
@@ -570,6 +572,12 @@ Snapshot Session::Handle(const Request& request) {
   last_focus_begin_ = snapshot.focus_begin;
   last_focus_end_ = snapshot.focus_end;
   return snapshot;
+}
+
+FailureCause Session::DiagnoseFailure(const std::vector<std::string>& wanted, const Lang* target,
+                                      int rank, bool negative, const ConvertTrace& trace) const {
+  return Coordinator(engines_, lexicon_, Biased().Full(), &learned_, collocations_)
+      .DiagnoseFailure(composition_, wanted, target, rank, negative, trace, locks_);
 }
 
 }  // namespace kotomo::mixed

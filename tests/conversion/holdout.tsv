@@ -1,0 +1,56 @@
+# Q12 frozen holdout set (PLAN.md §9.12, T10-Q01).
+# Frozen by tests/conversion/holdout.sha256 before Q12-B begins. Physically isolated from
+# tests/conversion/calibration.tsv (zero shared IDs, normalized inputs, stem= tags, or pattern=
+# tags). Never inspect per-line results to tune weights or constants; evaluate aggregate metrics only.
+# Columns: id, mode, context, input, expected, rank, notes
+id	mode	context	input	expected	rank	notes
+Q12H-001	mixed		chance	chance	1	stem=chance;pattern=hold_en_over_rare_zh: common English beats rare homophone
+Q12H-002	mixed		chance	!产测|!缠策	1	stem=chance;pattern=hold_en_over_rare_zh_neg: rare pinyin split must not take rank 1
+Q12H-003	mixed		kaze	風|かぜ	1	stem=kaze;pattern=hold_ja_over_rare_zh: common Japanese beats rare pinyin homophone
+Q12H-004	mixed		kaze	!卡泽	1	stem=kaze;pattern=hold_ja_over_rare_zh_neg: rare pinyin homophone must not take rank 1
+Q12H-005	mixed		mizu	水|みず	1	stem=mizu;pattern=hold_ja_over_rare_zh_2: common Japanese noun beats rare pinyin split
+Q12H-006	mixed		yume	夢|ゆめ	1	stem=yume;pattern=hold_ja_over_rare_zh_3: common Japanese noun beats rare pinyin split
+Q12H-007	mixed		dance	dance	1	stem=dance;pattern=hold_en_over_rare_zh_2: common English beats rare pinyin split
+Q12H-008	mixed		daigaku	大学	1	stem=daigaku;pattern=hold_ja_long_over_zh: multi-syllable Japanese noun stays rank 1
+Q12H-009	mixed		daban he ikitai	大阪へ行きたい	1	stem=daban_ikitai;pattern=hold_p2j_he_tai;p2j: spaced p2j + he + desiderative
+Q12H-010	mixed		dabanheikitai	大阪へ行きたい	3	stem=daban_ikitai_unspaced;pattern=hold_p2j_he_tai_unspaced;p2j: unspaced p2j + he + desiderative
+Q12H-011	mixed		jingdu wo sanposuru	京都を散歩する	1	stem=jingdu_sanpo;pattern=hold_p2j_wo_suru;p2j: spaced p2j + wo + suru verb
+Q12H-012	mixed		tushuguan de benkyousuru	図書館で勉強する	1	stem=tushuguan_benkyou;pattern=hold_p2j_de_suru;p2j: spaced 3-kanji p2j + de + suru verb
+Q12H-013	mixed		tushuguandebenkyousuru	図書館で勉強する	3	stem=tushuguan_benkyou_unspaced;pattern=hold_p2j_de_suru_unspaced;p2j: unspaced 3-kanji p2j + de + verb
+Q12H-014	mixed		baoxiancard	保険カード	3	stem=baoxian_card;pattern=hold_p2j_en2ja_compound;p2j;en2ja: cross-language p2j + en2ja compound
+Q12H-015	mixed		cake wo tabetai	ケーキを食べたい	1	stem=cake_tabetai;pattern=hold_en2ja_wo_tai;en2ja: en2ja + wo + desiderative
+Q12H-016	mixed		camera wo kaimashita	カメラを買いました	1	stem=camera_kaimashita;pattern=hold_en2ja_wo_past;en2ja: en2ja + wo + polite past
+Q12H-017	mixed		taxi de kaerou	タクシーで帰ろう	1	stem=taxi_kaerou;pattern=hold_en2ja_de_volitional;en2ja: en2ja + de + volitional
+Q12H-018	mixed		woxuyaozhegeserver	我需要这个server	3	stem=zh_en_server;pattern=hold_zh_en_unspaced: unspaced Chinese + trailing English
+Q12H-019	mixed		bangwokanyixiapassword	帮我看一下password	3	stem=zh_en_password;pattern=hold_zh_en_embedded: unspaced Chinese + English tech noun
+Q12H-020	mixed		kyouprojectgaowaru	今日プロジェクトが終わる|今日projectが終わる	3	stem=ja_en_project_unspaced;pattern=hold_ja_en_unspaced;en2ja: unspaced Japanese + English
+Q12H-021	mixed	喝	shui	水	1	stem=shui_ctx;pattern=hold_ctx_zh_colloc_1: context collocation 喝 -> 水
+Q12H-022	mixed	交	shui	税	1	stem=shui_ctx;pattern=hold_ctx_zh_colloc_2: context collocation 交 -> 税
+Q12H-023	mixed	交。	shui	水	1	stem=shui_ctx;pattern=hold_ctx_sentence_end_reset: sentence-end punctuation resets context
+Q12H-024	mixed	一个	pan	盘	1	stem=pan_ctx;pattern=hold_ctx_tri_zh: Chinese context keeps 盘 first
+Q12H-025	mixed	a frying 	pan	pan	1	stem=pan_ctx;pattern=hold_ctx_tri_en: English trailing-space context boosts pan
+Q12H-026	mixed	おいしい	pan	パン	3	stem=pan_ctx;pattern=hold_ctx_tri_ja: Japanese context boosts パン
+Q12H-027	mixed	天気	yohou	予報	1	stem=yohou_ctx;pattern=hold_ctx_ja_compound: Japanese context disambiguates 予報
+Q12H-028	mixed	明天的	project	project	1	stem=project_ctx;pattern=hold_ctx_zh_to_en: Chinese context + English noun
+Q12H-029	mixed	查看SDK	shuoming	说明	1	stem=sdk_acronym_guard;pattern=hold_ctx_acronym_guard: embedded uppercase acronym does not lock English
+Q12H-030	mixed	查看SDK	shuoming	!shuoming	1	stem=sdk_acronym_guard;pattern=hold_ctx_acronym_guard_neg: Chinese word beats raw letters after acronym
+Q12H-031	mixed		wrold	world	3	stem=wrold_typo;pattern=hold_en_typo_transpose: English transposition typo in Mixed mode
+Q12H-032	mixed		bussiness	business	3	stem=bussiness_typo;pattern=hold_en_typo_extra: English doubled-letter typo in Mixed mode
+Q12H-033	mixed		langauge	language	3	stem=langauge_typo;pattern=hold_en_typo_swap: English vowel-swap typo in Mixed mode
+Q12H-034	mixed		calender	calendar	3	stem=calender_typo;pattern=hold_en_typo_vowel: English vowel substitution typo in Mixed mode
+Q12H-035	mixed		progr	program|progress	3	stem=progr_prefix;pattern=hold_en_prefix_complete: English prefix completion in Mixed mode
+Q12H-036	mixed		chocolat	chocolate|チョコレート	3	stem=chocolat_en2ja;pattern=hold_en_typo_to_en2ja;en2ja: truncated English word in Mixed mode
+Q12H-037	mixed		gongz	工作	1	stem=gongz_unfinished;pattern=hold_zh_unfinished_1: unfinished Chinese syllable stays rank 1
+Q12H-038	mixed		shangh	上海	1	stem=shangh_unfinished;pattern=hold_zh_unfinished_2: unfinished Chinese city name stays rank 1
+Q12H-039	mixed		watashiwanihonj	私は日本人|私は日本j	3	stem=ja_unfinished;pattern=hold_ja_unfinished: unfinished Japanese sentence preserves prefix
+Q12H-040	mixed		konbanha	こんばんは	1	stem=konbanha_guard;pattern=hold_exact_ja_guard: exact Japanese greeting stays rank 1
+Q12H-041	mixed		dage	大哥	1	stem=dage_echo;pattern=hold_echo_zh_pos: Chinese word beats unknown kana echo
+Q12H-042	mixed		dage	!だげ|!ダゲ	3	stem=dage_echo;pattern=hold_echo_zh_neg: unknown kana echo suppressed below top 3
+Q12H-043	mixed		mima	密码	1	stem=mima_echo;pattern=hold_echo_zh_2_pos: Chinese noun beats unknown kana echo
+Q12H-044	mixed		mima	!みま|!ミマ	3	stem=mima_echo;pattern=hold_echo_zh_2_neg: unknown kana echo suppressed below top 3
+Q12H-045	mixed+jfuzzy:voiced		zekai	世界	1	stem=zekai_voiced;pattern=hold_echo_jfuzzy_pos: voiced fuzzy Japanese word beats echo
+Q12H-046	mixed+jfuzzy:voiced		zekai	!ぜかい|!ゼカイ	1	stem=zekai_voiced;pattern=hold_echo_jfuzzy_neg: unknown kana echo must not win rank 1
+Q12H-047	mixed		code	code	1	stem=code_echo;pattern=hold_echo_en_pos: English word stays rank 1 over echo
+Q12H-048	mixed		code	!こで|!コデ	3	stem=code_echo;pattern=hold_echo_en_neg: unknown kana echo suppressed below top 3
+Q12H-049	mixed		womenyiqichifan	我们一起吃饭	1	stem=zh_long_clean_2;pattern=hold_cross_noise_zh_sent: pure Chinese sentence avoids cross-language pollution
+Q12H-050	mixed		tade	他的|她的	1	stem=tade_clean;pattern=hold_cross_noise_zh_short: short Chinese phrase beats kana split

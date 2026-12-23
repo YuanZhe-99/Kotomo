@@ -5,18 +5,32 @@ import com.yuanzhe.kotomo.engine.English
 import com.yuanzhe.kotomo.engine.Mozc
 import com.yuanzhe.kotomo.engine.Rime
 import java.io.File
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.Locale
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Pure parsing, scoring, baseline comparison, and report formatting for the conversion corpus
- * (T10-G01, PLAN.md §13.3). Separated from engine execution so [CorpusRunnerTest] can test every
+ * Pure parsing, five-category failure attribution, split/freeze leakage verification, scoring,
+ * baseline comparison, and report formatting for the conversion corpus (T10-G01, T10-Q01,
+ * PLAN.md §13.3, §9.12). Separated from engine execution so [CorpusRunnerTest] can test every
  * failure branch on synthetic files without native libraries.
  */
 internal object CorpusEvaluator {
+    /** Five-category mechanistic failure attribution plus negative-bound violation (T10-Q01). */
+    enum class FailureCause(val key: String) {
+        NONE("none"),
+        LATTICE_MISSING_EDGE("lattice_missing_edge"),
+        BEAM_PRUNED("beam_pruned"),
+        FINISH_TRUNCATED("finish_truncated"),
+        RANKED_TOO_LOW("ranked_too_low"),
+        DISPLAY_RERANKED("display_reranked"),
+        NEGATIVE_TOO_HIGH("negative_too_high"),
+    }
+
     /**
      * One corpus line; [context] preserves exact leading and trailing whitespace so entries such as
      * `"We use "` test trailing-space context retention.
@@ -36,6 +50,7 @@ internal object CorpusEvaluator {
         val correction: Boolean = true,
         val japaneseFuzzy: Set<JapaneseFuzzyRule> = emptySet(),
         val eager: Boolean = true,
+        val notes: String = "",
     ) {
         /** Names the librime build the line needs (its rules and scheme), for grouping and the report. */
         val build: String get() = (if (fuzzy.isEmpty()) "" else "+fuzzy:" + fuzzy.joinToString(",") { it.key }) +
@@ -49,8 +64,8 @@ internal object CorpusEvaluator {
     }
 
     /**
-     * One line's evaluated outcome: final (Stage 1 / complete) result, plus [stage0Position] and
-     * [stage0Top1] when the engine produced a separate first-batch snapshot.
+     * One line's evaluated outcome: final (Stage 1 / complete) result, pre-display raw engine rank,
+     * internal candidate-pool rank, cross-language noise flags, and five-category failure cause.
      */
     data class Outcome(
         val pass: Boolean,
@@ -59,6 +74,11 @@ internal object CorpusEvaluator {
         val stage0Position: Int? = position,
         val stage0Top1: String? = shown.firstOrNull(),
         val staged: Boolean = false,
+        val poolPosition: Int? = position,
+        val rawPosition: Int? = position,
+        val top1Cross: Boolean = false,
+        val expectedCross: Boolean = false,
+        val cause: FailureCause = FailureCause.NONE,
     ) {
         /** True when refinement changed the top-1 candidate between Stage 0 and Stage 1. */
         val top1Changed: Boolean get() = staged && stage0Top1 != shown.firstOrNull()
@@ -67,11 +87,13 @@ internal object CorpusEvaluator {
     /** One row of a baseline TSV (`id`, `status`, optional numeric `position`). */
     data class BaselineRow(val status: String, val position: Int?)
 
-    /** Aggregated ranking metrics over a set of positive lines. */
+    /** Aggregated ranking metrics over a set of positive lines plus failure-cause breakdown. */
     data class Metrics(
         val count: Int,
         val top1: Int,
         val top3: Int,
+        val top5: Int,
+        val poolHit: Int,
         val firstBatchHit: Int,
         val firstBatchTop3: Int,
         val mrrSum: Double,
@@ -79,16 +101,40 @@ internal object CorpusEvaluator {
         val rankedTooLow: Int,
         val stagedCount: Int,
         val top1Changed: Int,
+        val crossNoiseCount: Int,
+        val nonCrossCount: Int,
+        val causes: Map<FailureCause, Int> = emptyMap(),
     ) {
         val mrr: Double get() = if (count == 0) 0.0 else mrrSum / count
+        val poolRecall: Double get() = if (count == 0) 0.0 else poolHit.toDouble() / count
+        val flipRate: Double get() = if (stagedCount == 0) 0.0 else top1Changed.toDouble() / stagedCount
+        val crossNoiseRate: Double get() = if (nonCrossCount == 0) 0.0 else crossNoiseCount.toDouble() / nonCrossCount
+
         fun format(label: String): String = String.format(
             Locale.ROOT,
-            "  %-18s n=%3d top1=%3d (%.1f%%) top3=%3d (%.1f%%) stage0_hit=%3d stage0_top3=%3d MRR=%.4f miss=%d low=%d staged=%d flip=%d",
+            "  %-18s n=%3d top1=%3d (%.1f%%) top3=%3d (%.1f%%) top5=%3d (%.1f%%) pool=%3d (%.1f%%) " +
+                "stage0_hit=%3d stage0_top3=%3d MRR=%.4f staged=%d flip=%d (%.1f%%) xnoise=%d/%d (%.1f%%) miss=%d low=%d",
             label, count,
             top1, pct(top1, count),
             top3, pct(top3, count),
+            top5, pct(top5, count),
+            poolHit, pct(poolHit, count),
             firstBatchHit, firstBatchTop3,
-            mrr, notProduced, rankedTooLow, stagedCount, top1Changed,
+            mrr, stagedCount, top1Changed, pct(top1Changed, stagedCount),
+            crossNoiseCount, nonCrossCount, pct(crossNoiseCount, nonCrossCount),
+            notProduced, rankedTooLow,
+        )
+
+        fun formatAttribution(): String = String.format(
+            Locale.ROOT,
+            "  attribution: lattice_missing_edge=%d beam_pruned=%d finish_truncated=%d " +
+                "ranked_too_low=%d display_reranked=%d negative_too_high=%d",
+            causes[FailureCause.LATTICE_MISSING_EDGE] ?: 0,
+            causes[FailureCause.BEAM_PRUNED] ?: 0,
+            causes[FailureCause.FINISH_TRUNCATED] ?: 0,
+            causes[FailureCause.RANKED_TOO_LOW] ?: 0,
+            causes[FailureCause.DISPLAY_RERANKED] ?: 0,
+            causes[FailureCause.NEGATIVE_TOO_HIGH] ?: 0,
         )
     }
 
@@ -103,12 +149,15 @@ internal object CorpusEvaluator {
         val missingBaselineIds: List<String>,
         val knownFails: List<String>,
         val rankSlips: List<String>,
+        val overallMetrics: Metrics,
     )
 
     private const val SHOWN = 5
     private val SCRIPTS = setOf("traditional", "taiwan", "hong_kong")
     const val RESULTS_HEADER = "id\tstatus\tposition\tshown"
-    private const val METRICS_HEADER = "id\tmode\thas_context\tnegative\trank\tstatus\tposition\tstage0_position\tstaged\ttop1_changed"
+    private const val METRICS_HEADER =
+        "id\tmode\thas_context\tnegative\trank\tstatus\tposition\tpool_position\tstage0_position\t" +
+            "staged\ttop1_changed\ttop1_cross\texpected_cross\tcause"
 
     /**
      * Parses a corpus TSV preserving exact whitespace inside `context` (column 2).
@@ -177,42 +226,143 @@ internal object CorpusEvaluator {
                 val negative = alternatives.all { it.startsWith("!") }
                 require(negative || alternatives.none { it.startsWith("!") }) { "corpus line ${n + 1}: mixed ! and plain outputs" }
                 require(alternatives.all { it.removePrefix("!").isNotEmpty() }) { "corpus line ${n + 1}: empty output" }
-                Line(c[0], mode, c[2], c[3], alternatives.map { it.removePrefix("!") }, negative, rank!!, fuzzy, double, script, nine, correction, japaneseFuzzy, eager)
+                Line(
+                    c[0], mode, c[2], c[3], alternatives.map { it.removePrefix("!") }, negative,
+                    rank!!, fuzzy, double, script, nine, correction, japaneseFuzzy, eager, c[6],
+                )
             }
         val duplicates = lines.groupBy { it.id }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "duplicate corpus ids: $duplicates" }
         return lines
     }
 
-    /** Decides a line on [shown] (and optional [stage0Shown] when a first batch preceded refinement). */
-    fun judge(line: Line, shown: List<String>, stage0Shown: List<String>? = null): Outcome {
+    /**
+     * Decides a line on [shown], optional [stage0Shown], optional pre-display [rawShown],
+     * optional full internal candidate [poolShown], cross-language flags, and optional mechanistic
+     * [absentCause] when absent from the candidate pool (`LATTICE_MISSING_EDGE`, `BEAM_PRUNED`,
+     * or `FINISH_TRUNCATED`).
+     */
+    fun judge(
+        line: Line,
+        shown: List<String>,
+        stage0Shown: List<String>? = null,
+        rawShown: List<String>? = null,
+        poolShown: List<String>? = null,
+        top1Cross: Boolean = false,
+        expectedCross: Boolean = false,
+        absentCause: FailureCause = FailureCause.LATTICE_MISSING_EDGE,
+    ): Outcome {
         val within = if (line.rank == 0) shown.size else minOf(line.rank, shown.size)
         val stage0Pos = stage0Shown?.let { list ->
             val at = list.indexOfFirst { it in line.expected }
             if (at < 0) null else at + 1
         }
+        val rawPos = (rawShown ?: shown).let { list ->
+            val at = list.indexOfFirst { it in line.expected }
+            if (at < 0) null else at + 1
+        }
+        val poolPos = (poolShown ?: rawShown ?: shown).let { list ->
+            val at = list.indexOfFirst { it in line.expected }
+            if (at < 0) null else at + 1
+        }
         return if (line.negative) {
             val hit = shown.take(within).indexOfFirst { it in line.expected }
+            val pass = hit < 0
             Outcome(
-                pass = hit < 0,
+                pass = pass,
                 position = if (hit < 0) null else hit + 1,
                 shown = shown,
                 stage0Position = stage0Pos ?: (if (hit < 0) null else hit + 1),
                 stage0Top1 = (stage0Shown ?: shown).firstOrNull(),
                 staged = stage0Shown != null,
+                poolPosition = poolPos,
+                rawPosition = rawPos,
+                top1Cross = top1Cross,
+                expectedCross = expectedCross,
+                cause = if (pass) FailureCause.NONE else FailureCause.NEGATIVE_TOO_HIGH,
             )
         } else {
             val at = shown.indexOfFirst { it in line.expected }
             val pos = if (at < 0) null else at + 1
+            val pass = at in 0 until within
+            val rawPassed = rawPos != null && (line.rank == 0 || rawPos <= line.rank)
+            val cause = when {
+                pass -> FailureCause.NONE
+                rawShown != null && rawPassed -> FailureCause.DISPLAY_RERANKED
+                poolPos != null -> FailureCause.RANKED_TOO_LOW
+                else -> absentCause
+            }
             Outcome(
-                pass = at in 0 until within,
+                pass = pass,
                 position = pos,
                 shown = shown,
                 stage0Position = if (stage0Shown != null) stage0Pos else pos,
                 stage0Top1 = (stage0Shown ?: shown).firstOrNull(),
                 staged = stage0Shown != null,
+                poolPosition = poolPos,
+                rawPosition = rawPos,
+                top1Cross = top1Cross,
+                expectedCross = expectedCross,
+                cause = cause,
             )
         }
+    }
+
+    /**
+     * Verifies physical isolation between [calibration] and [holdout] (zero duplicate IDs across
+     * all three corpora, zero shared normalized inputs, zero shared `stem=` or `pattern=` tags)
+     * and checks that [holdoutFile] matches its frozen SHA-256 in [freezeFile] (T10-Q01).
+     * Returns: a list of human-readable violations; empty means PASS.
+     */
+    fun verifySplitAndFreeze(
+        baselineCorpus: List<Line>,
+        calibration: List<Line>,
+        holdout: List<Line>,
+        holdoutFile: File,
+        freezeFile: File,
+    ): List<String> {
+        val errors = mutableListOf<String>()
+        if (!holdoutFile.isFile || !freezeFile.isFile) {
+            errors += "missing holdout or freeze file: ${freezeFile.path}"
+        } else {
+            val normalizedBytes = holdoutFile.readBytes().filter { it != '\r'.code.toByte() }.toByteArray()
+            val actual = sha256Hex(normalizedBytes)
+            val expected = freezeFile.readLines().firstOrNull()?.trim()?.substringBefore(' ')?.substringBefore('\t').orEmpty()
+            if (actual != expected) {
+                errors += "holdout SHA-256 mismatch: got $actual, frozen $expected"
+            }
+        }
+        val seenIds = mutableSetOf<String>()
+        for (line in baselineCorpus + calibration + holdout) {
+            if (!seenIds.add(line.id)) errors += "duplicate id across corpora: ${line.id}"
+        }
+        val calInputs = mutableSetOf<String>()
+        val calStems = mutableSetOf<String>()
+        val calPatterns = mutableSetOf<String>()
+        for (line in calibration) {
+            calInputs += normalizeInput(line.input)
+            val stem = extractTag(line.notes, "stem")
+            val pattern = extractTag(line.notes, "pattern")
+            if (stem.isEmpty()) errors += "calibration line missing stem= tag: ${line.id}" else calStems += stem
+            if (pattern.isEmpty()) errors += "calibration line missing pattern= tag: ${line.id}" else calPatterns += pattern
+        }
+        for (line in holdout) {
+            val norm = normalizeInput(line.input)
+            if (norm in calInputs) errors += "holdout input leakage (${line.id}): $norm"
+            val stem = extractTag(line.notes, "stem")
+            val pattern = extractTag(line.notes, "pattern")
+            if (stem.isEmpty()) {
+                errors += "holdout line missing stem= tag: ${line.id}"
+            } else if (stem in calStems) {
+                errors += "holdout stem leakage (${line.id}): $stem"
+            }
+            if (pattern.isEmpty()) {
+                errors += "holdout line missing pattern= tag: ${line.id}"
+            } else if (pattern in calPatterns) {
+                errors += "holdout pattern leakage (${line.id}): $pattern"
+            }
+        }
+        return errors
     }
 
     /**
@@ -234,44 +384,54 @@ internal object CorpusEvaluator {
     }
 
     /**
-     * Evaluates [outcomes] against [baselineFile] and builds the TSV and human-readable reports.
-     * Enforces all five T10-G01 failure conditions: missing baseline, zero executed lines, missing
-     * baseline row, failing new line, and PASS → FAIL regression. Keeps `KNOWN_FAIL` and
-     * `RANK_SLIP` as separate informational sections.
+     * Evaluates [outcomes] against [baselineFile] (when provided) and builds the TSV and
+     * human-readable reports. Enforces all five T10-G01 failure conditions when [baselineFile] is
+     * non-null. When [summaryOnly] is true, per-line outputs are omitted from the report to keep
+     * frozen holdout evaluation aggregate-only (T10-Q01).
      */
     fun evaluate(
         lines: List<Line>,
         outcomes: Map<String, Outcome>,
-        baselineFile: File,
+        baselineFile: File?,
         skipped: List<Pair<String, String>> = emptyList(),
         allowUpdate: Boolean = false,
+        summaryOnly: Boolean = false,
+        title: String = "Conversion corpus",
     ): Report {
         val executedLines = lines.filter { it.id in outcomes }
-        val results = executedLines.map { line ->
-            val o = outcomes.getValue(line.id)
-            listOf(line.id, if (o.pass) "PASS" else "FAIL", o.position?.toString() ?: "-", o.shown.take(SHOWN).joinToString(" / "))
-                .joinToString("\t")
+        val results = if (summaryOnly) {
+            emptyList()
+        } else {
+            executedLines.map { line ->
+                val o = outcomes.getValue(line.id)
+                listOf(line.id, if (o.pass) "PASS" else "FAIL", o.position?.toString() ?: "-", o.shown.take(SHOWN).joinToString(" / "))
+                    .joinToString("\t")
+            }
         }
         val resultsTsv = (listOf(RESULTS_HEADER) + results).joinToString("\n", postfix = "\n")
 
         val metricsRows = executedLines.map { line ->
             val o = outcomes.getValue(line.id)
             listOf(
-                line.id,
+                if (summaryOnly) "REDACTED" else line.id,
                 line.mode.name.lowercase(Locale.ROOT),
                 if (line.context.isNotEmpty()) "1" else "0",
                 if (line.negative) "1" else "0",
                 line.rank.toString(),
                 if (o.pass) "PASS" else "FAIL",
                 o.position?.toString() ?: "-",
+                o.poolPosition?.toString() ?: "-",
                 o.stage0Position?.toString() ?: "-",
                 if (o.staged) "1" else "0",
                 if (o.top1Changed) "1" else "0",
+                if (o.top1Cross) "1" else "0",
+                if (o.expectedCross) "1" else "0",
+                o.cause.key,
             ).joinToString("\t")
         }
         val metricsTsv = (listOf(METRICS_HEADER) + metricsRows).joinToString("\n", postfix = "\n")
 
-        val baseline = readBaseline(baselineFile)
+        val baseline = baselineFile?.let(::readBaseline)
         val now = outcomes.mapValues { if (it.value.pass) "PASS" else "FAIL" }
         val regressions = mutableListOf<String>()
         val fixed = mutableListOf<String>()
@@ -308,7 +468,7 @@ internal object CorpusEvaluator {
 
         val failures = mutableListOf<String>()
         if (executedLines.isEmpty()) failures += "zero corpus lines executed"
-        if (!allowUpdate) {
+        if (baselineFile != null && !allowUpdate) {
             if (baseline == null) failures += "missing baseline file: ${baselineFile.path}"
             if (missingBaselineIds.isNotEmpty()) failures += "missing baseline rows (${missingBaselineIds.size}): $missingBaselineIds"
             if (failingNew.isNotEmpty()) failures += "new corpus lines failed (${failingNew.size}): $failingNew"
@@ -316,61 +476,70 @@ internal object CorpusEvaluator {
         }
 
         val positive = executedLines.filter { !it.negative }
+        val overall = summarize(positive, executedLines, outcomes)
         val text = buildString {
-            appendLine("Conversion corpus: ${now.count { it.value == "PASS" }} of ${executedLines.size} lines pass (${skipped.size} skipped)")
+            appendLine("$title: ${now.count { it.value == "PASS" }} of ${executedLines.size} lines pass (${skipped.size} skipped)")
             executedLines.groupBy { it.id.substringBefore('-') }.forEach { (area, group) ->
                 appendLine("  $area: ${group.count { now[it.id] == "PASS" }} of ${group.size}")
             }
             appendLine()
             appendLine("Metrics (positive lines):")
-            appendLine(summarize(positive, outcomes).format("ALL"))
+            appendLine(overall.format("ALL"))
             for (mode in Mode.entries) {
                 val subset = positive.filter { it.mode == mode }
-                if (subset.isNotEmpty()) appendLine(summarize(subset, outcomes).format(mode.name.lowercase(Locale.ROOT)))
+                if (subset.isNotEmpty()) appendLine(summarize(subset, executedLines.filter { it.mode == mode }, outcomes).format(mode.name.lowercase(Locale.ROOT)))
             }
             val withCtx = positive.filter { it.context.isNotEmpty() }
             val noCtx = positive.filter { it.context.isEmpty() }
-            if (withCtx.isNotEmpty()) appendLine(summarize(withCtx, outcomes).format("with_context"))
-            if (noCtx.isNotEmpty()) appendLine(summarize(noCtx, outcomes).format("no_context"))
-            appendLine()
-            executedLines.forEach { line ->
-                val o = outcomes.getValue(line.id)
-                val want = line.expected.joinToString("|") { if (line.negative) "!$it" else it }
-                val ctxTag = if (line.context.isEmpty()) "" else " ctx='${line.context}'"
-                val stageTag = if (o.staged) " s0=${o.stage0Position ?: "-"}${if (o.top1Changed) "*" else ""}" else ""
-                appendLine("${now[line.id]} ${line.id} ${line.modeLabel}$ctxTag '${line.input}' want $want within ${line.rank}: " +
-                    "at ${o.position ?: "-"}$stageTag [${o.shown.take(SHOWN).joinToString(" / ")}]")
-            }
-            if (skipped.isNotEmpty()) {
+            if (withCtx.isNotEmpty()) appendLine(summarize(withCtx, executedLines.filter { it.context.isNotEmpty() }, outcomes).format("with_context"))
+            if (noCtx.isNotEmpty()) appendLine(summarize(noCtx, executedLines.filter { it.context.isEmpty() }, outcomes).format("no_context"))
+            appendLine(overall.formatAttribution())
+            if (!summaryOnly) {
                 appendLine()
-                appendLine("Skipped (${skipped.size}):")
-                skipped.forEach { (id, reason) -> appendLine("  SKIPPED $id $reason") }
+                executedLines.forEach { line ->
+                    val o = outcomes.getValue(line.id)
+                    val want = line.expected.joinToString("|") { if (line.negative) "!$it" else it }
+                    val ctxTag = if (line.context.isEmpty()) "" else " ctx='${line.context}'"
+                    val stageTag = if (o.staged) " s0=${o.stage0Position ?: "-"}${if (o.top1Changed) "*" else ""}" else ""
+                    val causeTag = if (o.pass) "" else " -- cause: ${o.cause.key}"
+                    appendLine("${now[line.id]} ${line.id} ${line.modeLabel}$ctxTag '${line.input}' want $want within ${line.rank}: " +
+                        "at ${o.position ?: "-"} (pool=${o.poolPosition ?: "-"})$stageTag [${o.shown.take(SHOWN).joinToString(" / ")}]$causeTag")
+                }
+                if (skipped.isNotEmpty()) {
+                    appendLine()
+                    appendLine("Skipped (${skipped.size}):")
+                    skipped.forEach { (id, reason) -> appendLine("  SKIPPED $id $reason") }
+                }
             }
-            appendLine()
-            val label = baselineFile.name
-            appendLine("Against $label: ${regressions.size} regressed, ${fixed.size} fixed, " +
-                "${passingNew.size + failingNew.size} new (${failingNew.size} failing), " +
-                "${missingBaselineIds.size} missing, ${knownFails.size} known_fail, ${rankSlips.size} rank_slip")
-            regressions.forEach { appendLine("  REGRESSED $it") }
-            failingNew.forEach { appendLine("  NEW_FAIL $it") }
-            missingBaselineIds.forEach { appendLine("  MISSING $it") }
-            fixed.forEach { appendLine("  FIXED $it") }
-            passingNew.forEach { appendLine("  NEW_PASS $it") }
-            if (knownFails.isNotEmpty()) {
-                appendLine("KNOWN_FAIL (${knownFails.size}):")
-                knownFails.forEach { appendLine("  KNOWN_FAIL $it") }
-            }
-            if (rankSlips.isNotEmpty()) {
-                appendLine("RANK_SLIP (${rankSlips.size}):")
-                rankSlips.forEach { appendLine("  RANK_SLIP $it") }
+            if (baselineFile != null) {
+                appendLine()
+                val label = baselineFile.name
+                appendLine("Against $label: ${regressions.size} regressed, ${fixed.size} fixed, " +
+                    "${passingNew.size + failingNew.size} new (${failingNew.size} failing), " +
+                    "${missingBaselineIds.size} missing, ${knownFails.size} known_fail, ${rankSlips.size} rank_slip")
+                regressions.forEach { appendLine("  REGRESSED $it") }
+                failingNew.forEach { appendLine("  NEW_FAIL $it") }
+                missingBaselineIds.forEach { appendLine("  MISSING $it") }
+                fixed.forEach { appendLine("  FIXED $it") }
+                passingNew.forEach { appendLine("  NEW_PASS $it") }
+                if (knownFails.isNotEmpty()) {
+                    appendLine("KNOWN_FAIL (${knownFails.size}):")
+                    knownFails.forEach { appendLine("  KNOWN_FAIL $it") }
+                }
+                if (rankSlips.isNotEmpty()) {
+                    appendLine("RANK_SLIP (${rankSlips.size}):")
+                    rankSlips.forEach { appendLine("  RANK_SLIP $it") }
+                }
             }
         }
-        return Report(resultsTsv, metricsTsv, text, failures, regressions, failingNew, missingBaselineIds, knownFails, rankSlips)
+        return Report(resultsTsv, metricsTsv, text, failures, regressions, failingNew, missingBaselineIds, knownFails, rankSlips, overall)
     }
 
-    private fun summarize(lines: List<Line>, outcomes: Map<String, Outcome>): Metrics {
+    private fun summarize(positive: List<Line>, allLines: List<Line>, outcomes: Map<String, Outcome>): Metrics {
         var top1 = 0
         var top3 = 0
+        var top5 = 0
+        var poolHit = 0
         var s0Hit = 0
         var s0Top3 = 0
         var mrrSum = 0.0
@@ -378,14 +547,23 @@ internal object CorpusEvaluator {
         var low = 0
         var staged = 0
         var flip = 0
-        for (line in lines) {
+        var crossNoise = 0
+        var nonCross = 0
+        val causes = LinkedHashMap<FailureCause, Int>()
+        for (line in allLines) {
             val o = outcomes.getValue(line.id)
+            if (!o.pass) causes[o.cause] = (causes[o.cause] ?: 0) + 1
+        }
+        for (line in positive) {
+            val o = outcomes.getValue(line.id)
+            if (o.poolPosition != null) poolHit++
             val pos = o.position
             if (pos == null) {
                 miss++
             } else {
                 if (pos == 1) top1++
                 if (pos <= 3) top3++
+                if (pos <= 5) top5++
                 mrrSum += 1.0 / pos
                 if (!o.pass) low++
             }
@@ -396,24 +574,62 @@ internal object CorpusEvaluator {
             }
             if (o.staged) staged++
             if (o.top1Changed) flip++
+            if (!o.expectedCross) {
+                nonCross++
+                if (o.top1Cross) crossNoise++
+            }
         }
-        return Metrics(lines.size, top1, top3, s0Hit, s0Top3, mrrSum, miss, low, staged, flip)
+        return Metrics(
+            positive.size, top1, top3, top5, poolHit, s0Hit, s0Top3,
+            mrrSum, miss, low, staged, flip, crossNoise, nonCross, causes,
+        )
     }
+
+    private fun normalizeInput(input: String): String =
+        buildString(input.length) {
+            for (c in input) {
+                if (c in 'A'..'Z') append(c + ('a' - 'A'))
+                else if (c in 'a'..'z') append(c)
+            }
+        }
+
+    private fun extractTag(notes: String, key: String): String {
+        val needle = "$key="
+        val at = notes.indexOf(needle)
+        if (at < 0) return ""
+        val start = at + needle.length
+        var end = start
+        while (end < notes.length && notes[end] != ';' && notes[end] != ' ' && notes[end] != '\t') end++
+        return notes.substring(start, end)
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private fun pct(part: Int, total: Int): Double = if (total == 0) 0.0 else 100.0 * part / total
 }
 
 /**
- * Runs the conversion corpus (tests/conversion/corpus.tsv, PLAN.md §13.3) on the host through the
- * app's engine facades and its candidate assembly, and compares every line with the accepted
- * baseline (tests/conversion/baseline.tsv).
+ * Runs the conversion corpus (`tests/conversion/corpus.tsv`, PLAN.md §13.3) plus the Q12
+ * calibration and frozen holdout suites (`T10-Q01`, PLAN.md §9.12) on the host through the app's
+ * engine facades and candidate assembly, and compares every baseline line against
+ * `tests/conversion/baseline.tsv`.
  *
- * Notes: runs only when `kotomo.corpus.root` is set (by tests/conversion/run.sh); a plain
+ * Notes: runs only when `kotomo.corpus.root` is set (by `tests/conversion/run.sh`); a plain
  * `./gradlew check` skips it. Sends exact `context` (preserving trailing spaces), clears engine
- * state between lines, records both Stage 0 and Stage 1 positions, and enforces T10-G01 failure
- * rules via [CorpusEvaluator].
+ * state between lines, records Stage 0/1 positions, internal candidate-pool recall, cross-language
+ * noise, and five-category failure attribution, and enforces T10-G01 & T10-Q01 failure rules.
  */
 class ConversionCorpusTest {
+    private data class EvalLists(
+        val finalShown: List<String>,
+        val stage0Shown: List<String>? = null,
+        val rawShown: List<String>? = null,
+        val poolShown: List<String>? = null,
+        val top1Cross: Boolean = false,
+        val expectedCross: Boolean = false,
+    )
+
     private lateinit var mozc: Mozc
     private lateinit var english: English
     private var core: Core? = null
@@ -434,14 +650,22 @@ class ConversionCorpusTest {
         assumeTrue("run tests/conversion/run.sh", root?.isDirectory == true)
         root!!
         val lines = CorpusEvaluator.parse(root.resolve("tests/conversion/corpus.tsv").readLines())
+        val calFile = root.resolve("tests/conversion/calibration.tsv")
+        val holdFile = root.resolve("tests/conversion/holdout.tsv")
+        val freezeFile = root.resolve("tests/conversion/holdout.sha256")
+        val calLines = if (calFile.isFile) CorpusEvaluator.parse(calFile.readLines()) else emptyList()
+        val holdLines = if (holdFile.isFile) CorpusEvaluator.parse(holdFile.readLines()) else emptyList()
+        if (calFile.isFile || holdFile.isFile) {
+            val splitErrors = CorpusEvaluator.verifySplitAndFreeze(lines, calLines, holdLines, holdFile, freezeFile)
+            assertTrue("T10-Q01 split/freeze check failed: ${splitErrors.joinToString("; ")}", splitErrors.isEmpty())
+        }
+
         tmp = Files.createTempDirectory("kotomo-corpus").toFile()
         try {
             open(root, tmp)
-            val outcomes = lines.sortedBy { it.build }.associate { line ->
-                val (finalList, stage0List) = candidates(line)
-                line.id to CorpusEvaluator.judge(line, finalList, stage0List)
-            }
             val out = root.resolve("build/conversion").apply { mkdirs() }
+
+            val outcomes = runSuite(lines)
             val report = CorpusEvaluator.evaluate(
                 lines = lines,
                 outcomes = outcomes,
@@ -451,6 +675,30 @@ class ConversionCorpusTest {
             out.resolve("results.tsv").writeText(report.resultsTsv)
             out.resolve("metrics.tsv").writeText(report.metricsTsv)
             out.resolve("report.txt").writeText(report.text)
+
+            if (calLines.isNotEmpty()) {
+                val calReport = CorpusEvaluator.evaluate(
+                    lines = calLines,
+                    outcomes = runSuite(calLines),
+                    baselineFile = null,
+                    title = "Q12 calibration set (JVM)",
+                )
+                out.resolve("jvm-calibration-results.tsv").writeText(calReport.resultsTsv)
+                out.resolve("jvm-calibration-metrics.tsv").writeText(calReport.metricsTsv)
+                out.resolve("jvm-calibration-report.txt").writeText(calReport.text)
+            }
+            if (holdLines.isNotEmpty()) {
+                val holdReport = CorpusEvaluator.evaluate(
+                    lines = holdLines,
+                    outcomes = runSuite(holdLines),
+                    baselineFile = null,
+                    summaryOnly = true,
+                    title = "Q12 frozen holdout set (JVM, summary-only)",
+                )
+                out.resolve("jvm-holdout-metrics.tsv").writeText(holdReport.metricsTsv)
+                out.resolve("jvm-holdout-summary.txt").writeText(holdReport.text)
+            }
+
             assertTrue(
                 "corpus check failed: ${report.failures.joinToString("; ")} (build/conversion/report.txt)",
                 report.failures.isEmpty(),
@@ -463,6 +711,20 @@ class ConversionCorpusTest {
             tmp.deleteRecursively()
         }
     }
+
+    private fun runSuite(lines: List<CorpusEvaluator.Line>): Map<String, CorpusEvaluator.Outcome> =
+        lines.sortedBy { it.build }.associate { line ->
+            val lists = candidates(line)
+            line.id to CorpusEvaluator.judge(
+                line = line,
+                shown = lists.finalShown,
+                stage0Shown = lists.stage0Shown,
+                rawShown = lists.rawShown,
+                poolShown = lists.poolShown,
+                top1Cross = lists.top1Cross,
+                expectedCross = lists.expectedCross,
+            )
+        }
 
     /** Opens the three engines and the emoji index on the host builds under [root]/build. */
     private fun open(root: File, tmp: File) {
@@ -484,11 +746,8 @@ class ConversionCorpusTest {
         emoji = build.resolve("emoji/emoji.tsv").bufferedReader().useLines { EmojiIndex.parse(it.toList().asSequence()) }
     }
 
-    /**
-     * Returns `(finalShown, stage0Shown)` for [line]. `stage0Shown` is non-null when the Mixed
-     * coordinator produced a staged first answer (`more == true`) before refinement.
-     */
-    private fun candidates(line: CorpusEvaluator.Line): Pair<List<String>, List<String>?> = when (line.mode) {
+    /** Returns final, Stage-0, pre-display raw, and full pool candidate lists for [line]. */
+    private fun candidates(line: CorpusEvaluator.Line): EvalLists = when (line.mode) {
         Mode.CHINESE -> {
             useRules(line.fuzzy, line.double, line.correction)
             Rime.clear()
@@ -513,7 +772,7 @@ class ConversionCorpusTest {
                 regional,
             ) { it >= 0 }.map { it.first }
             Rime.clear()
-            shown to null
+            EvalLists(finalShown = shown, rawShown = texts, poolShown = texts)
         }
         Mode.MIXED -> {
             useRules(line.fuzzy, correction = line.correction)
@@ -536,11 +795,23 @@ class ConversionCorpusTest {
             }
             if (snapshot.more) snapshot = checkNotNull(c.refine(generation)) { "no later stage for ${line.id}" }
             check(snapshot.generation == generation && snapshot.input == line.input) { "${line.id}: the snapshot answers another request" }
-            val finalShown = assembleMixed(snapshot.candidates.map { it.text }, snapshot.input, line.input, line.eager)
+            val rawTexts = snapshot.candidates.map { it.text }
+            val finalShown = assembleMixed(rawTexts, snapshot.input, line.input, line.eager)
+            val crossByText = snapshot.candidates.associate { it.text to it.crossLanguage }
+            val top1Cross = finalShown.firstOrNull()?.let { crossByText[it] == true } ?: false
+            val matchedCand = snapshot.candidates.firstOrNull { it.text in line.expected }
+            val expectedCross = matchedCand?.crossLanguage ?: ("p2j" in line.notes || "en2ja" in line.notes)
             c.clear(++generation)
             c.context(++generation, "")
             if (line.japaneseFuzzy.isNotEmpty()) c.options(++generation, Core.Options())
-            finalShown to stage0Shown
+            EvalLists(
+                finalShown = finalShown,
+                stage0Shown = stage0Shown,
+                rawShown = rawTexts,
+                poolShown = rawTexts,
+                top1Cross = top1Cross,
+                expectedCross = expectedCross,
+            )
         }
         Mode.JAPANESE -> {
             val segments = mozc.sessionConvert(line.input, incognito = false).orEmpty()
@@ -561,16 +832,20 @@ class ConversionCorpusTest {
             } else {
                 rawOwn
             }
-            Candidates.withEmoji(Candidates.japaneseWithCross(own, crossed, reading).map { it.text }, Candidates.emoji(emoji, line.input), Candidates.emojiPosition(MIXED_EMOJI_WEIGHT), line.eager && Candidates.emojiWhole(emoji, line.input)) to null
+            val merged = Candidates.japaneseWithCross(own, crossed, reading).map { it.text }
+            val shown = Candidates.withEmoji(merged, Candidates.emoji(emoji, line.input), Candidates.emojiPosition(MIXED_EMOJI_WEIGHT), line.eager && Candidates.emojiWhole(emoji, line.input))
+            EvalLists(finalShown = shown, rawShown = merged, poolShown = merged)
         }
         Mode.ENGLISH -> if (line.input.isEmpty() && line.context.isEmpty()) {
-            emptyList<String>() to null
+            EvalLists(emptyList())
         } else {
             val prev = line.context.trim().ifEmpty { null }
             val words = english.suggestions(line.input, previous = prev).map { it.word }
-            Candidates.withEmoji(Candidates.english(line.input, words), Candidates.emoji(emoji, line.input), Candidates.emojiPosition(MIXED_EMOJI_WEIGHT), line.eager && Candidates.emojiWhole(emoji, line.input)) to null
+            val assembled = Candidates.english(line.input, words)
+            val shown = Candidates.withEmoji(assembled, Candidates.emoji(emoji, line.input), Candidates.emojiPosition(MIXED_EMOJI_WEIGHT), line.eager && Candidates.emojiWhole(emoji, line.input))
+            EvalLists(finalShown = shown, rawShown = assembled, poolShown = assembled)
         }
-        Mode.PC -> emptyList<String>() to null
+        Mode.PC -> EvalLists(emptyList())
     }
 
     private fun assembleMixed(texts: List<String>, snapshotInput: String, rawInput: String, eager: Boolean): List<String> =

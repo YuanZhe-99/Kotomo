@@ -62,11 +62,12 @@ librime、英文库与协调层的库（`libkotomo_core.so`），编译跨语言
 JetBrains 运行时没有，运行 `build-mozc.sh` 时不要设置 `JAVA_HOME`，或让它指向完整的 JDK。
 `run.sh` 还运行 `FuzzyRimeTest`（T08：不学习的方案、暂存部署的换入、回到预编译数据）以及词库测试 `DictionaryRimeTest` 与 `DictionaryPacksTest`；`KOTOMO_PACKS=1` 时后者用应用自己的转换器把 `build-lock.json` 锁定的文件（须在 `.deps/` 中）转换为每个可下载的词库，并打印计数、耗时与内存。`DictionaryDownloadTest`（插桩测试）从真实的来源下载，来源无法连接时记为跳过而不是通过。`PLAN.md` §17 列出了计划要求、但尚不存在的接口。
 
-**语料严格校验与多步回放（`T10-G01`）。** JVM 路线（`ConversionCorpusTest`，313 行）与独立协调层路线
+**语料严格校验、五类失败归因与冻结留出集（`T10-G01`、`T10-Q01`）。** JVM 路线（`ConversionCorpusTest`，313 行）与独立协调层路线
 （`kotomo_mixed_corpus`，138 行混合与 89 行单语；其余 86 行因涉及应用侧模糊音部署、双拼、地区字形、九宫格或 Emoji 组装而按明确原因列出跳过）
-均传入前文 `context`（保留尾随空格）、同时记录阶段 0 与阶段 1 名次、输出首选率/前三率/阶段 0 命中与前三率/MRR/阶段翻转数，并启用五项严格失败检查（`CorpusEvaluator`）：
-原有 `PASS` 回退、新增必过行首次失败（仅基线已有的 `FAIL` 计入 `known_fail`）、基线行在语料中缺失、零执行或缺少基线文件均使运行失败。
-`SequenceReplayTest` 在真实主机引擎上回放多步选词、跨重启时间衰减、阶段 0 个人常用词召回以及成对前文同音词与语言偏置测试（见 [PLAN §9.11](../../PLAN.md#911-前文与个人选词)）。
+均传入前文 `context`（保留尾随空格）、同时记录阶段 0、阶段 1 与完整内部候选池名次、输出首选率/前三率/前五率/候选池召回率/阶段 0 命中与前三率/MRR/阶段翻转率/跨语言噪声率及五类机理失败归因（`lattice_missing_edge`、`beam_pruned`、`finish_truncated`、`ranked_too_low`、`display_reranked`，另含 `negative_too_high`），并启用五项严格失败检查（`CorpusEvaluator`）：
+原有 `PASS` 回退、新增必过行首次失败（仅基线已有的 `FAIL` 计入 `known_fail`）、基线行在语料中缺失、零执行或缺少基线文件均使运行失败。`run.sh` 同时校验
+`tests/conversion/calibration.tsv` 与冻结留出集 `tests/conversion/holdout.tsv`（`tests/conversion/holdout.sha256`）的物理隔离（零共享 ID、规范化输入、`stem=` 或 `pattern=` 标签），对校准集输出逐行归因，对留出集仅以 `--summary-only` 输出汇总指标（隐藏逐行明细）。
+`SequenceReplayTest` 在真实主机引擎上回放多步选词、跨重启时间衰减、阶段 0 个人常用词召回以及成对前文同音词与语言偏置测试（见 [PLAN §9.11](../../PLAN.md#911-前文与个人选词)、[PLAN §9.12](../../PLAN.md#912-候选质量与混合整句排序升级)）。
 
 在 Windows（JDK 21）上，`SettingsRawTest` 使用 `ReplacingFilePreferencesStorage`（`T19-S01`）执行真实的设置导出与恢复断言，
 避免触发 DataStore 1.3.0 在 API 26 以下兼容分支使用 `File.renameTo` 覆盖已存在文件时的平台差异失败。

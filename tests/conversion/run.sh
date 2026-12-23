@@ -98,11 +98,26 @@ cat build/conversion/report.txt
 
 # The same corpus through the coordinator Session, with the three host engines linked in.
 echo
+build/host/mixed/kotomo_mixed_corpus "$PWD" \
+  --verify-split tests/conversion/calibration.tsv tests/conversion/holdout.tsv tests/conversion/holdout.sha256 \
+  || die "Q12 split/freeze isolation check failed"
+
+echo
 mixed_status=0
 mixed_args=("$PWD" --baseline tests/conversion/baseline-mixed.tsv)
 (( update )) && mixed_args+=(--update)
 build/host/mixed/kotomo_mixed_corpus "${mixed_args[@]}" || mixed_status=$?
 (( mixed_status < 2 )) || die "the coordinator's corpus run did not start (exit $mixed_status)"
+
+echo
+build/host/mixed/kotomo_mixed_corpus "$PWD" \
+  --corpus tests/conversion/calibration.tsv --out-prefix calibration \
+  || die "the Q12 calibration run failed"
+
+echo
+build/host/mixed/kotomo_mixed_corpus "$PWD" \
+  --corpus tests/conversion/holdout.tsv --out-prefix holdout --summary-only \
+  || die "the Q12 holdout summary run failed"
 
 if (( update )); then
   cp build/conversion/results.tsv tests/conversion/baseline.tsv

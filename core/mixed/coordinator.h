@@ -137,6 +137,27 @@ class PersonalIndex {
 
 using Learned = PersonalIndex;
 
+/// Five-category failure attribution for conversion corpus evaluation (PLAN.md §9.12, T10-Q01).
+enum class FailureCause : uint8_t {
+  kNone = 0,
+  kLatticeMissingEdge,  // No lattice edge sequence can produce the expected output
+  kBeamPruned,          // Reachable in the lattice with wider beam/paths, pruned by normal decode
+  kFinishTruncated,     // Decoded path reached finishing, dropped by engine finishing limits
+  kRankedTooLow,        // Present in the internal candidate pool, ranked below target rank
+  kDisplayReranked,     // Passed pre-display list, pushed out by post-ranking/display layer
+  kNegativeTooHigh,     // Forbidden output appeared within the negative rank bound
+};
+
+/// Returns: stable lowercase identifier for `cause`.
+const char* FailureCauseName(FailureCause cause);
+
+/// Optional diagnostic trace populated by `Coordinator::Convert` when non-null (corpus/tests only;
+/// never populated on the typing key path).
+struct ConvertTrace {
+  std::vector<Candidate> pool;         // Full internal pool before dedup/truncation
+  std::vector<Candidate> pre_display;  // Post-dedup list before OriginalLanguageFirst/display pass
+};
+
 /// Converts typed letters into a snapshot of whole-input candidates in three target languages.
 ///
 /// Notes: not thread-safe; the engine thread owns it, as it owns the engines. The prototype
@@ -172,7 +193,14 @@ class Coordinator {
   ///   A lock that does not start and end at letters of the composition is ignored. They must
   ///   outlive the call.
   Snapshot Convert(std::string_view composition, uint64_t generation,
-                   std::span<const Piece> locks = {});
+                   std::span<const Piece> locks = {}, ConvertTrace* trace = nullptr);
+
+  /// Attributes a failed corpus line to one of the five mechanistic failure categories (or
+  /// `kNegativeTooHigh` for a failed negative line, T10-Q01). Never called on the typing key path.
+  FailureCause DiagnoseFailure(std::string_view composition,
+                               const std::vector<std::string>& wanted, const Lang* target,
+                               int rank, bool negative, const ConvertTrace& trace,
+                               std::span<const Piece> locks = {});
 
  private:
   Engines& engines_;

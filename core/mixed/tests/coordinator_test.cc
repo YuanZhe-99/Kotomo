@@ -304,5 +304,72 @@ int main() {
     Check(!(Get(shu, "书").flags & kSharedZhJa) && !(Get(shu, "書").flags & kSharedZhJa),
           "V10-distinct-zh-ja-not-shared", Shown(shu));
   }
+  // T10-Q01: five-category mechanistic failure attribution on Coordinator::DiagnoseFailure.
+  {
+    // 1. display_reranked: OriginalLanguageFirst demotes 線 behind 先 when pinyin is costlier.
+    {
+      Options dear;
+      dear.costs.pinyin_syllable = 9000;
+      Coordinator balanced(engines, *lexicon, dear);
+      ConvertTrace trace;
+      const Snapshot s = balanced.Convert("xian", 1, {}, &trace);
+      Check(Place(s, "線") == 1, "T10-Q01-setup-display-reranked", Shown(s));
+      const FailureCause cause =
+          balanced.DiagnoseFailure("xian", {"線"}, nullptr, 1, false, trace);
+      Check(cause == FailureCause::kDisplayReranked, "T10-Q01-attr-display-reranked",
+            FailureCauseName(cause));
+    }
+    // 2. ranked_too_low: 树 is in the candidate pool for shu, just ranked below #1.
+    {
+      ConvertTrace trace;
+      coordinator.Convert("shu", 1, {}, &trace);
+      const FailureCause cause =
+          coordinator.DiagnoseFailure("shu", {"树"}, nullptr, 1, false, trace);
+      Check(cause == FailureCause::kRankedTooLow, "T10-Q01-attr-ranked-too-low",
+            FailureCauseName(cause));
+    }
+    // 3. finish_truncated: mixed sentence `shunote` (`shu` + `note`) truncates `shu` sub-run to
+    //    limit=1 ("书note"), dropping 2nd conversion "树note".
+    {
+      ConvertTrace trace;
+      coordinator.Convert("shunote", 1, {}, &trace);
+      const FailureCause cause =
+          coordinator.DiagnoseFailure("shunote", {"树note"}, nullptr, 3, false, trace);
+      Check(cause == FailureCause::kFinishTruncated, "T10-Q01-attr-finish-truncated",
+            FailureCauseName(cause));
+    }
+    // 4. beam_pruned: with paths=1 on `xian`, the cheaper path keeps `xian` (single syllable) and
+    //    prunes `xi'an` (西安); widening paths recovers 西安.
+    {
+      Options tight;
+      tight.paths = 1;
+      tight.beam = 1;
+      Coordinator narrow(engines, *lexicon, tight);
+      ConvertTrace trace;
+      narrow.Convert("xian", 1, {}, &trace);
+      const FailureCause cause =
+          narrow.DiagnoseFailure("xian", {"西安"}, nullptr, 3, false, trace);
+      Check(cause == FailureCause::kBeamPruned, "T10-Q01-attr-beam-pruned",
+            FailureCauseName(cause));
+    }
+    // 5. lattice_missing_edge: no edge exists for an out-of-vocabulary English typo ("boko").
+    {
+      ConvertTrace trace;
+      coordinator.Convert("boko", 1, {}, &trace);
+      const FailureCause cause =
+          coordinator.DiagnoseFailure("boko", {"book"}, nullptr, 3, false, trace);
+      Check(cause == FailureCause::kLatticeMissingEdge, "T10-Q01-attr-lattice-missing-edge",
+            FailureCauseName(cause));
+    }
+    // 6. negative_too_high: forbidden candidate ranked within bound.
+    {
+      ConvertTrace trace;
+      coordinator.Convert("shu", 1, {}, &trace);
+      const FailureCause cause =
+          coordinator.DiagnoseFailure("shu", {"书"}, nullptr, 1, true, trace);
+      Check(cause == FailureCause::kNegativeTooHigh, "T10-Q01-attr-negative-too-high",
+            FailureCauseName(cause));
+    }
+  }
   return kotomo::mixed::test::Result();
 }
