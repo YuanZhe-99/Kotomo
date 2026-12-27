@@ -13,9 +13,9 @@
 
 ## 0. 现状与工作队列
 
-**`v0.3.0` 已发布（2026-12-17，`versionCode` 13）**　完成了 §0.3 的全部 **Q11（A1–E）** 实施与主机/JVM/Android 16 模拟器（含 R8 Release APK 冒烟）验证，并将契约升至第 12 版、英文 C API 升至第 2 版、`LearnedFormat` 升至 v2、新增静态搭配索引 `collocations.kcol`（`KCOL` v1）与 `Q11RegressionTest`。真机延迟/内存/真机签名 R8/Gemini Nano/语音/手写笔/真实 WebDAV 仍为 `NOT_RUN`。设计和 34 组验收结果见 [§9.11](#911-前文与个人选词) 与 `platform-notes.md`。
+**本轮发布版本为 `v0.3.2`（`versionCode` 15）。** 跨屏重建与混合输入的实施和验收范围见 §0.3 的 Q13。已实现的引擎交接、隐私和排序规则见 `doc/zh-cn/platform-notes.md` 和 `doc/zh-cn/engine-contract.md`。
 
-**下一阶段路线图（2026-12-21，Q12）**　基于 `v0.3.0`（`7a206b5`）全量源码与基线语料复核，下一项为 §0.3 的 **Q12 候选质量与混合整句排序升级**。重点解决混合模式下三引擎原生分数未透传与尺度不可比（导致 `change → 刬革`、`neko → 讷口`、`mianjie → 米按揭`、`zailiucard → 在刘card` 等生僻词与高频词同代价）、混合句内中日文子片段单候选截断、日文遇到英文或锁定原文切段丢失整句前文、英文仅精确查词缺纠错/拆词、`cross.klx` 缺少词性与派生置信度分层、束搜索无语言/句内接续状态及 Stage-0 长句单路径过早剪枝等核心瓶颈。完整根因证据、分层架构与验收指标见 [§9.12](#912-候选质量与混合整句排序升级)。本轮仅写入路线图，不改产品代码与版本号；2026-12-21 核对上游发现 `librime 1.19.0` 已发布，按 §18 列为 Q12 首步独立升级提交。
+Q11 的前文、学习和隐私验收见 [§9.11](#911-前文与个人选词)，Q12 的候选质量与整句排序验收见 [§9.12](#912-候选质量与混合整句排序升级)。
 
 **接手从这里开始：**
 
@@ -26,7 +26,7 @@
 
 ### 0.1 一页现状
 
-**v0.3.0 为当前发布基线**（`versionCode` 13，契约第 12 版 `kLearnBatch`、英文 API 第 2 版 `bigram`、`LearnedFormat` v2、`KCOL` v1）：在 `v0.2.2`（日语长按保留原型、开源分层日语参考词典与 `AI Explain`）基础上，全面完成 Q11 的前文同音词与复合词搭配（`collocations.kcol`）、混合模式动态语言偏置、主动/默认选词区分与阶段 0 `PersonalIndex` 常用词召回、高置信空闲下一词联想、跨输入框/无痕/按 App 禁学严格隐私隔离、前缀与分段提交输入完整性保护、Keystore 加密恢复撤销副本（`KUND` v1）与设置原始导入预校验，以及工具链与 librime `1.18.0` / 数据源升级。下表为 `v0.1.0` 发布前的分层基线；之后三轮真机反馈（A1–A11、B1–B9、C1–C7、D1，全部已修）记在 `tests/device/feedback-2026-11-13.zh-cn.md`。发布之后留给用户的事项是 §2.5 的 18–22。
+`v0.3.2` 采用契约第 13 版、英文 API 第 3 版、`LearnedFormat` v2、`KCOL` v1。下表为 `v0.1.0` 发布前的分层基线，之后三轮真机反馈记在 `tests/device/feedback-2026-11-13.zh-cn.md`。后续工作按 §0.3 查阅。
 
 | 层 | 状态 | 一句话 |
 | --- | --- | --- |
@@ -143,6 +143,12 @@
 | D 状态化解码、跨引擎分数校准与身份分离 | **已完成（2026-12-23）**。扩展 `Decode` 为状态化束搜索（显式分隔符降切分罚分、无分隔连续来回切换递增罚分、句内未分隔短小写英文压制、`KOLX` v2 词性约束助词、高歧义位置自适应束宽并保留语言桶多样性），并在 `>= 16` 字母 Stage 0 为日文保留 3 条 / 中文保留 2 条结构多样性路径（`SelectDiversePaths`）；新增只读定点数校准表 `core/mixed/calibration.h`（7 维可解释特征 `--explain`，日文纯假名与跨语言统一 `w_engine_ja = 1000`），由 `tests/conversion/calibrate.sh --fit`（`fit_calibration.py`）仅在 `calibration.tsv` 上经 L2 正则拟合；系统性压制 Mozc `cost <= 1` 未知假名回显（决定 19）；在 `Coordinator::Convert` 分离内部身份与展示层表面合并，在完整池上执行仅限纯原语言句（含代价差上限）的 `OriginalLanguageFirst`。冻结留出集（仅汇总）由 40/50 跃升至 **44/50**（Top-1 72.1% → **86.0%**、Top-3 **95.3%**、pool **97.7%**、Stage-0 命中 42/43、**flip 8.6% → 0.0%**、MRR 0.8405 → **0.9109**、`display_reranked` 3 → 0）；校准集 **50/50**（Top-1 95.2%、Top-3 100.0%、MRR **0.9683**、flip 0.0%、xnoise 0.0%）；313 行基线零回退（JVM ALL MRR **0.7711**、mixed MRR **0.7119**、协调层 mixed MRR **0.7410**） | `T10-Q05`、`T10-Q06` 主机 C++（`core/mixed` 11/11）、`tests/conversion/run.sh`（JVM 312/313、协调层 138/138，单语 T01–T03 零回退）、Gradle `check assembleDebug` 与 Android 16 模拟器（`MixedTypingTest` + `Q11RegressionTest` 9/9）全部 PASS；真机 NOT_RUN |
 | E 句子级接续搭配与上下文感知学习 | **已完成（2026-12-23）**。在 `Coordinator::Convert` 将静态 `collocations.kcol`（CJK/JA）与 LatinIME `EnglishBigram`（EN）扩展到多片段候选内部相邻边界 `pieces[k-1] → pieces[k]`（设上限防碎片刷分）与前文全句表面匹配；新增 `ProposeLearnedFragments`（受 `has_recallable()`、`!incognito` 与方向开关约束）及 `MixedLearning` 跨语言子片段来源记录，允许 3 次主动选中的已验证跨语言片段在新长句中跨句复用，并将多片段个人调整改为整句优先 + 按覆盖长度归一并限幅（`-4500`，保持 `T09-P01` 与块屏蔽优先）；在 `Collocations.rerankMixed` 与 `KotomoService.showMixed` 接入严格受 `mayPersonalize` 门控、零落盘的混合模式输入框内短期共现重排 | `T10-Q07`、`T10-Q08` 与 `T12-C01..C04` 主机 C++（`core/mixed` 11/11）、实引擎重放 `SequenceReplayTest`、JVM `ContextTrackerTest`、`tests/conversion/run.sh`（JVM 312/313、协调层 138/138、校准集 50/50、留出集 44/50 MRR 0.9109，零回退）、Gradle `check assembleDebug` 与 Android 16 模拟器（`MixedTypingTest` 38/38、`Q11RegressionTest` 9/9）全部 PASS；真机 NOT_RUN |
 | F 增量网格、可中断细化、真机门禁与可选轻量重排评估 | **主机/模拟器已完成（2026-12-23；真机项 `NOT_RUN`）**。在 `Session`/`Coordinator` 新增跨 `kKey`/`kBackspace`/`kRefine` 的增量前缀 `LatticeCache`（追加按键仅提议触及新尾部的跨度、退格直接截断、Stage-1 `kRefine` 零提议复用 Stage-0 网格，与全量 `kSet` 逐候选一致）；新增无锁原子 `CancelToken` 与跨线程 `Core.cancel()` / `MixedEngine.cancelRefine()`，新按键到达时中途协作取消在途 `kRefine` 且不破坏 Stage-0 状态；完成 `T15-Q01` 实引擎主机基准（2000 学习条 `1.09 ms`，31–37 字母 Stage-0 p50 `13.90 ms`/p95 `28.74 ms`，退格 p50 `0.16 ms`，取消 `0.001 ms`）、R8 release 构建（`arm64-v8a` 未签名 `104,675,444` 字节，较 `v0.3.0` 增 +4.41 MiB，其中 `KOLX` v2 占 +4.36 MiB）与模拟器冒烟/基准测量并记入 `platform-notes.md`。可选本地神经重排小模型经评估**暂不触发 ADR**（冻结留出集已达首选 86.0%、前三 95.3%、pool 97.7%、MRR 0.9109、翻转 0.0%） | `T15-Q01` 主机 C++（`core/mixed` 11/11 + `--bench-q12` 增量一致 PASS）、`tests/conversion/run.sh`（零回退）、Gradle `check assembleDebug assembleRelease`（360/369 JVM 单测通过，0 失败，R8 开启）与 Android 16 模拟器（`MixedTypingTest` 38/38、`Q11RegressionTest` 9/9、`LatencyTest` 4/4、R8 release 冒烟）全部 PASS；真机 p95/PSS/签名 R8 与 G0–G5 `NOT_RUN` |
+
+**Q13 跨屏稳定性与混合输入（P1 / G1、P2 / G2，兼顾 P5 外接键盘）。** 复现依据为 Android 17 上 AndroFuse 虚拟屏与主屏之间两次切换时，输入法在同进程重建后于 `Rime.initialize` 内崩溃。引擎串行交接与部署互斥、组合替换后前文保持、三语权重和同形词判断、强搭配召回及临时联想按独立测试验收。
+
+- `EngineSessionTest` 在 SM-F971U1 Android 17 和 Android 16 ARM64 模拟器独立 debug 包验证 100 次原生会话交接。模拟器另以受信任虚拟屏和主屏交替聚焦 100 次，每步核对输入法显示器和 PID。真机锁屏下 `NativeStressTest` 合成回放 1,818 秒，50 轮 1,650 键，首批引擎调用 p95 195 ms，进程 PSS 首末采样 185,144 / 208,470 KiB。该回放在追加动宾与日语意向形样例前运行。真机 AndroFuse 交互、持续前台输入、按键到绘制 p95 及内存趋势仍需验证。
+- `tests/conversion/context.tsv` 的 116 组上下文在同一批源数据下由 109/116 提升至 116/116，正例首选由 101/112 提升至 109/112。`SequenceReplayTest` 复核首批、细化、无前文、句末与无痕对照。冻结留出集仍独立评估。原有单语已知失败 `T11-009` 单列，未放宽基线。
+- 完整转换语料应用路径 312/313、原生混合 138/138、校准集 50/50、冻结留出集 44/50。应用 313 行和原生可执行 227 行均与本轮改动前的名次相同。`check assembleDebug assembleRelease` 与双语文档检查通过。Android 16 ARM64 模拟器的独立包名 R8 副本使用临时测试签名，验证了实际编辑框上屏与主屏和虚拟屏之间 100 次输入法切换。正式签名与发布由标签工作流执行。真机 AndroFuse 端到端验证待完成。
 
 ### 0.4 工作规则
 

@@ -1,5 +1,15 @@
 # Version history
 
+## 0.3.2 (2026-12-27)
+
+- Fixed a native engine crash when Android recreates the keyboard while switching between a phone and a virtual display. Repeated service bindings also share one background dictionary deployment.
+- Mixed mode uses the language of recent choices to distinguish shared Chinese and Japanese text. Language sliders now use the same scale. Short acronyms have little influence and sentence endings reset the temporary preference.
+- Replacing a long preview with a shorter word retains useful context. Strong compounds can bring less frequent homophones into the first candidate list. Confirmed word pairs also improve next-word suggestions within the field.
+- Common verb and object pairs survive dictionary trimming more often. A Japanese case particle can also help the keyboard choose a verb over a similar-sounding noun.
+- The [engine contract](engine-contract.md) is version 13. The conversion suite includes 116 contextual comparisons covering both stages, sentence boundaries and private input.
+- Updated CC-CEDICT to `2026-12-27T03:30:34Z` and CLDR to `49.1.0`. Updated since the previous release, Boost `1.93.0`, Bazelisk `1.31.0` and Activity Compose `1.13.1` were checked again.
+- **Checked, unchanged.** `librime` `1.19.0`, Mozc `3.35.6354`, OpenCC `1.4.2`, HeliBoard `4.2`, LevelDB `1.23`, marisa-trie `0.3.1`, yaml-cpp `0.9.0`, Gradle `9.9.4`, AGP `9.5.3`, Kotlin `2.5.0`, NDK `30.0.16248370`, Android SDK `37.2` (target `37`), Compose BOM `2026.12.00`, AndroidX and ML Kit pins in `gradle/libs.versions.toml`, JMdict `3.6.2+20261221203755`, Unicode/Unihan/Emoji `18.0`, Rime schemas and data, rime-ice `2026.06.30`, rime-frost `1.0.6`, zhwiki `0.3.1`, THUOCL, SudachiDict `20261015`, NEologd, mozcdic-ut `2026-12-16`, SCOWLv2 `2026.02.25`, Noto Emoji `2026-09-24`, Twemoji `17.0.3`, AOSP dicttool and the Leipzig/AOSP word list. Exact revisions are in `build-lock.json` and [third-party sources](third-party.md).
+
 ## 0.3.1 (2026-12-23)
 
 - **Native engine score passthrough & intra-sentence N-best recall** ([engine-contract.md](engine-contract.md)):

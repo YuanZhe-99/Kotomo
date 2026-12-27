@@ -1,5 +1,15 @@
 # 版本历史
 
+## 0.3.2 (2026-12-27)
+
+- 修复手机与虚拟显示器切换时 Android 重建输入法引发的原生引擎崩溃。反复绑定服务时也会复用同一个后台词库部署任务。
+- 混合模式结合近期选词的语言区分中日同形词。各语言滑块改用统一刻度，短缩写的影响较小，句末重置临时偏好。
+- 较短的词替换较长的组合预览后，仍能保留有效前文。搭配明确时，较少用的同音词也能进入首批候选。当前输入框内已确认的词语搭配还可改善下一词联想。
+- 词库裁剪时保留更多常用动宾搭配。日语格助词也能帮助键盘在同音的动词与名词之间作出选择。
+- [引擎契约](engine-contract.md) 升至第 13 版。转换测试新增 116 组前文对照，覆盖首批和细化候选、句末重置与无痕输入。
+- CC-CEDICT 升至 `2026-12-27T03:30:34Z`，CLDR 升至 `49.1.0`。再次核对上次发布后更新的 Boost `1.93.0`、Bazelisk `1.31.0` 和 Activity Compose `1.13.1`。
+- **已核对，未变更。** `librime` `1.19.0`、Mozc `3.35.6354`、OpenCC `1.4.2`、HeliBoard `4.2`、LevelDB `1.23`、marisa-trie `0.3.1`、yaml-cpp `0.9.0`、Gradle `9.9.4`、AGP `9.5.3`、Kotlin `2.5.0`、NDK `30.0.16248370`、Android SDK `37.2`（目标 `37`）、Compose BOM `2026.12.00`、`gradle/libs.versions.toml` 中的 AndroidX 与 ML Kit 依赖、JMdict `3.6.2+20261221203755`、Unicode/Unihan/Emoji `18.0`、Rime 方案与数据、rime-ice `2026.06.30`、rime-frost `1.0.6`、zhwiki `0.3.1`、THUOCL、SudachiDict `20261015`、NEologd、mozcdic-ut `2026-12-16`、SCOWLv2 `2026.02.25`、Noto Emoji `2026-09-24`、Twemoji `17.0.3`、AOSP dicttool 与 Leipzig/AOSP 英文词表。具体修订见 `build-lock.json` 和[第三方来源](third-party.md)。
+
 ## 0.3.1 (2026-12-23)
 
 - **三引擎原生分数透传与混合句内 N-best 召回**（[engine-contract.md](engine-contract.md)）：
