@@ -848,7 +848,7 @@ class MixedTypingTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         /** The space and Enter keys' descriptions start with these (R.string.key_space, key_enter; English). */
         const val SPACE = "Space"
         const val ENTER = "Enter"

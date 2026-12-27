@@ -158,7 +158,7 @@ class HardKeyboardTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         const val ATTEMPTS = 3
         const val SETTLE_MS = 1500L
         const val READ_MS = 700L

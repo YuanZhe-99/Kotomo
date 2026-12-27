@@ -1404,7 +1404,7 @@ class FieldTypingTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         /** The space key's description starts with this (R.string.key_space, English). */
         const val SPACE = "Space"
         /** The Enter key's description starts with this (R.string.key_enter, English). */

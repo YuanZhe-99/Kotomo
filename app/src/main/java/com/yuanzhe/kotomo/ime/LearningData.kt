@@ -12,13 +12,11 @@ import java.util.concurrent.Executors
  * ([MixedLearning]), the emoji history, and the mode and script remembered per app. Modes the person fixed for an app, the settings, the clipboard
  * history (cleared on its own) and dictionaries the person added stay.
  *
- * Notes: the engines own their files while open, so when the keyboard is running it clears them on
- * its engine thread (closing and reopening the engines, [attach]); otherwise the files are deleted
- * on a background thread. Both run in the app's one process.
+ * Notes: engine file access stays on the process engine queue, including during service handoff.
  */
 object LearningData {
     /** The running keyboard's way to clear on its engine thread, or null when it is not running. */
-    @Volatile private var keyboard: ((done: () -> Unit) -> Unit)? = null
+    private var keyboard: ((done: () -> Unit) -> Unit)? = null
     private val background = Executors.newSingleThreadExecutor { Thread(it, "kotomo-clear").apply { isDaemon = true } }
 
     /** Called by the keyboard service when it starts (after the first unlock) and with null when it stops. */
@@ -47,12 +45,18 @@ object LearningData {
             val learnedOk = MixedLearning.get(app).clearNow()
             val undoOk = com.yuanzhe.kotomo.backup.Backups.scrubLearningUndo(app)
             val ok = learnedOk && undoOk
-            val active = keyboard
-            if (active != null) {
-                active { main.post { done(ok) } }
-            } else {
-                deleteFiles(app)
-                main.post { done(ok) }
+            // Choose the owner on the same thread as attach/detach and enqueue the erase before
+            // a replacement service can open its engines. Completion belongs to Settings.
+            main.post {
+                val active = keyboard
+                if (active != null) {
+                    active { main.post { done(ok) } }
+                } else {
+                    EngineSession.worker.post {
+                        deleteFiles(app)
+                        main.post { done(ok) }
+                    }
+                }
             }
         }
     }

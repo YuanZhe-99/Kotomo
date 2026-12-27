@@ -100,7 +100,7 @@ class LatencyTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         const val SPACE = "Space"
         const val WAIT_MS = 8000L
         const val SETTLE_MS = 2000L

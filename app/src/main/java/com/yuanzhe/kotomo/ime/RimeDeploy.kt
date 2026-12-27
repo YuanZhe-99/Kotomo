@@ -4,7 +4,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Binder
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
 import com.yuanzhe.kotomo.dictionary.DictionaryFormat
 import com.yuanzhe.kotomo.engine.Rime
@@ -239,17 +241,23 @@ class RimeFiles(context: Context) {
  * promotes the staged build, and deploys again if the rules changed meanwhile.
  */
 class RimeDeployService : Service() {
-    private var started = false
-
+    /** Reuses the process's active deployment if the keyboard unbound and rebound on another display. */
     override fun onBind(intent: Intent): IBinder {
-        if (!started) {
-            started = true
-            Thread(::deploy, "kotomo-deploy").start()
+        if (!running) {
+            running = true
+            Thread({
+                val ok = runCatching { deploy() }.getOrDefault(false)
+                Handler(Looper.getMainLooper()).post {
+                    running = false
+                    sendBroadcast(Intent(ACTION_DONE).setPackage(packageName).putExtra(EXTRA_OK, ok))
+                }
+            }, "kotomo-deploy").start()
         }
         return Binder()
     }
 
-    private fun deploy() {
+    /** Builds the staging directory and releases librime before publishing the result. */
+    private fun deploy(): Boolean {
         val files = RimeFiles(this)
         files.writeStatus(RimeFiles.Status.Running)
         val start = SystemClock.uptimeMillis()
@@ -265,11 +273,14 @@ class RimeDeployService : Service() {
             File(files.staging, "build").mkdirs()
             files.stageFuzzy()
             // initialize may fail to open a session before anything is deployed; deploy anyway.
-            Rime.initialize(files.shared.path, files.staging.path)
-            step = "deploy"
-            Rime.deploy()
-            failedTasks = Rime.deployFailures()
-            Rime.shutdown()
+            try {
+                Rime.initialize(files.shared.path, files.staging.path)
+                step = "deploy"
+                Rime.deploy()
+                failedTasks = Rime.deployFailures()
+            } finally {
+                Rime.shutdown()
+            }
             // The keyboard needs the compiled main schema; a failed side task (cleanup, user
             // dictionary upgrade) does not stop it from typing.
             if (File(files.staging, "build/$SCHEMA.schema.yaml").isFile) {
@@ -293,7 +304,7 @@ class RimeDeployService : Service() {
                 else -> RimeFiles.Status.Done
             },
         )
-        sendBroadcast(Intent(ACTION_DONE).setPackage(packageName).putExtra(EXTRA_OK, failure == null))
+        return failure == null
     }
 
     /** Reads this process's peak resident memory (VmHWM) in kilobytes, or 0. */
@@ -302,6 +313,8 @@ class RimeDeployService : Service() {
     }.getOrDefault(0L)
 
     companion object {
+        /** Main thread of the separate deployment process, shared across service recreation. */
+        private var running = false
         const val ACTION_DONE = "com.yuanzhe.kotomo.RIME_DEPLOYED"
         const val EXTRA_OK = "ok"
         /** The schema the keyboard opens (core/rime/data/default.custom.yaml). */

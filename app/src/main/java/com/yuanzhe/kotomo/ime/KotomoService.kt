@@ -16,9 +16,6 @@ import android.os.LocaleList
 import android.os.IBinder
 import android.os.Build
 import android.os.Debug
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
 import android.os.SystemClock
 import android.os.UserManager
 import android.text.InputType
@@ -144,10 +141,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val savedStateRegistry: SavedStateRegistry get() = savedState.savedStateRegistry
 
-    private val engineThread = HandlerThread("kotomo-engine").also { it.start() }
-    /** The engine thread's queue; the only place native engines are called. */
-    private val engine = Handler(engineThread.looper)
-    private val main = Handler(Looper.getMainLooper())
+    private val session = EngineSession()
+    private val engine = session.engine
+    private val main = session.main
     /** Engine thread only. */
     private var english: English? = null
     /** Engine thread only: Mozc, opened on first use of Japanese mode (null until then or without data). */
@@ -562,7 +558,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         clipboardPanel = null
         ensureVocabStore()
         engine.post {
-            if (rimeReady) Rime.shutdown()
+            mixed.detach()
+            Rime.shutdown()
             rimeReady = false
             openRime()
         }
@@ -572,20 +569,20 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * Clears the learning data while the keyboard runs (Privacy → Clear learning data,
      * [LearningData]): on the engine thread librime and Mozc close, their files go, and librime
      * opens again on its deployed data (Mozc opens on the next Japanese key).
-     * Side effects: keeps the composition as typed; [done] runs on the main thread.
+     * Side effects: keeps the composition as typed. The erasure and [done] survive a display change.
      */
     private fun clearLearning(done: () -> Unit) {
-        main.post { commitComposition() }
-        engine.post {
+        commitComposition()
+        EngineSession.worker.post {
             mixed.detach()
-            if (rimeReady) Rime.shutdown()
+            Rime.shutdown()
             rimeReady = false
             mozc?.close()
             mozc = null
             mozcTried = false
             LearningData.deleteFiles(this)
             openRime()
-            main.post(done)
+            done()
         }
     }
 
@@ -758,7 +755,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private fun reopenRime(prepare: (RimeFiles) -> Boolean, then: () -> Unit = {}) {
         engine.post {
             val files = RimeFiles(this@KotomoService)
-            if (rimeReady) Rime.shutdown()
+            mixed.detach()
+            Rime.shutdown()
             rimeReady = false
             if (prepare(files)) rimeReady = Rime.initialize(files.shared.path, files.user.path)
             val open = rimeReady
@@ -2541,6 +2539,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
     }
 
+    /** Invalidates pending UI work and releases native handles in order on the shared engine thread. */
     override fun onDestroy() {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         LearningData.attach(null)
@@ -2552,13 +2551,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (locked) unregisterReceiver(unlocked)
         clipboard.removePrimaryClipChangedListener(clipListener)
         if (deployBound) unbindService(deployConnection)
-        engine.post {
+        session.retire {
             mixed.detach()
             english?.close()
             mozc?.close()
-            if (rimeReady) Rime.shutdown()
+            // A failed create_session can still leave the process-wide API initialized.
+            Rime.shutdown()
         }
-        engineThread.quitSafely()
         super.onDestroy()
     }
 

@@ -343,7 +343,7 @@ class Q11RegressionTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         const val WAIT_MS = 5000L
         const val POLL_MS = 400L
     }

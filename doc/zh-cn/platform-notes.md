@@ -14,7 +14,8 @@ Kotomo 支持运行 **Android 8.0 及以上（API 26–37）** 的手机、平�
 ## Android 系统与设备形态集成
 
 - **原生库符号隔离与 16 KB 内存页对齐**：`libkotomo_rime.so`、`libkotomo_mozc.so`、`libkotomo_english.so` 与 `libkotomo_core.so` 均启用默认隐藏可见性、链接器导出版本脚本（仅导出各自 JNI 入口函数）以及 `-Wl,-z,max-page-size=16384`，确保在启用 16 KB 内核页的 Android 15+ / 17 设备上直接加载。不压缩存储的二进制资源（`main_en_us.dict`、`cross.klx`、`jp_dict.kdic`、`collocations.kcol`）直接从 APK 文件偏移处只读内存映射，不在磁盘上额外解压复制。
-- **独立后台部署进程（`:deploy`）**：APK 内置构建期预编译完成的 `librime` 共享数据，首次启动即刻可用。当用户调整模糊音规则、切换双拼方案、开关中文按键纠错或启用大型编译词库包（`zh-ice-base`、`zh-ice-ext`）时，`RimeDeployService` 会在独立的 `:deploy` 进程中编译至暂存目录，主键盘会话在此期间照常打字，编译完成后原子切换。
+- **切换显示器。** 焦点在显示器之间移动时，Android 可能在同一进程内销毁并重建输入法服务。所有服务实例共用一条引擎线程。服务销毁时丢弃自己的待处理请求和界面回调，原生引擎依次完成旧实例的清理和新实例的启动，主线程无需等待。
+- **后台部署。** `RimeDeployService` 在独立的 `:deploy` 进程中编译变更的拼音设置和大型词库包，键盘可继续使用现有词表。编译期间重新绑定会复用正在运行的任务，确保只有一个工作线程操作暂存目录。
 - **直接启动（开机首次解锁前）**：`KotomoService` 支持 Direct Boot。设备重启后尚未解锁凭据加密存储（`filesDir`）前，键盘在设备保护存储中使用临时默认配置运行内置中文（不读写学习数据）与英文布局，待用户解锁后无缝切换至个人设置、Mozc 数据、已学习读法与个人词库。
 - **折叠屏、大屏与等高顶栏容器**：`Posture` 结合窗口尺寸与 Jetpack WindowManager 折痕姿态，在窄屏全宽布局、宽屏固定宽度左右分体布局（按人体工学在左右两侧同时保留中心边界键 `G`/`V`）以及横向折痕下方的悬停（Tabletop）布局间自动切换。顶栏容器 `barContainer` 在 `CandidateBar`、`QuickPasteStrip` 与 `InlineAutofill` 之间保持恒定 `52dp` 高度，全尺寸面板（`FormsPanel`、`CandidatesPanel`、`SegmentPanel`、`EmojiPanel`、`ClipboardPanel`）精确覆盖 `bar_height + keyboard.height`，打字与开合面板全程 `0px` 高度跳动。
 - **剪贴板、自动填充、独立界面语言、手写笔与语音接口**：
