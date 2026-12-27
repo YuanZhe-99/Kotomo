@@ -1,6 +1,6 @@
 # Engine ↔ app contract
 
-This document specifies the binary protocol between the Android app and the native mixed-input coordinator (`core/mixed/`, **contract version 12**: `kContractVersion` in `core/mixed/snapshot.h`, `Snapshot.VERSION` in `engine/Snapshot.kt`). The native side builds into `libkotomo_core.so` (`core/mixed/session.h`, `jni/core_jni.cc`); the Kotlin side lives in `engine/Core.kt` and `engine/Snapshot.kt`. Mixed mode runs entirely on this contract (and Japanese mode queries it for cross-language and fuzzy-kana proposals), while standalone Chinese, Japanese, and English modes also call their respective single-engine facades (`engine/Rime.kt`, `Mozc.kt`, `English.kt`). For the architectural rationale, see [decisions.md](decisions.md#adr-008-where-the-coordinator-lives) and [ADR-009](decisions.md#adr-009-the-snapshot-format).
+The Android app and native mixed-input coordinator use **contract version 13** (`kContractVersion` in `core/mixed/snapshot.h`, `Snapshot.VERSION` in `engine/Snapshot.kt`). `engine/Core.kt` exchanges requests and snapshots with `libkotomo_core.so` (`core/mixed/session.h`, `jni/core_jni.cc`). Mixed mode uses this contract throughout. Japanese mode also uses it for cross-language and fuzzy-kana proposals. Single-language modes use their respective facades (`engine/Rime.kt`, `Mozc.kt`, `English.kt`). See [ADR-008](decisions.md#adr-008-where-the-coordinator-lives) and [ADR-009](decisions.md#adr-009-the-snapshot-format).
 
 ## Shape
 
@@ -16,7 +16,7 @@ All integers are little-endian. Strings are encoded as a `u16` byte length follo
 | Field | Type | Meaning |
 |---|---|---|
 | `magic` | 2 bytes | `"KR"` |
-| `version` | `u16` | Contract version (`12`); any other version is rejected |
+| `version` | `u16` | Only contract version `13` is accepted |
 | `generation` | `u64` | Monotonic request counter maintained by the app and echoed in the returned snapshot |
 | `command` | `u8` | Command opcode (`0`–`15` below) |
 | `fields` | variable | Command-specific payload in the exact order below |
@@ -28,7 +28,7 @@ All integers are little-endian. Strings are encoded as a `u16` byte length follo
 | `2` | `backspace` | — | Deletes the last byte/character of the composition (dropping only the trailing lock if Backspace enters a locked span) |
 | `3` | `clear` | — | Clears the composition, locks, and native undo record without committing |
 | `4` | `options` | `u8` level (`0` conservative, `1` balanced, `2` aggressive); `u8` switches; `u8` targets; `i8 × 3` weights (ZH, JA, EN in `−100..100`, `40` cost units/pt); `u16` Japanese fuzzy mask | Switch bits: `0` pinyin → Japanese, `1` English → Japanese kanji, `2` English → katakana, `3` cross-language inside sentences, `4` incognito / no-trace mode, `5` abbreviated pinyin initials. Target bits: `0` Chinese, `1` Japanese, `2` English. Japanese fuzzy mask bits `0..11`: long vowel, small `っ`, moraic `ん`, voiced, semi-voiced, small `ゃ/ゅ/ょ`, `じ/ぢ` & `ず/づ`, `ら` for `な/だ`, `ひ/し`, loanword variants, `l` as `r`, `cu` for `つ` (unknown bits rejected) |
-| `5` | `context` | `string` preceding text | Updates the session's in-memory preceding-text window without disturbing locks or undo; ignored and cleared while incognito bit `4` is set |
+| `5` | `context` | `string` preceding text, then `u8 × 3` recent language evidence (ZH, JA, EN, each `0..100`) | Replaces the in-memory window and evidence together, preserving locks and undo. Incognito clears both and ignores updates. |
 | `6` | `select` | `u64` snapshot generation; `u8` stage (`0` or `1`); `u16` candidate index | Commits the chosen candidate from the retained Stage-0 or Stage-1 snapshot of that generation: whole-input candidates (`flags` bit `3` set) empty the composition, while prefix candidates (`flags` bit `3` clear) consume only the prefix and re-convert the remainder. Mismatched generations or indices commit nothing |
 | `7` | `alternatives` | `u16` `begin`, `u16` `end` | Non-mutating span query: returns cross-engine candidates covering `[begin, end)` alone and populates `focus begin` / `focus end` (invalid or lock-splitting spans return the normal whole-composition snapshot) |
 | `8` | `lock` | `u64` alternatives generation; `u16` candidate index (`0xffff` = raw typed letters) | Locks the focused span from the preceding `alternatives` snapshot to the chosen piece; unlocked spans convert around it without rewriting confirmed pieces |
@@ -45,11 +45,11 @@ Malformed requests (wrong magic or version, unknown opcode/flags, out-of-range w
 ### Context, Personal Recall, Privacy, and Two-Stage Refinement
 
 - **Confirmed context.** `ContextTracker` keeps the last 32 UTF-16 units in memory. The initial text and selection come from the editor on field entry. The tracked position is the start of the composition or the caret when idle. A successful commit advances that position by the inserted length even when replacing a longer preview moves the visible caret backwards. Undo restores the previous window. Unexpected selections, external edits, field changes and privacy transitions discard it. Ranking makes no per-key text queries.
-- **Language and collocations.** `AnalyzeContextBias` computes a decayed language estimate. Sentence punctuation resets it and unambiguous input reduces its effect. The static index and English bigrams also score the first piece and internal transitions.
+- **Language and collocations.** `AnalyzeContextBias` combines script and word evidence with decaying scores from successful commits. The chosen language can distinguish identical Han surfaces. Accepting a default has less influence than choosing an alternative. Short acronyms carry little weight, spaces preserve the trend, commas weaken it and sentence boundaries reset it. Ambiguous input receives more help than clear spellings. A bounded preference guides path retention before the final ranking. The static index and English bigrams also score the first piece and internal transitions.
 - **Stage-0 personal recall**: Before Stage-0 candidate truncation, `Coordinator::Convert` queries `PersonalIndex` in `O(log N + k)` to recall up to 4 verified whole-word entries (`recallable` or `pinned`) and learned cross-sentence sub-pieces that satisfy target, cross-language, `raw_pattern`, and lock constraints, anchoring whole-word cost against the best same-language sentence across both Stage 0 and Stage 1.
 - **Privacy isolation**: The app computes a single `mayPersonalize` gate (`!sensitive && !incognito && !direct && !locked`, including per-app no-learning). Whenever incognito bit `4` is active in `options`, the native session purges stored context and undo state, ignores incoming `context` commands, and bypasses `PersonalIndex`; leaving incognito starts with an empty context window and binds app-side undo strictly to the current field serial.
 - **Two-stage answers, prefix candidates & cooperative cancellation**:
-  - Compositions of **16 bytes or longer** return a fast Stage-0 snapshot (diverse top paths across target languages, no touch-proximity re-queries, `more = 1`) followed by an asynchronous `refine` job on the engine thread for Stage 1. Shorter compositions return up to 20 mixed candidates plus the top 6 whole-input `librime` conversions immediately, setting `more = 1` whenever additional `librime` candidates (up to 1,500, capped at 2,000 total) remain.
+  - Compositions of **16 letters or longer** return a fast Stage-0 snapshot with diverse paths and no touch-proximity re-queries, followed by asynchronous refinement. Shorter compositions return up to 20 mixed candidates. The first pass usually inspects 6 whole-input Chinese readings. For an indexed prefix with strong continuations, exact pinyin can draw from up to 48 single-syllable or 16 two-syllable readings. Strong matches compete relative to the best exact Chinese reading before personal adjustments. Refinement can inspect up to 1,500 Chinese readings and return up to 2,000 candidates overall.
   - When Chinese is enabled without locks outside the 16-letter Stage-0 fast path, leading complete non-fuzzy pinyin syllables also emit syllable-aligned Chinese prefix candidates (`flags` bit `3` clear), clamped behind the best whole-input sentence by `chinese_prefix_margin` so pinned prefixes never displace full sentences.
   - `Session` caches both per-span engine queries (`CachedEngines`) and invariant prefix lattice edges (`LatticeCache`) across `key`, `backspace`, and `refine` (Stage-1 `refine` reuses Stage 0's unlocked lattice with zero proposer calls). If a new keystroke arrives while `refine` is executing, the app invokes thread-safe lock-free `Core.cancel()`, causing `refine` to abort cooperatively between paths and engine queries without mutating Stage-0 state.
 - **Touch-proximity correction, trailing partial syllables & fuzzy kana**:
@@ -64,7 +64,7 @@ Each snapshot encodes pending commit text, the current composition and cursor, o
 | Field | Type | Meaning |
 |---|---|---|
 | `magic` | 2 bytes | `"KS"` |
-| `version` | `u16` | Contract version (`12`) |
+| `version` | `u16` | Contract version (`13`) |
 | `generation` | `u64` | Echoed request generation |
 | `stage` | `u8` | `0` for initial response, `1` for `refine` expansion |
 | `more` | `u8` | `1` when a `refine` call can supply additional candidates, else `0` |

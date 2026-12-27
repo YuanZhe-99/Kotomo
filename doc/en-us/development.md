@@ -71,7 +71,7 @@ KOTOMO_PACKS=1 tests/conversion/run.sh                  # also convert every dow
 ### Conversion Corpus and Holdout Architecture
 
 `tests/conversion/run.sh` builds the host native libraries (`libkotomo_rime.so`, `libkotomo_english.so`, `libkotomo_core.so`), compiles `cross.klx` and `collocations.kcol`, and evaluates conversions through two complementary paths:
-1. **App JVM route (`ConversionCorpusTest`)**: Loads all four native host libraries into a JVM and types Mixed inputs key-by-key through `engine/Core.kt` and `ime/Candidates.kt` (including app-side fuzzy-pinyin deployments `chinese+fuzzy:…`, double pinyin `chinese+double:…`, regional OpenCC scripts `chinese+script:…`, 9-key `chinese+nine`, and emoji placement), comparing every row against `tests/conversion/baseline.tsv`. Also executes `SequenceReplayTest` (multi-step learning, 30-day decay, Stage-0 personal recall, and paired preceding-context checks), `FuzzyRimeTest`, `DictionaryRimeTest`, and `DictionaryPacksTest`.
+1. **App JVM route (`ConversionCorpusTest`).** The JVM loads all four host libraries and types Mixed inputs key by key through `engine/Core.kt` and `ime/Candidates.kt`. It compares every row against `tests/conversion/baseline.tsv`, including fuzzy and double pinyin, regional scripts, nine-key layouts and emoji placement. `SequenceReplayTest` checks learning, decay, first-stage recall and both stages of `tests/conversion/context.tsv` with empty, sentence-ended and private controls. The suite also runs `FuzzyRimeTest`, `DictionaryRimeTest` and `DictionaryPacksTest`.
 2. **Standalone coordinator route (`kotomo_mixed_corpus`)**: Evaluates `corpus.tsv` against `tests/conversion/baseline-mixed.tsv`, verifies strict physical isolation and the SHA-256 lock (`holdout.sha256`) between `calibration.tsv` and `holdout.tsv`, runs `calibration.tsv` with five-category mechanistic failure attribution (`lattice_missing_edge`, `beam_pruned`, `finish_truncated`, `ranked_too_low`, `display_reranked`, plus `negative_too_high`), and evaluates `holdout.tsv` in `--summary-only` mode so individual holdout rows are never tuned by hand.
 
 Any baseline `PASS` regressing or any newly added corpus row failing terminates `run.sh` with a non-zero exit code. `tests/conversion/calibrate.sh --fit` (`fit_calibration.py`) fits L2-regularized `CalibrationTable` weights exclusively on `calibration.tsv` and refuses `holdout.tsv`.
@@ -87,6 +87,8 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 ```
 
 Many emulator profiles report an attached hardware keyboard by default, which causes Android to hide soft keyboards until `show_ime_with_hard_keyboard` is set to `1`. Emulator runs validate layouts, UI flows, and functional logic; physical devices are required for latency, memory, and on-device AI hardware verification.
+
+With another keyboard selected, run `EngineSessionTest` for native teardown and startup across service instances. `NativeStressTest` replays synthetic Chinese, English and Japanese input on an isolated profile without opening an editor. The instrumentation argument `-e longReplay true` extends the replay to 30 minutes. It reports engine time in microseconds and process PSS in KiB. Use `LatencyTest` separately for key-to-draw timing.
 
 ## Release signing
 

@@ -41,6 +41,7 @@ In **Mixed** mode, you do not need to toggle languages mid-thought:
   - Type English words to get katakana loanwords or Japanese words of the same meaning (`coffee` → `コーヒー`, `zailiucard` → `在留カード`).
   - Each cross-language direction (`pinyin_to_kanji`, `english_to_kanji`, `english_to_katakana`, and whether cross-language words appear inside longer sentences) can be toggled individually in **Settings › Mixed mode** (and **Settings › Japanese**).
 - **Conversion aggressiveness & language weights**: Under **Settings › Mixed mode**, choose **Conservative** (strongly favors the typed language), **Balanced** (default: keeps original-language candidates ahead of cross-language ones unless personal learning prefers another), or **Aggressive**, and fine-tune sliders for Chinese, English, Japanese, and Emoji.
+- **Continuing in one language.** Equal language sliders give equal manual preference. If you choose 日本 from `nihon`, ambiguous letters that follow lean toward Japanese. Choosing the same text from `riben` favors Chinese. A single acronym has little influence. Spaces preserve the tendency, a comma weakens it and a sentence ending resets it. Clear spellings still let you switch languages mid-sentence. This temporary preference stays in the current field and never moves the sliders.
 - **Language badges**: Mixed candidates display compact `中`, `EN`, `日`, or `中日` (shared Chinese/Japanese kanji surface) badges so you can tell identical characters apart at a glance.
 
 ### Space, Enter, and Long-Press Enter While Composing

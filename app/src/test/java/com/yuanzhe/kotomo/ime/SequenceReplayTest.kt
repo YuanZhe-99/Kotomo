@@ -6,6 +6,7 @@ import com.yuanzhe.kotomo.engine.Lang
 import com.yuanzhe.kotomo.engine.Mozc
 import com.yuanzhe.kotomo.engine.Origin
 import com.yuanzhe.kotomo.engine.Piece
+import com.yuanzhe.kotomo.engine.PrecedingText
 import com.yuanzhe.kotomo.engine.Rime
 import com.yuanzhe.kotomo.engine.Snapshot
 import com.yuanzhe.kotomo.engine.SnapshotCandidate
@@ -171,6 +172,50 @@ class SequenceReplayTest {
                     return snap
                 }
                 fun rankOf(s: Snapshot, word: String): Int = s.candidates.indexOfFirst { it.text == word }
+
+                // T10-C05: compare each synthetic context with the same spelling after a full
+                // stop, with an empty window and with personalization disabled on both stages.
+                val pairs = CorpusEvaluator.parse(root.resolve("tests/conversion/context.tsv").readLines())
+                assertTrue(pairs.size >= 100)
+                val misses = mutableListOf<String>()
+                /** Replays one context through the Kotlin wire encoder and Android engine tables. */
+                fun replay(before: PrecedingText, input: String, options: Core.Options = Core.Options()): List<List<String>> {
+                    core.clear(++gen)
+                    core.options(++gen, options)
+                    checkNotNull(core.context(++gen, before))
+                    val initial = checkNotNull(core.set(++gen, input))
+                    val final = if (initial.more) checkNotNull(core.refine(gen)) else initial
+                    return listOf(initial, final).map { s -> s.candidates.take(5).map { it.text } }
+                }
+                for (line in pairs) {
+                    val empty = replay(PrecedingText.EMPTY, line.input)
+                    val ordinary = replay(PrecedingText(line.context), line.input)
+                    for ((stage, words) in ordinary.withIndex()) {
+                        val hit = words.take(line.rank).any { it in line.expected }
+                        if (hit == line.negative) misses += "${line.id}/$stage"
+                    }
+                    assertEquals("${line.id} sentence reset", empty, replay(PrecedingText(line.context + "。"), line.input))
+                    val privateOptions = Core.Options(incognito = true)
+                    assertEquals("${line.id} privacy", replay(PrecedingText.EMPTY, line.input, privateOptions),
+                        replay(PrecedingText(line.context, japanese = 100), line.input, privateOptions))
+                }
+                assertTrue("T10-C05 misses $misses", misses.isEmpty())
+
+                // Same displayed Han word, distinct readings, then an ambiguous continuation.
+                for ((spelling, language) in listOf("nihon" to Lang.JAPANESE, "riben" to Lang.CHINESE)) {
+                    val selected = askFull("", spelling).candidates.first { it.text == "日本" }
+                    assertEquals(language, selected.commitLanguage())
+                    val tracker = ContextTracker()
+                    tracker.onCommit(selected.text, language = selected.commitLanguage())
+                    val next = replay(tracker.preceding, "ai")
+                    val expected = if (language == Lang.JAPANESE) "愛" else "爱"
+                    assertTrue("T10-C05 $spelling", next.all { it.first() == expected })
+                    assertTrue(next.all { it.contains("爱") || it.contains("愛") })
+                }
+                val preferEnglish = Core.Options(chineseWeight = Core.Options.preference(0), englishWeight = Core.Options.preference(100))
+                assertTrue(replay(PrecedingText.EMPTY, "ai", preferEnglish).all { it.first() == "AI" })
+                assertTrue(replay(PrecedingText.EMPTY, "ai").all { it.first() == "爱" })
+                println("T10-C05: ${pairs.size} paired contexts, both stages, language switches and manual weights passed")
 
                 // T10-C01: "我喜欢读" + shu -> 书 (#1), "春天适合种" + shu -> 树 (#1), "春天适合种。" -> matches empty ctx.
                 val shuEmpty = askFull("", "shu")

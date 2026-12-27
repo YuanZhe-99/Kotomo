@@ -102,6 +102,7 @@ import com.yuanzhe.kotomo.engine.English
 import com.yuanzhe.kotomo.engine.Lang
 import com.yuanzhe.kotomo.engine.Mozc
 import com.yuanzhe.kotomo.engine.Origin
+import com.yuanzhe.kotomo.engine.PrecedingText
 import com.yuanzhe.kotomo.engine.Piece
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -939,7 +940,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun applyEngineSettings() {
         val script = appScript ?: settings.chineseScript
-        val learning = !incognito && !locked && !sensitive
+        val learning = mayPersonalize
         val nine = nineKey
         engine.post {
             if (rimeReady) {
@@ -1702,11 +1703,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             }
             return
         }
-        commitMixedLiteral(switched)
+        commitMixedLiteral(switched, targetLang)
     }
 
     /** Commits [text] directly in place of the current Mixed composition, preserving Mixed mode. */
-    private fun commitMixedLiteral(text: String) {
+    private fun commitMixedLiteral(text: String, language: Lang = Lang.JAPANESE) {
         japaneseSpeaker?.stop()
         showKeyboard()
         mixedLatest = ++generation
@@ -1719,7 +1720,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         mixedFocusHira = ""
         currentFormsTarget = null
         focusedFormsTarget = null
-        if (currentInputConnection?.commitText(text, 1) == true && mayPersonalize) contextTracker.onCommit(text)
+        if (currentInputConnection?.commitText(text, 1) == true && mayPersonalize) contextTracker.onCommit(text, language = language)
         previousWord = null
         mixedUndo = null
         mixedLearned = null
@@ -1736,7 +1737,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             if (rimeReady) Rime.clear()
             main.post {
                 if (serial != fieldSerial || mode != askedMode) return@post
-                if (currentInputConnection?.commitText(text, 1) == true && mayPersonalize) contextTracker.onCommit(text)
+                if (currentInputConnection?.commitText(text, 1) == true && mayPersonalize) contextTracker.onCommit(text, language = Lang.JAPANESE)
                 chinesePreedit = ""
                 chineseInput = ""
                 chineseCandidates = emptyList()
@@ -1752,7 +1753,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         showKeyboard()
         val committed = currentInputConnection?.commitText(text, 1) == true
         if (committed && mayPersonalize) {
-            contextTracker.onCommit(text, recordPair = true, explicit = true)
+            contextTracker.onCommit(text, language = Lang.JAPANESE)
         }
         composing.clear()
         taps.clear()
@@ -1948,7 +1949,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 openForms(
                     target = target,
                     returnToSegments = true,
-                    onSwitchChinese = zhSwitch?.let { zh -> { commitMixedLiteral(zh) } },
+                    onSwitchChinese = zhSwitch?.let { zh -> { commitMixedLiteral(zh, Lang.CHINESE) } },
                 ) { chosenText, _ -> commitMixedLiteral(chosenText) }
                 return
             }
@@ -2357,7 +2358,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (mayPersonalize) {
             // Seed once from EditorInfo initial snapshot with zero blocking IPC on the key path (T09-C01).
             val initial = androidx.core.view.inputmethod.EditorInfoCompat.getInitialTextBeforeCursor(info, ContextTracker.MAX_WINDOW, 0)
-            if (info.initialSelStart == info.initialSelEnd) contextTracker.seed(initial, info.initialSelStart)
+            if (info.initialSelStart >= 0 && info.initialSelStart == info.initialSelEnd) contextTracker.seed(initial, info.initialSelStart)
             if (!collocationsTried) engine.post { openCollocations() }
         }
         // The mode this field starts in may have its own theme (PLAN §11.4); the interface
@@ -2373,9 +2374,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         // Clips copied while the keyboard was away; the clip's timestamp makes a seen one a no-op.
         onClip()
         // Back from the AI screen with a confirmed suggestion; after the field's connection settles.
-        main.post { applyAiResult(info) }
+        val serial = fieldSerial
+        main.post { if (serial == fieldSerial) applyAiResult(info) }
         // Back from allowing the microphone: voice typing opens again.
-        if (VoicePermissionActivity.reopen.getAndSet(false)) main.post { showVoice() }
+        if (VoicePermissionActivity.reopen.getAndSet(false)) main.post { if (serial == fieldSerial) showVoice() }
         // T15-L01: lazily refresh decayed learning weights every 6 hours off the key path.
         val nowMs = System.currentTimeMillis()
         if (!locked && mayPersonalize && lastLearnedSyncMs > 0L && nowMs - lastLearnedSyncMs >= LEARNED_REFRESH_MS) {
@@ -2654,7 +2656,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 // Japanese mode (`japanese.space`): space converts, and again moves to the next candidate.
                 return nextCandidate()
             } else if (composing.isNotEmpty()) {
-                pick(0)
+                pick(0, explicit = false)
                 return
             } else {
                 typeSpace(downTime)
@@ -2665,6 +2667,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 if (taps.isNotEmpty()) taps.removeAt(taps.size - 1)
                 if (composing.isEmpty()) ic.commitText("", 1) else ic.setComposingText(composing, 1)
             } else {
+                if (mayPersonalize) contextTracker.expectBackspace()
                 if (!punctuation.backspace(ic)) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
                 previousWord = null
             }
@@ -2672,13 +2675,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 previousWord = null
                 if (composing.isNotEmpty() && mode == Mode.JAPANESE && japaneseReading.isNotEmpty() && settings.japaneseKeys.resolveEnter(longPress) == EnterKey.FIRST) {
                     // `japanese.enter` / `japanese.enter_long_press` = first: Enter commits the first candidate.
-                    pick(0)
+                    pick(0, explicit = false)
                     return
                 } else if (composing.isNotEmpty() && mode == Mode.JAPANESE && japaneseReading.isNotEmpty()) {
                     // Enter keeps the kana as typed, as Japanese keyboards do; after segments were
                     // chosen it commits the conversion as shown.
                     val kept = if (japaneseSegments.any { it.pinned }) japaneseCandidates.firstOrNull()?.text ?: japaneseReading else japaneseReading
-                    if (ic.commitText(kept, 1) && mayPersonalize) contextTracker.onCommit(kept, explicit = false)
+                    if (ic.commitText(kept, 1) && mayPersonalize) contextTracker.onCommit(kept, explicit = false, language = Lang.JAPANESE)
                     composing.clear()
                     taps.clear()
                     clearJapanese()
@@ -2792,7 +2795,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 shiftState.consumeOnce()
             }
             KeyAction.Space -> rimeCommitDefault(downTime) { typeSpace(downTime) }
-            KeyAction.Backspace -> rimeKey(BACKSPACE, downTime) { if (!punctuation.backspace(ic)) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
+            KeyAction.Backspace -> rimeKey(BACKSPACE, downTime) {
+                if (mayPersonalize) contextTracker.expectBackspace()
+                if (!punctuation.backspace(ic)) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            }
             // `chinese.enter` / `chinese.enter_long_press`: the letters as typed (librime's Return),
             // or the first candidate (librime's space) while there is a composition.
             KeyAction.Enter -> if (settings.chineseKeys.resolveEnter(longPress) == EnterKey.FIRST &&
@@ -2880,13 +2886,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * Notes: the commit and the composition always apply; the candidates are drawn only for the
      * newest call asked, so a stale list never replaces a newer one.
      */
-    private fun applyChinese(state: RimeState, downTime: Long) {
+    private fun applyChinese(state: RimeState, downTime: Long, explicit: Boolean = false) {
         val newest = ++rimeAnswered == rimeAsked
         val ic = currentInputConnection ?: return
         when {
             state.commit != null -> {
                 if (ic.commitText(state.commit, 1) && mayPersonalize) {
-                    contextTracker.onCommit(state.commit, recordPair = true, explicit = true)
+                    contextTracker.onCommit(state.commit, explicit = explicit, language = Lang.CHINESE)
                 }
             }
             state.preedit.isEmpty() && chinesePreedit.isNotEmpty() -> ic.commitText("", 1)
@@ -2939,7 +2945,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         chineseCandidates = entries.map { it.first } + postCommit
         // Completions and next-word predictions are not librime's: picking one commits it as it is (index −1).
         rimeIndexes = entries.map { it.second } + postCommit.map { -1 }
-        if (usesRime && newest) {
+        if (usesRime && newest && ::candidateBar.isInitialized) {
             showingNextWords = nextRest.isNotEmpty()
             candidates = chineseCandidates
             candidateBar.show(candidates, downTime)
@@ -3014,7 +3020,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         chineseCandidates = QuickInput.candidates(q.toString(), java.time.LocalDateTime.now(), custom)
         rimeIndexes = chineseCandidates.map { -1 }
         candidates = chineseCandidates
-        candidateBar.show(candidates, 0)
+        if (::candidateBar.isInitialized) candidateBar.show(candidates, 0)
         shownCandidates.value = candidates
     }
 
@@ -3189,7 +3195,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * Commits candidate [index] in place of the composition (or a predicted word).
      * Side effects: in English mode also types a space and asks for next-word predictions.
      */
-    private fun pick(index: Int) {
+    private fun pick(index: Int, explicit: Boolean = true) {
         if (mixedAwaiting) return
         leaveChosen(false)
         aiUndo?.let { return undoAi(it) }
@@ -3204,7 +3210,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 // waits for the list of what is typed now rather than commit an older reading.
                 val snap = mixedSnapshot
                 if (snap?.input != composing.toString()) return
-                return commitMixed(at, text, stage = snap.stage, shownGen = snap.generation)
+                return commitMixed(at, text, stage = snap.stage, shownGen = snap.generation, active = explicit)
             }
         }
         if (usesRime && !direct) {
@@ -3222,7 +3228,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                         if (serial != fieldSerial || mode != askedMode) return@post
                         val ok = currentInputConnection?.commitText(text, 1) == true
                         if (ok && mayPersonalize) {
-                            contextTracker.onCommit(text, recordPair = text !in emojiShown, explicit = true)
+                            contextTracker.onCommit(text, recordPair = text !in emojiShown, explicit = explicit)
                         }
                         chinesePreedit = ""
                         chineseCandidates = emptyList()
@@ -3243,7 +3249,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                         rimeAnswered++
                         return@post
                     }
-                    applyChinese(state, 0)
+                    applyChinese(state, 0, explicit)
                 }
             }
             return
@@ -3256,15 +3262,21 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             ic.commitText(text, 1).also { previousWord = null }
         } else if (mode == Mode.ENGLISH) {
             ic.commitText("$text ", 1).also {
-                previousWord = text
-                autoSpaced = true
+                previousWord = if (it && mayPersonalize) text else null
+                autoSpaced = it
             }
         } else {
             ic.commitText(text, 1)
         }
         if (committed && mayPersonalize) {
             val inserted = if (mode == Mode.ENGLISH && !isEmoji) "$text " else text
-            contextTracker.onCommit(inserted, recordPair = !isEmoji, explicit = true)
+            val language = when {
+                isEmoji -> null
+                mode == Mode.ENGLISH -> Lang.ENGLISH
+                mode == Mode.JAPANESE -> Lang.JAPANESE
+                else -> null
+            }
+            contextTracker.onCommit(inserted, recordPair = !isEmoji, explicit = explicit, language = language)
         }
         composing.clear()
         taps.clear()
@@ -3464,25 +3476,24 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /**
      * Mixed mode's options from the settings in force (PLAN §9.10): the level, each
-     * cross-language switch, each language's weight as its distance from the default, and
+     * cross-language switch, each language's weight relative to the same midpoint, and
      * incognito wherever the field may leave no trace.
      * Notes: `pinyin_to_katakana` has no reader (no data maps pinyin to katakana words).
      */
     private fun mixedOptions(): Core.Options {
         val m = settings.mixed
-        val d = com.yuanzhe.kotomo.settings.Mixed()
         return Core.Options(
             level = m.level.ordinal,
             pinyinToJapanese = m.cross.pinyinToKanji,
             englishToKanji = m.cross.englishToKanji,
             englishToKatakana = m.cross.englishToKatakana,
             wholeSentence = m.cross.wholeSentence,
-            incognito = this.incognito || sensitive || locked,
+            incognito = !mayPersonalize,
             abbreviation = m.abbreviation,
             japaneseFuzzy = JapaneseFuzzyRule.mask(settings.japaneseFuzzy),
-            chineseWeight = m.weightChinese - d.weightChinese,
-            japaneseWeight = m.weightJapanese - d.weightJapanese,
-            englishWeight = m.weightEnglish - d.weightEnglish,
+            chineseWeight = Core.Options.preference(m.weightChinese),
+            japaneseWeight = Core.Options.preference(m.weightJapanese),
+            englishWeight = Core.Options.preference(m.weightEnglish),
         )
     }
 
@@ -3531,13 +3542,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         mixedLatest = gen
         mixed.cancelRefine()
         // Read from the in-memory rolling window instead of blocking getTextBeforeCursor on the key path (T09-C01).
-        val before = if (!mayPersonalize) "" else contextTracker.current()
+        val before = if (mayPersonalize) contextTracker.preceding else PrecedingText.EMPTY
         mixedHeld = true
         engine.post {
             val started = SystemClock.uptimeMillis()
             attachMixed()
-            mixed.context(before)
-            val snapshot = mixed.type(raw, touches, options)
+            val snapshot = mixed.type(raw, touches, options, before)
             val formsTarget = mixedTargetOnEngine(snapshot, raw, options.incognito)
             val work = SystemClock.uptimeMillis() - started
             main.post {
@@ -3586,13 +3596,17 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             ),
             ::canDraw,
         )
-        val rerankedEntries = if (mayPersonalize && raw.isNotEmpty() && snapshot != null) {
+        val rerankedEntries = if (mayPersonalize && contextTracker.hasPairs && raw.isNotEmpty() && snapshot != null) {
+            val keys = contextTracker.currentLookupKeys()
+            val normalized = Learned.letters(raw)
+            val readings = MixedLearning.get(this).current.readings
             Collocations.rerankMixed(
                 items = rawEntries,
                 snapshot = snapshot,
                 context = contextTracker.current(),
-                inFieldCount = { contextTracker.inFieldCount(it) },
-                lookupKeys = contextTracker.currentLookupKeys(),
+                inFieldCount = { contextTracker.inFieldCount(it, keys) },
+                lookupKeys = keys,
+                manualRank = { readings[normalized to it]?.rank },
             )
         } else {
             rawEntries
@@ -3858,10 +3872,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     takes(gen, 1)
                     showMixed(next, remainder, SystemClock.uptimeMillis(), nextTarget)
                     mixedUndo = if (committedOk && text.isNotEmpty()) serial to text else null
-                    var updatedCtx: String? = null
+                    var updatedCtx: PrecedingText? = null
                     if (committedOk && mayPersonalize && !options.incognito) {
-                        contextTracker.onCommit(text, recordPair = true, explicit = active)
-                        updatedCtx = contextTracker.current()
+                        contextTracker.onCommit(text, explicit = active, language = candidate?.commitLanguage())
+                        updatedCtx = contextTracker.preceding
                     }
                     recordMixedCommit(raw, candidate, serial, committedOk, options.incognito, active)
                     if (updatedCtx != null || next?.more == true) {
@@ -3891,7 +3905,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 // Backspace as the very next key takes this commit back.
                 mixedUndo = if (committedOk && serial == fieldSerial && then.isEmpty() && text.isNotEmpty()) serial to text else null
                 if (committedOk && serial == fieldSerial && mayPersonalize && !options.incognito) {
-                    contextTracker.onCommit(flushed, recordPair = then.isEmpty(), explicit = active)
+                    contextTracker.onCommit(flushed, recordPair = then.isEmpty(), explicit = active, language = candidate?.commitLanguage())
                 }
                 refresh(0)
                 if (committedOk && serial == fieldSerial && then.isEmpty() && text.isNotEmpty() && !options.incognito) {
@@ -3949,7 +3963,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * typed; a deletion converts afresh. Nothing is learned (Mozc never commits).
      */
     private fun suggestJapanese(typed: String, gen: Int) {
-        val incognito = incognito || sensitive
+        val incognito = !mayPersonalize
         val chosen = japaneseSegments
         val cross = japaneseOptions()
         val touches = taps.toList()
@@ -3969,7 +3983,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             val crossed = if (cross != null && m != null) {
                 attachMixed()
                 // Japanese mode shows one list: the full answer at once.
-                Candidates.japaneseCross(mixed.type(typed, touches, cross).let { mixed.refine() ?: it }, fuzzy = cross.japaneseFuzzy != 0)
+                Candidates.japaneseCross(mixed.type(typed, touches, cross, PrecedingText.EMPTY).let { mixed.refine() ?: it }, fuzzy = cross.japaneseFuzzy != 0)
             } else {
                 emptyList()
             }
@@ -4004,9 +4018,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             englishToKanji = c.englishToKanji,
             englishToKatakana = c.englishToKatakana,
             wholeSentence = c.wholeSentence,
-            incognito = this.incognito || sensitive || locked,
+            incognito = !mayPersonalize,
             abbreviation = false,
             japaneseFuzzy = fuzzy,
+            chineseWeight = 0,
             chinese = false,
             english = false,
         )
@@ -4563,9 +4578,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 previousWord = null
                 mixedUndo = if (committedOk && serial == fieldSerial) serial to snapshot.commit else null
                 if (committedOk && serial == fieldSerial && mayPersonalize && !incog) {
-                    contextTracker.onCommit(snapshot.commit, recordPair = true, explicit = true)
+                    contextTracker.onCommit(snapshot.commit, language = baseCand?.commitLanguage(piece.end))
                     if (rest.isNotEmpty()) {
-                        val ctxToSend = contextTracker.current()
+                        val ctxToSend = contextTracker.preceding
                         val ctxGen = ++generation
                         mixedLatest = ctxGen
                         engine.post {
@@ -4631,7 +4646,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * (clamped to the result) chosen in the segment panel.
      */
     private fun reconvert(spans: List<Mozc.Span>, focus: Int) {
-        val incognito = incognito || sensitive
+        val incognito = !mayPersonalize
         val typed = composing.toString()
         val gen = ++generation
         engine.post {
@@ -4770,7 +4785,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val langFilter = when (mode) {
             Mode.CHINESE -> Collocations.LANG_ZH
             Mode.JAPANESE -> Collocations.LANG_JA
-            else -> -1
+            else -> with(contextTracker.preceding) {
+                when {
+                    japanese > chinese && japanese > english -> Collocations.LANG_JA
+                    chinese > japanese && chinese > english -> Collocations.LANG_ZH
+                    else -> -1
+                }
+            }
         }
         val preds = Collocations.suggestNextWords(
             collocations = collocations,

@@ -138,6 +138,10 @@ typing in lines 4.2, 4.4 and 8.5 (S3) and 3.1 and 3.2 (S4).
 - [ ] 8.9 Key correction (Mixed mode): ① In the "Try it" field type `boo`. ② With a fingertip, tap the very left of the `l` keycap, the strip right next to the gap between `k` and `l` (no more than a quarter of the key's width, about a fingernail). Look at the field first: it should read `bool`; if it reads `book`, the tap hit `k`: delete and try again a little further right. ③ With `bool` in the field, look at the candidate bar: the first candidate is not book but a conversion of bool (for example 墓をl), and book is second. ④ Delete, type `boo` again and tap the middle of `l`: the field reads `bool` and there is no book in the candidate bar
 - [ ] 8.10 Abbreviated pinyin (feedback B6): in Mixed mode type `tq`: 天气 is among the first candidates; `zg` has 中国; `woxhni` has 我喜欢你 first; `ok`, `tv` and `the` still have the English word first. Settings → Mixed mode → turn off "Abbreviated pinyin": `tq` no longer offers 天气; turn it on again
 
+- [ ] 8.11 In two fresh ordinary fields with default weights and no learned preference, tap 日本 from `nihon` and `riben` respectively. Follow each with `ai`. Check that 愛 leads after the Japanese reading and 爱 after the Chinese reading. After a full stop both lists should agree.
+- [ ] 8.12 Choose 种 from `zhong`, type `shu` and accept the first candidate. Check that the field contains 种树 exactly once. Repeat after moving the cursor to an empty line and in an incognito field. Neither should reuse the earlier context.
+- [ ] 8.13 Compare equal language sliders with English at 100 and Chinese at 0 for `ai` in a fresh field. Check that AI moves up. Restore the original sliders and check they stay put while typing in different languages.
+
 ## 9. Fuzzy pinyin (G2, T08)
 
 - [ ] 9.1 Settings → Chinese → z ↔ zh on: after a few seconds `zongguo` offers 中国 (first three); `zhongguo` and `nihao` are unchanged; typing works while "Preparing…" shows; all switches off: `zongguo` no longer does
@@ -241,6 +245,8 @@ typing in lines 4.2, 4.4 and 8.5 (S3) and 3.1 and 3.2 (S4).
 - [ ] 18.6 [FOLD] Fold and unfold while composing (`nihao` shown): the composition and candidates survive
 - [ ] 18.7 [FOLD] Landscape on the cover screen: the keyboard is not taller than about half the screen
 - [ ] 18.8 [TABLET] Large screen: the keyboard is capped in width (centred or at the side), more candidates fit in the bar, the thumb-zone width setting changes the gap in the middle
+
+- [ ] 18.9 With Kotomo selected, focus an empty field on the phone, then a different one in an AndroFuse independent app window. Type a synthetic word, close the window while another word is composing and refocus the phone. Repeat in both directions, including rapid switches and window resizing. Check that each field gets only its own commits, all languages still convert, the keyboard process stays alive and no new crash appears in its exit history. Record the number of display changes, Android version and build. Test phone mirroring and DeX separately when available.
 
 ## 19. PC / remote layout (G3, T20)
 

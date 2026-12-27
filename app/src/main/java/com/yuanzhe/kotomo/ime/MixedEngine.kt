@@ -4,6 +4,7 @@ import com.yuanzhe.kotomo.engine.Core
 import com.yuanzhe.kotomo.engine.English
 import com.yuanzhe.kotomo.engine.Lang
 import com.yuanzhe.kotomo.engine.Mozc
+import com.yuanzhe.kotomo.engine.PrecedingText
 import com.yuanzhe.kotomo.engine.Snapshot
 import com.yuanzhe.kotomo.engine.SnapshotCandidate
 
@@ -33,7 +34,7 @@ internal class MixedEngine {
     private var options: Core.Options? = null
     private var held = ""
     /** The text before the composition the engine was last told. */
-    private var context = ""
+    private var context = PrecedingText.EMPTY
     private var last: Snapshot? = null
     /** Stage 0 and Stage 1 snapshots for [last]'s generation, for stage-safe selection (T09-C01). */
     private var stages = arrayOfNulls<Snapshot>(2)
@@ -131,7 +132,7 @@ internal class MixedEngine {
         parts = null
         options = null
         held = ""
-        context = ""
+        context = PrecedingText.EMPTY
         told = emptyMap()
         last = null
         stages = arrayOfNulls(2)
@@ -142,14 +143,15 @@ internal class MixedEngine {
      * Tells the engine the text before the composition, updating dynamic language bias and static
      * collocation lookups without dropping locks or undo state (PLAN §9.7, T10-C01..C04).
      * Returns: the updated snapshot (or the current one if unchanged), or null before [attach].
-     * Notes: engine thread only; one request when the text changed; the caller passes an empty
-     * string wherever the field may leave no trace (PLAN §14).
+     * Notes: engine thread only. Identical surfaces with different selected readings are distinct.
      */
-    fun context(before: String): Snapshot? {
+    fun context(before: PrecedingText): Snapshot? {
         val c = core ?: return null
-        if (before == context) return last
-        context = before
-        record(c.context(++generation, before))
+        val permitted = if (options?.incognito == true) PrecedingText.EMPTY else before
+        if (permitted == context) return last
+        val result = c.context(++generation, permitted) ?: return null
+        context = permitted
+        record(result)
         held = last?.input.orEmpty()
         return last
     }
@@ -162,7 +164,7 @@ internal class MixedEngine {
     fun resetField(wanted: Core.Options? = null) {
         val c = core
         held = ""
-        context = ""
+        context = PrecedingText.EMPTY
         last = null
         stages = arrayOfNulls(2)
         spanShown = false
@@ -268,19 +270,21 @@ internal class MixedEngine {
      * Brings the engine's composition to [raw] and returns its snapshot.
      * Inputs: [raw] the keyboard's composition (letters, spaces and apostrophes); [touches] one
      * touch position per character where known, in the English engine's layout space; [wanted]
-     * the options in force.
+     * the options in force. When supplied, [before] replaces the context after applying privacy.
      * Returns: the snapshot of [raw], or null without a coordinator.
      * Notes: one request in the common cases (a key more, a key less, nothing left); the whole
      * composition only when the two have diverged, for example after a mode switch.
      */
-    fun type(raw: String, touches: List<Pair<Int, Int>?>, wanted: Core.Options): Snapshot? {
+    fun type(raw: String, touches: List<Pair<Int, Int>?>, wanted: Core.Options, before: PrecedingText? = null): Snapshot? {
         val c = core ?: return null
         if (options != wanted || spanShown) {
             // Sending the options changes nothing else and answers with the whole composition.
             record(c.options(++generation, wanted))
             options = wanted
+            if (wanted.incognito) context = PrecedingText.EMPTY
             spanShown = false
         }
+        if (before != null) context(before)
         val current = last
         val snapshot = when {
             raw == held && current != null && current.input == raw -> current

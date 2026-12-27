@@ -71,7 +71,7 @@ KOTOMO_PACKS=1 tests/conversion/run.sh                  # also convert every dow
 ### 转换语料库与冻结留出集架构
 
 `tests/conversion/run.sh` 会构建主机原生动态库（`libkotomo_rime.so`、`libkotomo_english.so`、`libkotomo_core.so`），编译 `cross.klx` 与 `collocations.kcol`，并从两条互补路径执行回归评估：
-1. **应用层 JVM 路径（`ConversionCorpusTest`）**：在 JVM 中加载四个主机原生库，经应用真实的 `engine/Core.kt` 与 `ime/Candidates.kt` 逐键输入评估（涵盖模糊音部署 `chinese+fuzzy:…`、双拼 `chinese+double:…`、地区简繁 `chinese+script:…`、九宫格 `chinese+nine` 及 Emoji 混排），与 `tests/conversion/baseline.tsv` 逐行对比；同时执行 `SequenceReplayTest`（多步学习、30 天衰减、Stage-0 个人整词召回及成对前文上下文检查）、`FuzzyRimeTest`、`DictionaryRimeTest` 与 `DictionaryPacksTest`。
+1. **应用层 JVM 路径（`ConversionCorpusTest`）。** JVM 加载四个主机原生库，通过 `engine/Core.kt` 与 `ime/Candidates.kt` 逐键输入混合串，与 `tests/conversion/baseline.tsv` 逐行对比，涵盖模糊拼音、双拼、地区字形、九宫格及 Emoji 混排。`SequenceReplayTest` 检查学习、衰减和首批召回，并将 `tests/conversion/context.tsv` 中的每条输入与空前文、句末及无痕对照组分别在两个阶段比较。套件还运行 `FuzzyRimeTest`、`DictionaryRimeTest` 和 `DictionaryPacksTest`。
 2. **独立原生协调层路径（`kotomo_mixed_corpus`）**：对 `corpus.tsv` 比较 `tests/conversion/baseline-mixed.tsv`，校验 `calibration.tsv` 与冻结留出集 `holdout.tsv` 之间的物理隔离及 SHA-256 锁定哈希（`holdout.sha256`），对 `calibration.tsv` 输出完整的五分类机制性失败归因（`lattice_missing_edge`、`beam_pruned`、`finish_truncated`、`ranked_too_low`、`display_reranked` 及 `negative_too_high`），并对 `holdout.tsv` 以 `--summary-only` 模式仅输出汇总指标，防止针对单条留出样本人工调参。
 
 任何基线已通过（`PASS`）用例回退或新增语料行失败都会使 `run.sh` 非零退出。`tests/conversion/calibrate.sh --fit`（调用 `fit_calibration.py`）仅允许在 `calibration.tsv` 上拟合带 L2 正则化的 `CalibrationTable` 权重，直接拒绝传入 `holdout.tsv`。
@@ -87,6 +87,8 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 ```
 
 许多模拟器配置默认开启虚拟硬件键盘，系统会因此隐藏所有屏幕软键盘，执行最后一条 `show_ime_with_hard_keyboard 1` 即可始终显示软键盘。模拟器仅用于验证界面布局、交互流程与功能逻辑，不能替代真机延迟、内存及设备端 AI 实测。
+
+选用其他键盘后，运行 `EngineSessionTest` 可验证服务实例之间的原生引擎关闭和重启。`NativeStressTest` 在独立的临时目录中回放合成的中、英、日输入，无需打开编辑器。插桩参数 `-e longReplay true` 将回放延长到 30 分钟，结果包含引擎耗时（微秒）和进程 PSS（KiB）。从按键到绘制的耗时由 `LatencyTest` 单独测量。
 
 ## 发布签名
 

@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <array>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -94,8 +95,8 @@ struct Request {
   uint8_t switches = kSwitchAll & ~kSwitchIncognito;  // kOptions
   uint8_t targets = kTargetAll;  // kOptions: the target languages to convert into
   uint8_t target = 0;       // kLockText: typed language (0 Chinese, 1 Japanese, 2 English)
-  int8_t weight[3] = {0, 0, 0};  // kOptions: how far each language's weight was moved from its
-                                 // default, −100…100, indexed by Lang
+  int8_t weight[3] = {0, 0, 0};  // kOptions: language weights relative to a common reference
+  std::array<uint8_t, 3> evidence{};  // kContext: recent confirmed language scores, 0..100
   uint16_t fuzzy = 0;       // kOptions: the Japanese fuzzy rules in force, JapaneseFuzzy bits
   uint64_t shown = 0;       // kSelect, kLock, kCommitPrefix: the generation of the snapshot the
                             // index counts in

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <unordered_map>
 
 #include "decode.h"
@@ -529,9 +530,18 @@ lattice_ready:
     } else {
       chinese_paths = Decode(lattice, Lang::kChinese, options_, &*input);
     }
+    std::optional<Options> contextual;
+    if (!options_.incognito && collocations_ && !options_.context_text.empty() && input->size() <= 12) {
+      std::string_view one, two;
+      TrailingCjk(options_.context_text, &one, &two);
+      if (collocations_->Lookup(one, {}, 0) >= 200 || collocations_->Lookup(two, {}, 0) >= 200) {
+        contextual = options_;
+        contextual->contextual_chinese = true;
+      }
+    }
     for (const Path& path : chinese_paths) {
       if (cancel.Cancelled()) return CancelledRefine(generation);
-      FinishChinese(*input, path, engines_, options_, &found, &cut, &feats, cancel);
+      FinishChinese(*input, path, engines_, contextual ? *contextual : options_, &found, &cut, &feats, cancel);
     }
   }
   if (cancel.Cancelled()) return CancelledRefine(generation);
@@ -674,6 +684,15 @@ lattice_ready:
 
   for (PoolEntry& entry : pool) {
     entry.cand.cost += options_.bias[static_cast<int>(entry.cand.target)];
+    // An exact dictionary word wins a close tie against a coincidental multi-syllable split.
+    // A short abbreviation, completion or corrected spelling has no such advantage.
+    const Candidate& word = entry.cand;
+    if (word.target == Lang::kEnglish && word.pieces.size() == 1 && word.pieces.front().origin == Origin::kEnglish &&
+        !word.pieces.front().locked &&
+        word.flags == kSentence && word.text.size() >= 4 && word.text == input->letters) {
+      entry.cand.cost -= 250;
+      entry.feat.f_match -= 250;
+    }
   }
   // T10-C02/C03: apply ambiguity-scaled dynamic context language bias (never modifying manual bias
   // and never setting kLearned). Ambiguity is measured across non-cross whole-sentence candidates.
@@ -684,9 +703,9 @@ lattice_ready:
                           std::numeric_limits<int32_t>::max()};
     for (const PoolEntry& entry : pool) {
       const Candidate& c = entry.cand;
-      if (!(c.flags & kSentence) || (c.flags & kCross)) continue;
+      if (!(c.flags & kSentence) || (c.flags & (kCross | kFuzzy)) || entry.feat.all_echoed_kana) continue;
       const int t = static_cast<int>(c.target);
-      if (t >= 0 && t < 3) best_nc[t] = std::min(best_nc[t], c.cost);
+      if (t >= 0 && t < 3) best_nc[t] = std::min(best_nc[t], c.cost - options_.bias[t]);
     }
     int32_t first_nc = std::numeric_limits<int32_t>::max();
     int32_t second_nc = std::numeric_limits<int32_t>::max();
@@ -708,7 +727,11 @@ lattice_ready:
       for (PoolEntry& entry : pool) {
         const int t = static_cast<int>(entry.cand.target);
         if (t >= 0 && t < 3) {
-          const int32_t delta = static_cast<int32_t>(std::lround(options_.context_bias[t] * ambiguity));
+          // Do not let a third language's distant or fuzzy reading win on an unrelated close tie.
+          const int32_t bias = options_.context_bias[t];
+          if (bias < 0 && (best_nc[t] == std::numeric_limits<int32_t>::max() || best_nc[t] - first_nc >= 7500)) continue;
+          if (!entry.cand.pieces.empty() && entry.cand.pieces.front().locked) continue;
+          const int32_t delta = static_cast<int32_t>(std::lround(bias * ambiguity));
           entry.cand.cost += delta;
           entry.feat.f_context += delta;
         }
@@ -757,6 +780,8 @@ lattice_ready:
         }
       }
       if ((collocations_ != nullptr && !cjk1.empty()) || !prev_en.empty()) {
+        int32_t best_chinese = std::numeric_limits<int32_t>::max();
+        size_t chinese_rank = 0;
         for (PoolEntry& entry : pool) {
           Candidate& c = entry.cand;
           if (c.pieces.empty() || c.pieces[0].locked) continue;
@@ -766,15 +791,35 @@ lattice_ready:
           if (collocations_ != nullptr && !cjk1.empty() &&
               (c.target == Lang::kChinese || c.target == Lang::kJapanese)) {
             const int lf = static_cast<int>(c.target);
-            uint8_t w = 0;
-            if (!cjk2.empty()) w = std::max(w, collocations_->Lookup(cjk2, head, lf));
-            w = std::max(w, collocations_->Lookup(cjk1, head, lf));
+            uint8_t compound = collocations_->Lookup(cjk2, head, lf);
+            uint8_t w = collocations_->Lookup(cjk1, head, lf);
             // Also check the whole surface when a compound splits across multiple pieces (Q12-E).
             if ((c.flags & kSentence) && c.pieces.size() > 1 && c.text != head) {
-              if (!cjk2.empty()) w = std::max(w, collocations_->Lookup(cjk2, c.text, lf));
+              compound = std::max(compound, collocations_->Lookup(cjk2, c.text, lf));
               w = std::max(w, collocations_->Lookup(cjk1, c.text, lf));
             }
-            if (w >= 60) gain = std::min<int32_t>(static_cast<int32_t>(w) * 50, 6500);
+            w = std::max(w, compound);
+            const bool exact = c.target == Lang::kChinese && c.flags == kSentence && c.pieces.size() == 1 &&
+                               c.pieces.front().origin == Origin::kRime;
+            if (exact) {
+              best_chinese = std::min(best_chinese, c.cost);
+              ++chinese_rank;
+            }
+            if (w >= 60) {
+              gain = std::min<int32_t>(static_cast<int32_t>(w) * 50, compound >= 200 ? 7500 : 6500);
+              // For a strong verified compound the linear rank tax on a deep homophone would
+              // swamp all other evidence. Anchor the bounded recall window to the best exact
+              // Chinese reading, keeping cheaper matches and all manual demotions intact.
+              if (exact && chinese_rank <= kContextRecall && w >= 200 && options_.context_bias[lf] <= 0) {
+                const int32_t relative = 3000 + static_cast<int32_t>(chinese_rank) * 40;
+                gain += std::max(0, c.cost - best_chinese - relative);
+              }
+              // A common one-character suffix in the other language is weak evidence against
+              // an explicit reading. Keep exact two-character compounds at full strength.
+              if (options_.context_bias[lf] > 0 && compound < 60) {
+                gain = gain * 1000 / (1000 + options_.context_bias[lf]);
+              }
+            }
           } else if (c.target == Lang::kEnglish && !prev_en.empty()) {
             const int bi = engines_.EnglishBigram(prev_en, head);
             if (bi > 0) gain = std::min<int32_t>(bi * 10, 2000);

@@ -70,9 +70,10 @@ class Collocations {
   uint32_t size() const { return prefix_count_; }
 
   /// Looks up the collocation weight (1..255) for `next` immediately following `prefix`, or 0.
+  /// Passing an empty `next` returns the strongest continuation in the requested language.
   /// Inputs: `lang_filter` `-1` for any language, `0` Chinese, `1` Japanese.
   uint8_t Lookup(std::string_view prefix, std::string_view next, int lang_filter = -1) const {
-    if (prefix_count_ == 0 || prefix.empty() || next.empty()) return 0;
+    if (prefix_count_ == 0 || prefix.empty()) return 0;
     uint32_t lo = 0, hi = prefix_count_;
     while (lo < hi) {
       const uint32_t mid = lo + (hi - lo) / 2;
@@ -88,7 +89,7 @@ class Collocations {
         for (uint16_t i = 0; i < count; ++i) {
           const uint8_t* er = entries_ + static_cast<size_t>(first + i) * kEntrySize;
           if (lang_filter >= 0 && er[7] != static_cast<uint8_t>(lang_filter)) continue;
-          if (Str(U32(er), U16(er + 4)) == next) return er[6];
+          if (next.empty() || Str(U32(er), U16(er + 4)) == next) return er[6];
         }
         return 0;
       }

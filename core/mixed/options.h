@@ -97,6 +97,9 @@ struct Costs {
 /// Chooses how strongly cross-language candidates compete (PLAN.md §2.3).
 enum class Level : uint8_t { kConservative, kBalanced, kAggressive };
 
+/// Maximum short pinyin readings inspected for a preceding collocation before truncation.
+inline constexpr size_t kContextRecall = 48;
+
 /// Holds the coordinator's options; every cross-language conversion has its own switch.
 struct Options {
   Level level = Level::kBalanced;
@@ -120,6 +123,7 @@ struct Options {
   int32_t context_bias[3] = {0, 0, 0};
   // Confirmed text immediately before the composition (empty when incognito, T10-C01, T10-C04).
   std::string context_text;
+  bool contextual_chinese = false;  // set only when the index contains matching continuations
   size_t beam = 16;             // partial paths kept per position (expands up to 32 at high ambiguity)
   size_t paths = 8;             // whole paths finished per target language
   size_t stage0_japanese_paths = 1;  // when > 1, structurally diverse Japanese paths in Stage 0 (T10-Q05)

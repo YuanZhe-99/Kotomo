@@ -28,7 +28,7 @@ User preferences edited in Kotomo's Settings app live in a single Preferences Da
 | `modes.order` | string | `mixed,chinese,japanese,english,pc` | Comma-separated mode cycle order (missing modes append in default order; unknown future identifiers stay preserved) |
 | `modes.hidden` | string | `""` | Comma-separated modes hidden from the language switcher (if all are listed, all remain visible) |
 | `mixed.level` | string | `balanced` | Cross-language aggressiveness: `conservative` (`2×` cross cost), `balanced` (original language first), `aggressive` (`0.5×` cross cost) |
-| `mixed.weight_chinese`, `mixed.weight_english`, `mixed.weight_japanese`, `mixed.weight_emoji` | int `0..100` | `70`, `60`, `60`, `30` | Per-language Mixed ranking weights (`40` cost units per point from default) and candidate-bar emoji slot placement across modes |
+| `mixed.weight_chinese`, `mixed.weight_english`, `mixed.weight_japanese`, `mixed.weight_emoji` | int `0..100` | `70`, `60`, `60`, `30` | Equal language values give equal manual preference. With `d = slider − 60`, the engine receives `d × (30 + abs(d)) / 80` truncated toward zero, at `40` cost units per point. Temporary language evidence never changes these values. Emoji controls placement separately. |
 | `mixed.space` | string | `separate` | Space while composing in Mixed mode: `separate` (boundary hint), `commit_first`, or `next` (in-place candidate cycling) |
 | `mixed.enter` | string | `first` | Short-press Enter while composing in Mixed mode: `first` (top candidate) or `shown` (raw letters) |
 | `mixed.enter_long_press` | string | `shown` | Long-press Enter while composing in Mixed mode: `shown`, `first`, or `off` |

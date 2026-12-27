@@ -169,6 +169,22 @@ int main() {
   const Snapshot ai_acr = session.Handle({.generation = ++generation, .command = Command::kSet, .text = "ai"});
   Check(ai_acr.candidates[Place(ai_acr, "爱")].cost < ai_acr.candidates[Place(ai_acr, "AI")].cost,
         "T10-C02-acronym-does-not-lock-english");
+  // T10-C05: identical Han text with different confirmed readings and all three strengths.
+  {
+    Session preference(engines, *lexicon);
+    preference.Handle({.generation = ++generation, .command = Command::kSet, .text = "ai"});
+    const auto gap = [&](uint8_t level, std::array<uint8_t, 3> evidence) {
+      preference.Handle({.generation = ++generation, .command = Command::kOptions, .level = level});
+      auto snap = preference.Handle({.generation = ++generation, .command = Command::kContext,
+                                     .text = "日本", .evidence = evidence});
+      return snap.candidates.at(Place(snap, "愛")).cost - snap.candidates.at(Place(snap, "爱")).cost;
+    };
+    const auto conservative = gap(0, {0, 75, 0});
+    const auto balanced = gap(1, {0, 75, 0});
+    const auto aggressive = gap(2, {0, 75, 0});
+    Check(conservative > balanced && balanced > aggressive && gap(1, {75, 0, 0}) > balanced,
+          "T10-C05-confirmed-language-and-level");
+  }
   session.Handle({.generation = ++generation, .command = Command::kContext, .text = ""});
   s = session.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
 
@@ -476,7 +492,7 @@ int main() {
   {
     Session with_ctx(engines, *lexicon);
     Session clean(engines, *lexicon);
-    with_ctx.Handle({.generation = ++generation, .command = Command::kContext, .text = "これは本"});
+    with_ctx.Handle({.generation = ++generation, .command = Command::kContext, .text = "これは本", .evidence = {0, 80, 0}});
     Send(&with_ctx, Command::kClear);
     with_ctx.Handle({.generation = ++generation, .command = Command::kOptions, .switches = kSwitchAll});
     const Snapshot a = with_ctx.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
@@ -484,7 +500,7 @@ int main() {
     const Snapshot b = clean.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
     Check(a.candidates == b.candidates, "T12-C01-incognito-ignores-prior-context");
     // Context sent while incognito is discarded too.
-    with_ctx.Handle({.generation = ++generation, .command = Command::kContext, .text = "これは本"});
+    with_ctx.Handle({.generation = ++generation, .command = Command::kContext, .text = "これは本", .evidence = {0, 80, 0}});
     const Snapshot during = with_ctx.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});
     Check(during.candidates == b.candidates, "T12-C01-incognito-drops-incoming-context");
     with_ctx.Handle({.generation = ++generation, .command = Command::kOptions});

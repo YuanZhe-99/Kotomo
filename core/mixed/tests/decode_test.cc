@@ -35,6 +35,23 @@ int main() {
   const Options options;
   const Costs& costs = options.costs;
 
+  // T10-C03: a language preference changes which path survives, without altering its base cost.
+  {
+    Lattice lattice(3);
+    lattice.Add({.begin = 0, .end = 3, .kind = EdgeKind::kPinyin, .cost = 1600, .text = "fan"});
+    lattice.Add({.begin = 0, .end = 3, .kind = EdgeKind::kEnglish, .cost = 300, .text = "Fan"});
+    Options one;
+    one.paths = 1;
+    const auto plain = Decode(lattice, Lang::kChinese, one);
+    one.context_bias[2] = -1800;
+    const auto english = Decode(lattice, Lang::kChinese, one);
+    one.incognito = true;
+    const auto private_path = Decode(lattice, Lang::kChinese, one);
+    Check(plain.size() == 1 && Texts(plain.front()) == "fan" && english.size() == 1 &&
+              Texts(english.front()) == "Fan" && english.front().cost == 300 + costs.english_in_chinese &&
+              private_path.size() == 1 && Texts(private_path.front()) == "fan", "T10-context-beam");
+  }
+
   // Not greedy: the long first edge leads nowhere cheap, the short one wins.
   {
     Lattice lattice(6);

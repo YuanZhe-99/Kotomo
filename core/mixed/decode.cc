@@ -12,6 +12,7 @@ namespace {
 /// prev_pos_class, boundary_state, switches)`.
 struct Node {
   int32_t cost = 0;
+  int32_t preference = 0;  // beam ordering only, never charged again in the finished path
   int32_t transition_cost = 0;
   const Edge* edge = nullptr;  // null only for the start node
   int32_t parent = -1;         // index among the nodes at edge->begin
@@ -111,7 +112,9 @@ std::vector<Path> Decode(const Lattice& lattice, Lang target, const Options& opt
                          const Input* input) {
   std::vector<std::vector<Node>> nodes(lattice.end() + 1);
   nodes[0].push_back({});
-  const auto cheaper = [](const Node& a, const Node& b) { return a.cost < b.cost; };
+  const auto cheaper = [](const Node& a, const Node& b) {
+    return a.cost + a.preference < b.cost + b.preference;
+  };
   for (size_t position = 0; position <= lattice.end(); ++position) {
     std::vector<Node>& here = nodes[position];
     const size_t outgoing = position < lattice.end() ? lattice.From(position).size() : 0;
@@ -161,8 +164,20 @@ std::vector<Path> Decode(const Lattice& lattice, Lang target, const Options& opt
             static_cast<uint8_t>(std::min<int>(255, prev.switches + (did_switch ? 1 : 0)));
         const bool hinted_end =
             input != nullptr && edge.end < input->hint.size() && input->hint[edge.end];
+        // Preserve promising continuations before the beam narrows. A single leading preference
+        // per path prevents fragmented spellings from earning it again at every syllable.
+        int32_t preference = prev.preference;
+        if (prev.edge == nullptr && edge.kind != EdgeKind::kLocked) {
+          const int lang = static_cast<int>(Typed(edge.kind));
+          const int manual = options.bias[lang];
+          const int recent = options.incognito ? 0 : options.context_bias[lang];
+          if (recent != 0 || std::abs(manual) > 400) {
+            preference = std::clamp((manual + recent) / 3, -1200, 1200);
+          }
+        }
         nodes[edge.end].push_back({
             .cost = prev.cost + edge.cost + transition,
+            .preference = preference,
             .transition_cost = prev.transition_cost + transition,
             .edge = &edge,
             .parent = static_cast<int32_t>(index),

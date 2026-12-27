@@ -5,6 +5,7 @@
 #ifndef KOTOMO_CORE_MIXED_SESSION_H_
 #define KOTOMO_CORE_MIXED_SESSION_H_
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -85,6 +86,7 @@ class Session {
   std::string composition_;
   std::vector<std::pair<int16_t, int16_t>> touches_;  // one per character of the composition
   std::string context_;
+  std::array<uint8_t, 3> evidence_{};
   /// Holds what a commit can bring back.
   struct State {
     std::string composition;

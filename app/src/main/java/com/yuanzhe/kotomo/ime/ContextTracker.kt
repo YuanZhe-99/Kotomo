@@ -1,5 +1,21 @@
 package com.yuanzhe.kotomo.ime
 
+import com.yuanzhe.kotomo.engine.Lang
+import com.yuanzhe.kotomo.engine.Origin
+import com.yuanzhe.kotomo.engine.PrecedingText
+import com.yuanzhe.kotomo.engine.SnapshotCandidate
+
+/** Uses the chosen reading for shared Han and only the consumed pieces for a prefix commit. */
+internal fun SnapshotCandidate.commitLanguage(end: Int = Int.MAX_VALUE): Lang? {
+    val tail = pieces.lastOrNull { it.end <= end && !it.pending } ?: return null
+    return when {
+        tail.locked -> tail.typed
+        sharedZhJa && tail.typed != Lang.ENGLISH -> tail.typed
+        tail.origin == Origin.PINYIN_JA || tail.origin == Origin.EN_JA -> Lang.JAPANESE
+        else -> tail.typed
+    }
+}
+
 /**
  * In-memory, per-field context tracker for ranking and next-word suggestions (T09-C01, T10-C04,
  * PLAN §9.11, §14).
@@ -14,27 +30,37 @@ package com.yuanzhe.kotomo.ime
  * transition to a non-personalizing state. Never persisted to disk and never logged.
  */
 internal class ContextTracker {
-    private var window: String = ""
+    /** Captured on the main thread once per request, allocated only when the context changes. */
+    var preceding = PrecedingText.EMPTY
+        private set
+    private val window get() = preceding.text
     // Absolute UTF-16 offset before the preview. A conversion can move the caret backwards.
     private var confirmedEnd = -1
+    private var pendingDelete = 0
     private var undoEnd = -1
     private var undoToken = ""
-    private var undoWindow: String? = null
-    private var undoPair: Pair<String, String>? = null
+    private var undoWindow: PrecedingText? = null
+    private val undoPairs = ArrayList<Pair<String, String>>(2)
     private var lastCommittedToken: String = ""
     private var totalPairs: Int = 0
     private val inField = HashMap<String, LinkedHashMap<String, Int>>()
+    /** Skips display reranking entirely until the user confirms a pair in this field. */
+    val hasPairs get() = inField.isNotEmpty()
 
     /** Returns the confirmed text immediately before the composition (at most [MAX_WINDOW] UTF-16 units). */
     fun current(): String = window
 
     /** Seeds the window from an initial cursor snapshot (no pairs recorded). */
     fun seed(initialBefore: CharSequence?, cursor: Int = -1) {
-        window = trimSurrogateSafe(initialBefore?.toString().orEmpty())
+        reset()
+        preceding = PrecedingText(trimSurrogateSafe(initialBefore?.toString().orEmpty()))
         confirmedEnd = cursor
-        undoWindow = null
-        undoPair = null
         lastCommittedToken = extractLastToken(window)
+    }
+
+    /** Marks an editor-handled Backspace. Only a matching caret callback confirms the deletion. */
+    fun expectBackspace() {
+        pendingDelete = if (window.isEmpty() || confirmedEnd < 0) 0 else Character.charCount(window.codePointBefore(window.length))
     }
 
     /** Checks the confirmed boundary and discards stale context after a selection or cursor jump. */
@@ -45,6 +71,10 @@ internal class ContextTracker {
             composingStart in 0..end && composingEnd == end -> composingStart
             else -> -1
         }
+        if (pendingDelete > 0 && boundary >= 0 && confirmedEnd - boundary == pendingDelete) {
+            onBackspaceCommitted(pendingDelete)
+        }
+        pendingDelete = 0
         val matches = boundary >= 0 && (confirmedEnd < 0 || confirmedEnd == boundary)
         if (!matches) reset()
         confirmedEnd = boundary
@@ -55,27 +85,26 @@ internal class ContextTracker {
      * Records confirmed committed text into the rolling window and, when [recordPair] and [explicit]
      * are both true, increments the in-field co-occurrence count for `(previousToken, surface)`.
      */
-    fun onCommit(committedText: String, recordPair: Boolean = true, explicit: Boolean = true) {
+    fun onCommit(committedText: String, recordPair: Boolean = true, explicit: Boolean = true, language: Lang? = null) {
         if (committedText.isEmpty()) return
-        undoWindow = window
+        pendingDelete = 0
+        undoWindow = preceding
         undoToken = lastCommittedToken
         undoEnd = confirmedEnd
         if (confirmedEnd >= 0) confirmedEnd += committedText.length
-        undoPair = null
+        undoPairs.clear()
         val surface = committedText.trim()
         val prev = lastCommittedToken.ifEmpty { extractLastToken(window) }
         if (recordPair && explicit && prev.isNotEmpty() && surface.isNotEmpty() &&
             surface.length <= MAX_TOKEN_LEN && !endsSentence(window) && !isAllPunctOrSpace(surface)
         ) {
             recordInField(prev, surface)
-            // Also index single trailing CJK char when `prev` is a 2-char token so partial suffixes match.
-            if (prev.length >= 2 && isCjkOrKana(prev.last())) {
-                val tail1 = prev.substring(prev.length - 1)
-                if (tail1 != prev) recordInField(tail1, surface, saveUndo = false)
-            }
-            undoPair = prev to surface
+            // A sentence and a separately committed word can share their trailing two characters.
+            // A single common final character would mix unrelated words such as 学校 and 母校.
+            val suffix = extractLastToken(window)
+            if (suffix.length == 2 && suffix != prev && isCjkOrKana(suffix.last())) recordInField(suffix, surface)
         }
-        window = trimSurrogateSafe(window + committedText)
+        preceding = advance(committedText, language, explicit)
         lastCommittedToken = if (endsSentence(committedText)) {
             ""
         } else if (surface.isNotEmpty() && surface.length <= MAX_TOKEN_LEN && !isAllPunctOrSpace(surface)) {
@@ -85,19 +114,47 @@ internal class ContextTracker {
         }
     }
 
+    /**
+     * Decays recent confirmed readings. One short Latin insertion inside a CJK clause stays weak,
+     * while successive complete words can switch the preference. The native scorer also sees text.
+     */
+    private fun advance(inserted: String, language: Lang?, explicit: Boolean): PrecedingText {
+        val text = trimSurrogateSafe(window + inserted)
+        if (inserted.any { it in ".。!！?？\n\r" }) return PrecedingText(text)
+        val token = inserted.trim()
+        if (token.isEmpty()) return preceding.copy(text = text)
+        val comma = token.last() in ",，、;；:："
+        val word = token.trimEnd(',', '，', '、', ';', '；', ':', '：')
+        val acronym = language == Lang.ENGLISH && (word.length == 1 || word.length <= 4 && word.all { it in 'A'..'Z' })
+        val weak = acronym || token.none { it.isLetter() }
+        val embedded = language == Lang.ENGLISH && maxOf(preceding.chinese, preceding.japanese) > 0 && preceding.english == 0
+        val retain = when {
+            comma -> 35
+            weak || embedded -> 80
+            explicit -> 35
+            else -> 55
+        }
+        val strength = when {
+            language == null || weak -> 0
+            embedded -> 18
+            comma -> if (explicit) 26 else 12
+            explicit -> 75
+            else -> 36
+        }
+        /** Combines one recent score and this commit, bounded by the wire format. */
+        fun score(old: Int, target: Lang) = (old * retain / 100 + if (language == target) strength else 0).coerceAtMost(100)
+        return PrecedingText(text, score(preceding.chinese, Lang.CHINESE), score(preceding.japanese, Lang.JAPANESE),
+            score(preceding.english, Lang.ENGLISH))
+    }
+
     /** Rolls back the window and in-field pair recorded by the immediately preceding [onCommit]. */
     fun onUndo() {
         val prevWin = undoWindow ?: return
-        window = prevWin
+        preceding = prevWin
         confirmedEnd = undoEnd
         undoWindow = null
-        undoPair?.let { (prev, surface) ->
-            decrementInField(prev, surface)
-            if (prev.length >= 2 && isCjkOrKana(prev.last())) {
-                decrementInField(prev.substring(prev.length - 1), surface)
-            }
-        }
-        undoPair = null
+        for ((prev, surface) in undoPairs) decrementInField(prev, surface)
+        undoPairs.clear()
         lastCommittedToken = undoToken
         undoToken = ""
     }
@@ -112,31 +169,32 @@ internal class ContextTracker {
             end--
         }
         if (confirmedEnd >= 0) confirmedEnd = (confirmedEnd - (window.length - end)).coerceAtLeast(0)
-        window = window.substring(0, end)
+        preceding = PrecedingText(window.substring(0, end))
         undoWindow = null
-        undoPair = null
+        undoPairs.clear()
         lastCommittedToken = extractLastToken(window)
     }
 
     /** Clears all in-memory context, undo history, and ephemeral in-field pairs. */
     fun reset() {
-        window = ""
+        preceding = PrecedingText.EMPTY
         confirmedEnd = -1
+        pendingDelete = 0
         undoEnd = -1
         undoToken = ""
         undoWindow = null
-        undoPair = null
+        undoPairs.clear()
         lastCommittedToken = ""
         totalPairs = 0
         inField.clear()
     }
 
     /** Returns the highest in-field repeat count for choosing [surface] right after the current context. */
-    fun inFieldCount(surface: String): Int {
+    fun inFieldCount(surface: String, keys: List<String> = currentLookupKeys()): Int {
         val clean = surface.trim()
         if (clean.isEmpty() || inField.isEmpty() || endsSentence(window)) return 0
         var best = 0
-        for (key in currentLookupKeys()) {
+        for (key in keys) {
             val c = inField[key]?.get(clean) ?: 0
             if (c > best) best = c
         }
@@ -175,15 +233,18 @@ internal class ContextTracker {
         return out
     }
 
-    private fun recordInField(prev: String, surface: String, saveUndo: Boolean = true) {
+    /** Records only effective increments so undo preserves saturated and capacity-limited counts. */
+    private fun recordInField(prev: String, surface: String) {
         if (totalPairs >= MAX_PAIRS && inField[prev]?.containsKey(surface) != true) return
         val bucket = inField.getOrPut(prev) { LinkedHashMap() }
         val before = bucket[surface]
         if (before == null) totalPairs++
-        bucket[surface] = ((before ?: 0) + 1).coerceAtMost(100)
-        if (!saveUndo) return
+        if (before == 100) return
+        bucket[surface] = (before ?: 0) + 1
+        undoPairs += prev to surface
     }
 
+    /** Reverts one increment and releases an empty bucket's capacity. */
     private fun decrementInField(prev: String, surface: String) {
         val bucket = inField[prev] ?: return
         val cur = bucket[surface] ?: return

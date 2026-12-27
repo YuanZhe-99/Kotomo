@@ -15,8 +15,11 @@ std::string Encode(const Request& request) {
   w.Int(static_cast<uint8_t>(request.command));
   switch (request.command) {
     case Command::kSet:
+      w.Str(request.text);
+      break;
     case Command::kContext:
       w.Str(request.text);
+      for (uint8_t score : request.evidence) w.Int(score);
       break;
     case Command::kKey:
       w.Int(request.code_point);
@@ -100,8 +103,11 @@ std::optional<Request> DecodeRequest(std::string_view bytes) {
   bool ok = true;
   switch (request.command) {
     case Command::kSet:
+      ok = r.Str(&request.text);
+      break;
     case Command::kContext:
       ok = r.Str(&request.text);
+      for (uint8_t& score : request.evidence) ok = ok && r.Int(&score) && score <= 100;
       break;
     case Command::kKey:
       ok = r.Int(&request.code_point) && r.Int(&request.x) && r.Int(&request.y);

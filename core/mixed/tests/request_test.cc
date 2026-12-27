@@ -20,7 +20,7 @@ int main() {
   samples[4] = {.generation = 5, .command = Command::kOptions, .level = 2,
                 .switches = kSwitchEnglishToKanji | kSwitchIncognito | kSwitchAbbreviation, .targets = 2, .weight = {-100, 0, 100},
                 .fuzzy = kFuzzyVoiced | kFuzzyCu};
-  samples[5] = {.generation = 6, .command = Command::kContext, .text = "前文"};
+  samples[5] = {.generation = 6, .command = Command::kContext, .text = "前文", .evidence = {1, 100, 0}};
   samples[6] = {.generation = 1ull << 40, .command = Command::kSelect, .shown = 9, .shown_stage = 1, .index = 3};
   samples[7] = {.generation = 8, .command = Command::kAlternatives, .begin = 3, .end = 9};
   samples[8] = {.generation = 9, .command = Command::kLock, .shown = 8, .index = kAsTyped};
@@ -49,6 +49,8 @@ int main() {
     if (DecodeRequest(bytes + "x")) trailing_refused = false;
   }
   Check(round_trip, "Q7-request-roundtrip");
+  samples[5].evidence[2] = 101;
+  Check(!DecodeRequest(Encode(samples[5])), "T10-context-score-limit");
   // Negative: every truncation and a trailing byte are refused, never half-read.
   Check(truncated_refused, "Q7-request-truncated-refused");
   Check(trailing_refused, "Q7-request-trailing-refused");

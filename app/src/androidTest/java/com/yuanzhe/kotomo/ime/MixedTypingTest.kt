@@ -811,6 +811,22 @@ class MixedTypingTest {
         }
     }
 
+    /** T10-C05 commits the same Han text via two different readings before ambiguous input. */
+    @Test
+    fun sharedHanKeepsTheSelectedLanguage() {
+        for ((spelling, expected) in listOf("nihon" to "日本愛", "riben" to "日本爱")) {
+            launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION).use { scenario ->
+                keys(spelling)
+                openSegments()
+                device.findObjects(By.text("日本")).last().click()
+                assertEquals("日本", read(scenario))
+                keys("ai")
+                enter()
+                assertEquals(expected, read(scenario))
+            }
+        }
+    }
+
     /** Taps [keys] on Kotomo's keyboard once it shows. */
     private fun keys(keys: String) {
         checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }

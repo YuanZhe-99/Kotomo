@@ -20,7 +20,7 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
     /** Synchronizes cross-thread [cancel] against engine-thread [close] without touching [call]. */
     private val closeLock = Any()
 
-    /** Holds the switches and weights of one request ([options]); the defaults change nothing. */
+    /** Holds the switches and language preferences of one request, with Mixed mode's defaults. */
     data class Options(
         /** 0 conservative, 1 balanced, 2 aggressive (PLAN §2.3). */
         val level: Int = 1,
@@ -35,15 +35,23 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
         val abbreviation: Boolean = true,
         /** The Japanese fuzzy rules in force (bits of the contract's rule list, feedback B4); none by default. */
         val japaneseFuzzy: Int = 0,
-        /** How far each language's weight was moved from its default, −100…100. */
-        val chineseWeight: Int = 0,
+        /** Slider values relative to a common reference of 60, in Chinese, Japanese, English order. */
+        val chineseWeight: Int = preference(70),
         val japaneseWeight: Int = 0,
         val englishWeight: Int = 0,
         /** Whether candidates written in each language are wanted; Japanese mode asks for Japanese only. */
         val chinese: Boolean = true,
         val japanese: Boolean = true,
         val english: Boolean = true,
-    )
+    ) {
+        companion object {
+            /** Gives every slider the same response, gentle near 60 and stronger at the ends. */
+            fun preference(slider: Int): Int {
+                val offset = slider - 60
+                return offset * (30 + kotlin.math.abs(offset)) / 80
+            }
+        }
+    }
 
     /** The number of entries of the cross-language lexicon in use; 0 without one. */
     val lexiconEntries: Int get() = nativeEntries(checkOpen())
@@ -88,8 +96,14 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
      * little less (PLAN §9.7).
      * Notes: the caller never sends it for a sensitive field (PLAN §14); it is kept in memory only.
      */
-    fun context(generation: Long, before: String): Snapshot? =
-        call(generation, CONTEXT) { it.string(before.takeLast(CONTEXT_CHARS)) }
+    fun context(generation: Long, before: String): Snapshot? = context(generation, PrecedingText(before))
+
+    /** Replaces text and evidence in one versioned request. No scores survive an empty window. */
+    fun context(generation: Long, before: PrecedingText): Snapshot? = call(generation, CONTEXT) {
+        val scores = if (before.text.isEmpty()) PrecedingText.EMPTY else before
+        it.string(scores.text.takeLast(CONTEXT_CHARS))
+            .put(scores.chinese.toByte()).put(scores.japanese.toByte()).put(scores.english.toByte())
+    }
 
     /**
      * Chooses candidate [index] of the snapshot of generation [shown] and [stage] (contract v11).

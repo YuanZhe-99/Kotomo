@@ -1,6 +1,8 @@
 package com.yuanzhe.kotomo.ime
 
+import com.yuanzhe.kotomo.engine.Core
 import com.yuanzhe.kotomo.engine.Lang
+import com.yuanzhe.kotomo.engine.PrecedingText
 import com.yuanzhe.kotomo.engine.Origin
 import com.yuanzhe.kotomo.engine.Piece
 import com.yuanzhe.kotomo.engine.Snapshot
@@ -17,6 +19,47 @@ import org.junit.Test
  * sentence-end reset, and ephemeral per-field co-occurrence isolation.
  */
 class ContextTrackerTest {
+    /** T10-C05 checks shared Han, change of language, acronym, punctuation, undo and isolation. */
+    @Test
+    fun confirmedReadingsAreLocalAndReversible() {
+        val tracker = ContextTracker()
+        tracker.onCommit("日本", language = Lang.JAPANESE)
+        val original = tracker.preceding
+        tracker.onCommit(" ", recordPair = false)
+        assertEquals(original.japanese, tracker.preceding.japanese)
+        tracker.onCommit("API", language = Lang.ENGLISH)
+        assertTrue(tracker.preceding.japanese > tracker.preceding.english)
+        tracker.onCommit("，", recordPair = false)
+        assertTrue(tracker.preceding.japanese in 1 until original.japanese)
+        tracker.onCommit("we ", language = Lang.ENGLISH)
+        tracker.onCommit("use ", language = Lang.ENGLISH)
+        assertTrue(tracker.preceding.english > tracker.preceding.japanese)
+        val before = tracker.preceding
+        tracker.onCommit("。")
+        assertEquals(PrecedingText(tracker.current()), tracker.preceding)
+        tracker.onUndo()
+        assertEquals(before, tracker.preceding)
+        tracker.reset()
+        assertEquals(PrecedingText.EMPTY, tracker.preceding)
+        tracker.onCommit("日本", explicit = false, language = Lang.CHINESE)
+        assertTrue(tracker.preceding.chinese in 1 until original.japanese)
+        assertEquals(0, tracker.preceding.japanese)
+        tracker.onBackspaceCommitted()
+        assertEquals(PrecedingText("日"), tracker.preceding)
+    }
+
+    /** T10-C03 ensures equal sliders give equal priors and both ends are reachable. */
+    @Test
+    fun manualWeightsShareOneScale() {
+        val defaults = Core.Options()
+        val steps = (0..100 step 10).map { Core.Options.preference(it) }
+        assertTrue(steps.zipWithNext().all { (a, b) -> a < b })
+        assertTrue(steps.first() < 0 && steps.last() > 0)
+        assertEquals(Core.Options.preference(70), defaults.chineseWeight)
+        assertEquals(Core.Options.preference(60), defaults.japaneseWeight)
+        assertEquals(defaults.japaneseWeight, defaults.englishWeight)
+    }
+
     /** T09-C01 covers a shrinking preview, a prefix and its remainder, and a real external jump. */
     @Test
     fun matchesConfirmedBoundaryAcrossConversionsAndUndo() {
@@ -37,6 +80,15 @@ class ContextTrackerTest {
         tracker.onCommit("次")
         assertTrue(tracker.align(52, 52, -1, -1))
         assertFalse(tracker.align(51, 52, -1, -1))
+        assertEquals("", tracker.current())
+        tracker.seed("读书😀", 4)
+        tracker.expectBackspace()
+        assertTrue(tracker.align(2, 2, -1, -1))
+        assertEquals("读书", tracker.current())
+        tracker.expectBackspace()
+        assertTrue(tracker.align(2, 2, -1, -1))
+        assertEquals("读书", tracker.current())
+        assertFalse(tracker.align(1, 1, -1, -1))
         assertEquals("", tracker.current())
     }
 
@@ -244,6 +296,32 @@ class ContextTrackerTest {
         assertEquals(entries, afterReset)
     }
 
+    /** T10-C04 and T10-N01 use a full trailing word and avoid unrelated one-character endings. */
+    @Test
+    fun sentenceSuffixesAndManualDemotion() {
+        val coll = buildKcol("学校" to listOf(Triple("食堂", 230, Collocations.LANG_ZH)))
+        assertEquals(listOf("食堂"), Collocations.suggestNextWords(coll, emptyList(), "我来到学校", Collocations.LANG_ZH))
+        assertTrue(Collocations.suggestNextWords(coll, emptyList(), "我来到母校", Collocations.LANG_ZH).isEmpty())
+        val tracker = ContextTracker()
+        repeat(2) {
+            tracker.onCommit("来到学校")
+            tracker.onCommit("食堂")
+            tracker.onCommit("。")
+        }
+        tracker.onCommit("母校")
+        assertTrue(tracker.topNextWords().isEmpty())
+        tracker.onCommit("学校")
+        assertEquals(listOf("食堂"), tracker.topNextWords())
+        val words = listOf("适当", "食堂")
+        val snapshot = Snapshot(1, 0, "shitang", 7, "", words.map {
+            SnapshotCandidate(it, Lang.CHINESE, 0, SnapshotCandidate.FLAG_SENTENCE, emptyList())
+        })
+        val shown = words.mapIndexed { i, word -> word to i }
+        assertEquals(shown, Collocations.rerankMixed(shown, snapshot, tracker.current(), { tracker.inFieldCount(it) },
+            manualRank = { if (it == "食堂") LearnedRank.DEMOTED else null }))
+    }
+
+    /** Builds a tiny sorted KCOL index in memory for context tests. */
     private fun buildKcol(vararg groups: Pair<String, List<Triple<String, Int, Int>>>): Collocations {
         val sorted = groups.map { it.first.toByteArray(Charsets.UTF_8) to it.second }
             .sortedWith { a, b -> compareUnsigned(a.first, b.first) }

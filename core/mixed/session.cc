@@ -79,14 +79,14 @@ std::optional<std::pair<char, int>> Neighbour(char typed, int x, int y) {
 /// T10-C02, T10-C03). Spaces preserve tendency, commas attenuate it, sentence-end punctuation and
 /// newlines reset it, and short all-uppercase acronyms/single letters are down-weighted so an
 /// inline acronym inside Chinese does not lock the language to English.
-void AnalyzeContextBias(std::string_view context, Level level, int32_t out_bias[3]) {
+void AnalyzeContextBias(std::string_view context, const std::array<uint8_t, 3>& evidence,
+                        Level level, int32_t out_bias[3]) {
   out_bias[0] = out_bias[1] = out_bias[2] = 0;
   if (context.empty()) return;
   constexpr double kDecay = 0.65;
   constexpr double kCommaDecay = 0.45;
   constexpr double kPrior = 0.6;
-  constexpr double kMaxScale = 9000.0;
-  constexpr int32_t kCap = 2600;
+  constexpr double kMaxScale = 10500.0;
   double e[3] = {0.0, 0.0, 0.0};
   double total_w = 0.0;
   bool seen_kana_in_clause = false;
@@ -165,14 +165,23 @@ void AnalyzeContextBias(std::string_view context, Level level, int32_t out_bias[
       else push(0.75, 0.25, 0.0, 0.9);
     }
   }
+  // A verified reading distinguishes shared Han text. Blend it with a smaller share of the
+  // script estimate to avoid counting the same word twice. Never revive a finished sentence.
   if (total_w < 0.05) return;
+  const int sum = evidence[0] + evidence[1] + evidence[2];
+  if (sum > 0) {
+    const double retain = 1.0 - 0.008 * std::min(sum, 100);
+    total_w = total_w * retain + sum * 0.05;
+    for (int k = 0; k < 3; ++k) e[k] = e[k] * retain + evidence[k] * 0.05;
+  }
   const double denom = e[0] + e[1] + e[2] + 3.0 * kPrior;
-  const double level_scale = level == Level::kConservative ? 0.35 : 1.0;
+  const double level_scale = level == Level::kConservative ? 0.35 : level == Level::kAggressive ? 1.3 : 1.0;
+  const int32_t cap = static_cast<int32_t>(3200 * level_scale);
   for (int k = 0; k < 3; ++k) {
     const double share = (e[k] + kPrior) / denom;
     // Subtracted from cost (negative favors language k).
     const int32_t raw = -static_cast<int32_t>(std::lround(kMaxScale * level_scale * (share - 1.0 / 3.0)));
-    out_bias[k] = std::clamp(raw, -kCap, kCap);
+    out_bias[k] = std::clamp(raw, -cap, cap);
   }
 }
 
@@ -181,7 +190,7 @@ void AnalyzeContextBias(std::string_view context, Level level, int32_t out_bias[
 Options Session::Biased() const {
   Options options = options_;
   if (options_.incognito || context_.empty()) return options;
-  AnalyzeContextBias(context_, options_.level, options.context_bias);
+  AnalyzeContextBias(context_, evidence_, options_.level, options.context_bias);
   options.context_text = context_;
   return options;
 }
@@ -321,6 +330,7 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
       options_.japanese_fuzzy = request.fuzzy;
       if (options_.incognito) {
         context_.clear();
+        evidence_ = {};
         undo_.reset();
       }
       for (int i = 0; i < 3; ++i) {
@@ -330,6 +340,7 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
       break;
     case Command::kContext:
       context_ = options_.incognito ? std::string() : request.text;
+      evidence_ = context_.empty() ? std::array<uint8_t, 3>{} : request.evidence;
       break;
     case Command::kSelect:
       if (answers_last && last_focus_end_ == 0 && request.shown_stage < 2 &&

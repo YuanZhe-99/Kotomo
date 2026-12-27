@@ -144,10 +144,13 @@ void FinishChinese(const Input& input, const Path& path, Engines& engines, const
     // Adaptive in-sentence N-best recall (Q12-B, T10-Q02): query top 4 homophones for pinyin
     // sub-runs inside mixed sentences instead of hardcoded 1, pruned by librime weight margin.
     const size_t sub_limit = std::min<size_t>(options.alternatives, 4);
-    const size_t limit = whole_run ? options.alternatives : std::max<size_t>(1, sub_limit);
+    const bool contextual = whole_run && options.contextual_chinese && !(flags & kFuzzy);
+    const size_t recall = syl_count == 1 ? kContextRecall : syl_count == 2 ? 16 : 0;
+    const size_t limit = whole_run ? (contextual ? std::max(options.alternatives, recall) : options.alternatives)
+                                   : std::max<size_t>(1, sub_limit);
     std::vector<ChineseWord> conversions = engines.Chinese(syllables, limit);
     if (conversions.empty()) return;
-    if (whole_run && conversions.size() >= options.alternatives) *cut = true;
+    if (whole_run && conversions.size() >= limit) *cut = true;
 
     ChineseSlot slot;
     const size_t span_begin = first.begin;

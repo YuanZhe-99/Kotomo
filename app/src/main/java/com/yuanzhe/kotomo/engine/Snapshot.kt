@@ -9,6 +9,17 @@ import java.nio.charset.CodingErrorAction
 /** Names a language: the one a span was typed in, or the one a candidate is written in. */
 enum class Lang { CHINESE, JAPANESE, ENGLISH }
 
+/** Immutable confirmed text and language evidence shared by both candidate stages in one field. */
+data class PrecedingText(val text: String, val chinese: Int = 0, val japanese: Int = 0, val english: Int = 0) {
+    init {
+        require(chinese in 0..100 && japanese in 0..100 && english in 0..100)
+    }
+
+    companion object {
+        val EMPTY = PrecedingText("")
+    }
+}
+
 /** Names where a piece's text came from (the contract's origin codes, in order). */
 enum class Origin { RIME, MOZC, ENGLISH, PINYIN_JA, EN_JA, RULE }
 
@@ -95,7 +106,7 @@ data class Snapshot(
 
     companion object {
         /** The contract version this decoder reads (`kContractVersion` in core/mixed/snapshot.h). */
-        const val VERSION = 12
+        const val VERSION = 13
 
         /**
          * Decodes the bytes the engine returned.

@@ -1,0 +1,103 @@
+# T10-C05. Each row is paired with empty, sentence-ended and private controls in SequenceReplayTest.
+# Context is synthetic. A trailing space in a field is significant.
+id	mode	context	input	expected	rank	notes
+CTX-001	mixed	我很	ai	爱	1	Chinese verb
+CTX-002	mixed	We use 	ai	AI	1	English acronym
+CTX-003	mixed	これは	ai	愛|あい	1	Japanese noun
+CTX-004	mixed	我在用API 	ai	爱	1	short insertion
+CTX-005	mixed	一条	long	龙	1	Chinese noun
+CTX-006	mixed	How 	long	long	1	English question
+CTX-007	mixed	请把窗户打	kai	开	1	Chinese verb
+CTX-008	mixed	あともう一	kai	回	3	Japanese counter
+CTX-009	mixed	他	men	们	1	Chinese plural
+CTX-010	mixed	women and 	men	men	1	English plural
+CTX-011	mixed	一起吃	fan	饭	1	Chinese meal
+CTX-012	mixed	I am a 	fan	fan	1	English noun
+CTX-013	mixed	他去银	hang	行	1	Chinese noun
+CTX-014	mixed	Please 	hang	hang	1	English verb
+CTX-015	mixed	一起吃晚	can	餐	3	Chinese meal
+CTX-016	mixed	Yes I 	can	can	1	English modal
+CTX-017	mixed	我想问	ni	你	1	Chinese pronoun
+CTX-018	mixed	私たちは東京	ni	に|二	3	Japanese particle
+CTX-019	mixed	还有一份	jikan	季刊	1	Chinese noun
+CTX-020	mixed	もう少し	jikan	時間	1	Japanese noun
+CTX-021	mixed	我	ai	爱	1	short Chinese context
+CTX-022	mixed	Learn more about 	ai	AI	1	multiword English
+CTX-023	mixed	大切なのは	ai	愛|あい	1	Japanese clause
+CTX-024	mixed	有很多	ren	人	1	Chinese noun
+CTX-025	mixed	你还	you	有	1	Chinese verb
+CTX-026	mixed	Thank 	you	you	1	English pronoun
+CTX-027	mixed	你	he	和|喝	3	Chinese conjunction
+CTX-028	mixed	Did 	he	he	1	English pronoun
+CTX-029	mixed	等一下，	wo	我	1	Chinese after comma
+CTX-030	mixed	お茶	wo	を	3	Japanese particle
+CTX-031	mixed	Let us 	go	go	1	English verb
+CTX-032	mixed	I have 	no	no	1	English negation
+CTX-033	mixed	この町	no	の	1	Japanese particle
+CTX-034	mixed	Look at 	me	me	1	English pronoun
+CTX-035	mixed	这就	shi	是	1	Chinese word
+CTX-036	mixed	今天想读	shu	书	1	read
+CTX-037	mixed	春天适合种	shu	树	1	plant
+CTX-038	mixed	我想喝	shui	水	1	drink
+CTX-039	mixed	请开	shi	始	3	begin
+CTX-040	mixed	请关	bi	闭	3	close
+CTX-041	mixed	我们一起看电	ying	影	3	film
+CTX-042	mixed	这个电	nao	脑	3	computer
+CTX-043	mixed	我刚刚打	dianhua	电话	1	telephone
+CTX-044	mixed	请打开	men	门	3	door
+CTX-045	mixed	欢迎使	yong	用	1	use
+CTX-046	mixed	一起喝	kafei	咖啡	1	coffee
+CTX-047	mixed	今天	zaoshang	早上	1	morning
+CTX-048	mixed	今天	xiawu	下午	1	afternoon
+CTX-049	mixed	今天	wanshang	晚上	1	evening
+CTX-050	mixed	请输入	mima	密码	1	compound
+CTX-051	mixed	这所学校	shitang	食堂	3	canteen
+CTX-052	mixed	请拨打电话	haoma	号码	1	number
+CTX-053	mixed	请打开	wangye	网页	1	web page
+CTX-054	mixed	手机输入	fa	法	1	input method
+CTX-055	mixed	这个输入	kuang	框	3	field
+CTX-056	mixed	彼は新聞	kisha	記者	3	Japanese compound
+CTX-057	mixed	私は東京	daigaku	大学	1	Japanese university
+CTX-058	mixed	明日は	ame	雨	3	Japanese weather
+CTX-059	mixed	日本	go	語	3	Japanese language
+CTX-060	mixed	日本	jin	人	3	Japanese person
+CTX-061	mixed	今天的	meeting	meeting	1	embedded English
+CTX-062	mixed	我要打开	android	android|Android	3	product
+CTX-063	mixed	先喝一杯	coffee	coffee	1	English original
+CTX-064	mixed	お店で	coffee	coffee	1	English original
+CTX-065	mixed	我买了一个	apple	apple|Apple	1	English original
+CTX-066	mixed	電車で	computer	computer	1	English original
+CTX-067	mixed	请使用	keyboard	keyboard	1	English original
+CTX-068	mixed	中国的	english	English|english	3	English original
+CTX-069	mixed	We use 	nihao	你好	1	clear Chinese
+CTX-070	mixed	おはよう、	nihao	你好	1	clear Chinese
+CTX-071	mixed	Now type 	zhongguo	中国	1	clear Chinese
+CTX-072	mixed	I love 	beijing	北京|Beijing	3	Chinese place
+CTX-073	mixed	This is 	shijian	时间	1	Chinese noun
+CTX-074	mixed	これは	woxiangqubeijing	我想去北京	1	Chinese clause
+CTX-075	mixed	Say 	nihaoshijie	你好世界	1	Chinese clause
+CTX-076	mixed	Open the 	diannao	电脑	3	Chinese word
+CTX-077	mixed	这是	watashiwanihonjin	私は日本人	1	clear Japanese
+CTX-078	mixed	We use 	watashiwanihonjin	私は日本人	1	clear Japanese
+CTX-079	mixed	我喜欢	sakura	桜|さくら	3	Japanese word
+CTX-080	mixed	I like 	sakura	桜|さくら	3	Japanese word
+CTX-081	mixed	我在学	nihon	日本	1	Japanese word
+CTX-082	mixed	I live in 	toukyou	東京	3	Japanese place
+CTX-083	mixed	我家的	neko	猫|ねこ	3	Japanese noun
+CTX-084	mixed	我喜欢	shashin	写真	3	Japanese noun
+CTX-085	mixed	请打开API	wendang	文档	1	acronym
+CTX-086	mixed	请更新SDK	banben	版本	1	acronym
+CTX-087	mixed	明日のAPI	jikan	時間	3	acronym
+CTX-088	mixed	今年2026	nihao	你好	1	numbers
+CTX-089	mixed	新年🎉	kuaile	快乐	3	emoji
+CTX-090	mixed	これは。	ai	爱	1	punctuation
+CTX-091	mixed	We use! 	ai	爱	1	punctuation and space
+CTX-092	mixed	We use 	ai	!爱	1	no Chinese override
+CTX-093	mixed	我爱	coffee	!コーヒー	1	no forced transliteration
+CTX-094	mixed	彼は	nihao	!こんにちは	1	no forced translation
+CTX-095	mixed	我会用AI	wendang	!wendang	1	no acronym lock
+CTX-096	mixed	We use 	zailiucard	在留カード	3	mixed compound
+CTX-097	mixed	明日	chidai ni kai ni ikou	池袋に買いに行こう	1	Japanese clause
+CTX-098	mixed	对了，	womingtianyouyigemeeting	我明天有一个meeting	3	Chinese clause
+CTX-099	mixed	方便的话，	qingbaemailfageiwo	请把email发给我	3	embedded word
+CTX-100	mixed	お店で	chocolateokainiikou	チョコレートを買いに行こう	3	loanword clause

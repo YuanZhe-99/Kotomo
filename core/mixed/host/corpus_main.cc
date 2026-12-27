@@ -410,6 +410,7 @@ void Print(const Snapshot& snapshot, const ConvertTrace* trace = nullptr, bool e
 
 Options CalibratedOptions() {
   Options options;
+  options.bias[0] = -200;  // Core.Options.preference(70) at 40 cost units per point.
   if (const char* cal_spec = std::getenv("KOTOMO_CALIBRATION"); cal_spec != nullptr) {
     const std::pair<std::string_view, int32_t CalibrationTable::*> cnames[] = {
         {"w_match", &CalibrationTable::w_match},
@@ -783,7 +784,9 @@ int main(int argc, char** argv) {
       }
     } else {
       session.Handle({.generation = ++generation, .command = Command::kClear});
-      session.Handle({.generation = ++generation, .command = Command::kOptions, .fuzzy = fuzzy});
+      // Same 70/60/60 Mixed sliders and shared midpoint as Core.Options on Android.
+      session.Handle({.generation = ++generation, .command = Command::kOptions,
+                      .weight = {5, 0, 0}, .fuzzy = fuzzy});
       session.Handle({.generation = ++generation, .command = Command::kContext, .text = line.context});
       snapshot = session.Handle({.generation = ++generation, .command = Command::kSet, .text = line.input}, &trace);
       if (snapshot.more) {

@@ -28,7 +28,7 @@
 | `modes.order` | string | `mixed,chinese,japanese,english,pc` | 语言切换顺序（逗号分隔；缺失模式自动补在末尾，未知新版模式保留在后） |
 | `modes.hidden` | string | `""` | 在切换列表中隐藏的模式（若全部被列入隐藏，则全部恢复可见） |
 | `mixed.level` | string | `balanced` | 混合模式跨语言积极度：`conservative`（跨语言代价翻倍）、`balanced`（原语言优先）、`aggressive`（跨语言代价减半） |
-| `mixed.weight_chinese`, `mixed.weight_english`, `mixed.weight_japanese`, `mixed.weight_emoji` | int `0..100` | `70`, `60`, `60`, `30` | 混合模式各语言排序权重（偏离默认值每 1 点折合 `40` 代价单位）及全模式候选栏 Emoji 插入位置权重 |
+| `mixed.weight_chinese`, `mixed.weight_english`, `mixed.weight_japanese`, `mixed.weight_emoji` | int `0..100` | `70`, `60`, `60`, `30` | 三种语言的相同数值给予相同的手动偏好。取 `d = 滑块值 − 60`，将 `d × (30 + abs(d)) / 80` 向零取整后交给引擎，每点折合 `40` 代价单位。临时语言倾向不会改写设置。Emoji 的位置单独控制。 |
 | `mixed.space` | string | `separate` | 混合模式组合期间空格行为：`separate`（标记分词边界）、`commit_first`（上屏首选）或 `next`（原地循环预览候选） |
 | `mixed.enter` | string | `first` | 混合模式组合期间短按回车行为：`first`（上屏首选）或 `shown`（上屏原始字母） |
 | `mixed.enter_long_press` | string | `shown` | 混合模式组合期间长按回车行为：`shown`、`first` 或 `off`（同短按） |

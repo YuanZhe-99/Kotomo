@@ -77,6 +77,7 @@
 | decayed strength (30-day half-life) | 时间衰减强度（30 天半衰期） |
 | Keep first / Rank lower / Never offer | 置顶优先 / 降低排序 / 不再提供 |
 | preceding context / language bias | 前文上下文 / 语言偏置 |
+| language evidence / confirmed reading | 语言证据 / 已确认读法 |
 | incognito mode | 无痕模式 |
 | Direct Boot (before first unlock) | 直接启动（首次解锁前） |
 | schema (Rime) | 方案（schema） |

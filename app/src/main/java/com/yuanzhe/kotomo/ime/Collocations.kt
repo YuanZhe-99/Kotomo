@@ -172,7 +172,7 @@ internal class Collocations private constructor(
             val keys = lookupKeys ?: ContextTracker().apply { seed(context) }.currentLookupKeys()
             if (keys.isEmpty()) return items
             val tail = items.subList(start, items.size)
-            val window = minOf(tail.size, 16)
+            val window = minOf(tail.size, Candidates.CHINESE_LIMIT + 2)
             var anyBoost = false
             val scored = ArrayList<Pair<T, Int>>(window)
             for (i in 0 until window) {
@@ -183,7 +183,8 @@ internal class Collocations private constructor(
                 }
                 val bonus = (if (w >= 60) minOf(w * 2, 400) else 0) + minOf(inFieldCount(t) * 180, 500)
                 if (bonus > 0) anyBoost = true
-                scored += tail[i] to (i * 30 - bonus)
+                val distance = if (w >= 200) minOf(i * 30, 240 + i * 4) else i * 30
+                scored += tail[i] to (distance - bonus)
             }
             if (!anyBoost) return items
             scored.sortBy { it.second } // List.sortBy is TimSort (stable on ties)
@@ -207,11 +208,12 @@ internal class Collocations private constructor(
             context: String,
             inFieldCount: (String) -> Int,
             lookupKeys: List<String>? = null,
+            manualRank: (String) -> LearnedRank? = { null },
         ): List<Pair<String, Int>> {
             if (items.size <= 1 || context.isEmpty() || ContextTracker.endsSentence(context)) return items
             val keys = lookupKeys ?: ContextTracker().apply { seed(context) }.currentLookupKeys()
             if (keys.isEmpty()) return items
-            val window = minOf(items.size, 16)
+            val window = minOf(items.size, 32)
             val slots = ArrayList<Int>(window)
             val scored = ArrayList<Pair<Pair<String, Int>, Int>>(window)
             var anyBoost = false
@@ -220,13 +222,18 @@ internal class Collocations private constructor(
                 val snapIdx = entry.second
                 if (snapIdx < 0) continue
                 val cand = snapshot.candidates.getOrNull(snapIdx) ?: continue
-                if (!cand.sentence) continue
+                if (!cand.sentence || cand.fuzzy || cand.pieces.firstOrNull()?.locked == true) continue
                 // Preserve a user-pinned top candidate at slot 0.
                 if (i == 0 && cand.learned && cand.cost <= -5000) continue
+                if (manualRank(cand.text)?.let { it != LearnedRank.NORMAL } == true) continue
                 val cWhole = inFieldCount(cand.text)
                 val cHead = cand.pieces.firstOrNull()?.takeIf { !it.locked }?.let { inFieldCount(it.text) } ?: 0
                 val count = maxOf(cWhole, cHead)
-                val bonus = minOf(count * 180, 500)
+                val bonus = when (count) {
+                    0 -> 0
+                    1 -> 60
+                    else -> minOf(240 * count, 900)
+                }
                 if (bonus > 0) anyBoost = true
                 slots += i
                 scored += entry to (slots.size * 30 - bonus)
@@ -267,8 +274,9 @@ internal class Collocations private constructor(
                 return out.size >= limit
             }
             for (w in inField) if (add(w)) return out
-            if (collocations != null && key.length in 1..4) {
-                for (m in collocations.topAfter(key, limit = limit * 2, minWeight = minWeight, langFilter = langFilter)) {
+            if (collocations != null) {
+                val prefix = if (key.length <= 2) key else ContextTracker.extractLastToken(key)
+                for (m in collocations.topAfter(prefix, limit = limit * 2, minWeight = minWeight, langFilter = langFilter)) {
                     if (add(m.text)) return out
                 }
             }
