@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "checked": "2026-12-23",
+  "checked": "2026-12-27",
   "toolchain": {
     "jdk": "21",
     "gradle": {
@@ -131,9 +131,9 @@
       "sha256": "8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a"
     },
     "cldr-annotations": {
-      "version": "49.0.0",
-      "commit": "a4b67247b446fd51b475991017a2481911210c60",
-      "base": "https://raw.githubusercontent.com/unicode-org/cldr-json/a4b67247b446fd51b475991017a2481911210c60/cldr-json/",
+      "version": "49.1.0",
+      "commit": "72ac80309c11b63a0a67f64211ac10274fa49bf7",
+      "base": "https://raw.githubusercontent.com/unicode-org/cldr-json/72ac80309c11b63a0a67f64211ac10274fa49bf7/cldr-json/",
       "license": "Unicode-3.0",
       "sha256": {
         "cldr-annotations-full/annotations/en/annotations.json": "6b6b6e0e5f211bc31cf3fa39f385d80dea6cd19ee19bbc6db9071fce3ae5d360",
@@ -147,9 +147,9 @@
       }
     },
     "cc-cedict": {
-      "version": "2026-12-23T06:21:29Z",
+      "version": "2026-12-27T03:30:34Z",
       "url": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip",
-      "sha256": "7ec982874eaa6f835b67c90c11e9875a851e3fad2b0a96668daf878aa35af719"
+      "sha256": "7fd720028f5cee56d8c891a2abc466c00b45e2d1b9839bee06542f7f932b6266"
     },
     "jmdict-eng": {
       "version": "jmdict-simplified 3.6.2+20261221203755 (JMdict 2026-12-21)",

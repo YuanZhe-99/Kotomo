@@ -42,6 +42,6 @@ Kotomo tracks the latest stable releases of its upstream engines, Android toolch
 | ML Kit GenAI (Proofreading & Rewriting / Prompt) | 1.0.0-beta1 / 1.0.0 | `gradle/libs.versions.toml` |
 | ML Kit (Translate / Digital Ink Recognition) | 17.0.3 / 19.0.0 | `gradle/libs.versions.toml` |
 | JMdict (`jmdict-simplified`) | 3.6.2+20261221203755 | `build-lock.json` |
-| CC-CEDICT | 2026-12-23T06:21:29Z | `build-lock.json` |
-| Unicode / Unihan / CLDR (`cldr-json`) | 18.0.0 / 49.0.0 | `build-lock.json` |
+| CC-CEDICT | 2026-12-27T03:30:34Z | `build-lock.json` |
+| Unicode / Unihan / CLDR (`cldr-json`) | 18.0.0 / 49.1.0 | `build-lock.json` |
 | Noto Color Emoji / Twemoji | v2026-09-24-unicode18_0 / 17.0.3 | `app/src/main/java/com/yuanzhe/kotomo/ime/EmojiStyles.kt`, `third-party.md` |

@@ -66,15 +66,15 @@ public final class EmojiData {
     private record Source(String id, String version, List<Remote> files) {}
 
     private static final String EMOJI_VERSION = "18.0";
-    private static final String CLDR_VERSION = "49.0.0";
-    private static final String CLDR_RAW = "https://raw.githubusercontent.com/unicode-org/cldr-json/a4b67247b446fd51b475991017a2481911210c60/cldr-json/";
+    private static final String CLDR_VERSION = "49.1.0";
+    private static final String CLDR_RAW = "https://raw.githubusercontent.com/unicode-org/cldr-json/72ac80309c11b63a0a67f64211ac10274fa49bf7/cldr-json/";
     private static final String MOZC_RAW = "https://raw.githubusercontent.com/google/mozc/3.35.6354/src/data/dictionary_oss/";
 
     /** The CLDR locales read, in the order their keys are added. */
     private static final List<String> LOCALES = List.of("en", "zh", "zh-Hant", "ja");
 
     /**
-     * The pinned sources. Notes: CLDR is pinned to the commit of cldr-json's 49.0.0 tag; Unihan,
+     * The pinned sources. Notes: CLDR is pinned to the commit of the cldr-json release tag. Unihan,
      * CC-CEDICT and Mozc share the pins of lexicon/CrossLexicon.java.
      */
     private static final List<Source> SOURCES = List.of(
@@ -101,9 +101,9 @@ public final class EmojiData {
             new Source("unihan", "18.0.0", List.of(
                     new Remote("https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip", "Unihan.zip",
                             "4c93ea9c1f636451729a840978f1667a53886af37ba854fdcce109721c63d43e"))),
-            new Source("cc-cedict", "2026-12-23T06:21:29Z", List.of(
+            new Source("cc-cedict", "2026-12-27T03:30:34Z", List.of(
                     new Remote("https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip", "cedict_1_0_ts_utf-8_mdbg.zip",
-                            "7ec982874eaa6f835b67c90c11e9875a851e3fad2b0a96668daf878aa35af719"))),
+                            "7fd720028f5cee56d8c891a2abc466c00b45e2d1b9839bee06542f7f932b6266"))),
             new Source("mozc", "3.35.6354", List.of(
                     new Remote(MOZC_RAW + "dictionary00.txt", "dictionary00.txt", "9e07ce292932c4fff327ed8cb06274c09acca556bd8bdf7c7ef1f6173eae3b61"),
                     new Remote(MOZC_RAW + "dictionary01.txt", "dictionary01.txt", "836fd5fd8399510de0d8ef7b33be913cca6bbaee7b712cc8045fba03f4c75a89"),

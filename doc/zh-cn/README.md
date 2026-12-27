@@ -42,6 +42,6 @@ Kotomo 跟随各上游引擎、Android 工具链与数据源的最新稳定版�
 | ML Kit GenAI（校对与改写 / Prompt） | 1.0.0-beta1 / 1.0.0 | `gradle/libs.versions.toml` |
 | ML Kit（设备端翻译 / 手写笔迹识别） | 17.0.3 / 19.0.0 | `gradle/libs.versions.toml` |
 | JMdict（`jmdict-simplified`） | 3.6.2+20261221203755 | `build-lock.json` |
-| CC-CEDICT | 2026-12-23T06:21:29Z | `build-lock.json` |
-| Unicode / Unihan / CLDR（`cldr-json`） | 18.0.0 / 49.0.0 | `build-lock.json` |
+| CC-CEDICT | 2026-12-27T03:30:34Z | `build-lock.json` |
+| Unicode / Unihan / CLDR（`cldr-json`） | 18.0.0 / 49.1.0 | `build-lock.json` |
 | Noto Color Emoji / Twemoji | v2026-09-24-unicode18_0 / 17.0.3 | `app/src/main/java/com/yuanzhe/kotomo/ime/EmojiStyles.kt`、`third-party.md` |
