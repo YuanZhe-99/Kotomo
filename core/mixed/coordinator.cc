@@ -206,6 +206,17 @@ void TrailingCjk(std::string_view text, std::string_view* cjk1, std::string_view
   }
 }
 
+/// Recognizes written volitional inflections in a genuine Mozc candidate after a case particle.
+/// The Han stem and matching kana suffix exclude all-kana echoes and uninflected homophones.
+bool VolitionalAfterParticle(std::string_view particle, const Piece& piece) {
+  if (particle != "に" && particle != "へ" && particle != "で" && particle != "を") return false;
+  if (piece.origin != Origin::kMozc || piece.locked || piece.text.size() < 9 ||
+      !piece.text.ends_with("う") || piece.text < "\u4e00" || piece.text >= "\ua000") return false;
+  const auto ending = std::string_view(piece.text).substr(piece.text.size() - 6);
+  if (!piece.reading.ends_with(ending)) return false;
+  return std::string_view("こごそとのぼもろおよ").find(ending.substr(0, 3)) != std::string_view::npos;
+}
+
 /// Normalizes typed text into lowercase ASCII letters (`key`) and boundary-preserving lowercase
 /// letters plus spaces/apostrophes (`pattern`) for `PersonalIndex` lookup.
 void NormalizeLearnedKey(std::string_view typed, std::string* key, std::string* pattern) {
@@ -779,7 +790,7 @@ lattice_ready:
           prev_en.push_back(ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch);
         }
       }
-      if ((collocations_ != nullptr && !cjk1.empty()) || !prev_en.empty()) {
+      if (!cjk1.empty() || !prev_en.empty()) {
         int32_t best_chinese = std::numeric_limits<int32_t>::max();
         size_t chinese_rank = 0;
         for (PoolEntry& entry : pool) {
@@ -823,6 +834,10 @@ lattice_ready:
           } else if (c.target == Lang::kEnglish && !prev_en.empty()) {
             const int bi = engines_.EnglishBigram(prev_en, head);
             if (bi > 0) gain = std::min<int32_t>(bi * 10, 2000);
+          }
+          if (c.target == Lang::kJapanese && c.flags == kSentence && c.pieces.size() == 1 &&
+              VolitionalAfterParticle(cjk1, c.pieces.front())) {
+            gain = std::max(gain, 1000);
           }
           c.cost -= gain;
           entry.feat.f_context -= gain;

@@ -64,7 +64,7 @@ build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexico
 java -Xmx1g tool/BuildCollocations.java build/lexicon/collocations.kcol
 ```
 
-中文搭配由 `third_party/rime-essay/essay.txt` 经平滑点互信息（PMI）提取，并通过 OpenCC `TSCharacters.txt` 同时投影到繁体与简体字形，避免高频虚词压倒语义强搭配；日文搭配提取自 Mozc `dictionary00–09.txt` 中的 3–4 字全汉字复合词。每个前缀在独立的 `(语种, 后接词字数)` 分桶内裁剪条数，确保多字复合词不会挤占单字搭配，且同形汉字上的中文条目不会挤占日文条目。
+中文搭配来自 `third_party/rime-essay/essay.txt`，通过 OpenCC `TSCharacters.txt` 同时生成繁体与简体字形。平滑点互信息（PMI）用于过滤过于泛化的搭配。出现次数较多的双字词按对数词频设置权重下限，让能接多种宾语的动词保留常用搭配。每个前缀最多保留 128 个中文单字和 8 个中文多字续词。日文搭配取自 Mozc `dictionary00–09.txt` 中的 3–4 字全汉字复合词，每个前缀独立保留最多 16 个。
 
 | 节（Section） | 内容说明 |
 |---|---|

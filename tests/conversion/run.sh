@@ -48,7 +48,7 @@ cmake --build build/host/mixed >/dev/null || die "coordinator build failed"
 ctest --test-dir build/host/mixed --output-on-failure >/dev/null || die "coordinator unit tests failed (ctest --test-dir build/host/mixed)"
 build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexicon/en-ja.tsv build/lexicon/cross.klx >/dev/null \
   || die "the cross-language lexicon did not compile"
-if [[ ! -f build/lexicon/collocations.kcol ]]; then
+if [[ ! -f build/lexicon/collocations.kcol || tool/BuildCollocations.java -nt build/lexicon/collocations.kcol ]]; then
   java -Xmx1g tool/BuildCollocations.java build/lexicon/collocations.kcol >/dev/null \
     || die "the static collocation index did not compile"
 fi

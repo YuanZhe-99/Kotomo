@@ -35,7 +35,7 @@ import java.util.Map;
  */
 public final class BuildCollocations {
     private static final int VERSION = 1;
-    private static final int MAX_ZH_SINGLE = 64;
+    private static final int MAX_ZH_SINGLE = 128;
     private static final int MAX_ZH_MULTI = 8;
     private static final int MAX_JA = 16;
     private static final long ZH_MIN_FREQ_2 = 50L;
@@ -324,6 +324,12 @@ public final class BuildCollocations {
                         ((cp + ZH_SMOOTH_MARGINAL) * (cn + ZH_SMOOTH_MARGINAL)));
                 if (pmi < ZH_MIN_PMI) continue;
                 int weight = (int) Math.round(pmi * Math.log1p(cpn) * 4.2);
+                // A productive verb has a large marginal even when this particular object is
+                // common. Give attested pairs a modest floor after the positive PMI test. Keep
+                // the floor below the threshold for unsolicited next-word suggestions.
+                if (p.length() == 1 && n.length() == 1 && cpn >= 500) {
+                    weight = Math.max(weight, Math.min(110, (int) Math.round(11 * Math.log1p(cpn))));
+                }
                 if (weight < 1) weight = 1;
                 if (weight > 255) weight = 255;
                 Map<String, Entry> bucket = out.computeIfAbsent(p, k -> new HashMap<>());

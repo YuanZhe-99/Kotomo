@@ -176,7 +176,7 @@ class SequenceReplayTest {
                 // T10-C05: compare each synthetic context with the same spelling after a full
                 // stop, with an empty window and with personalization disabled on both stages.
                 val pairs = CorpusEvaluator.parse(root.resolve("tests/conversion/context.tsv").readLines())
-                assertTrue(pairs.size >= 100)
+                assertTrue(pairs.size >= 116)
                 val misses = mutableListOf<String>()
                 /** Replays one context through the Kotlin wire encoder and Android engine tables. */
                 fun replay(before: PrecedingText, input: String, options: Core.Options = Core.Options()): List<List<String>> {
@@ -210,11 +210,16 @@ class SequenceReplayTest {
                     val next = replay(tracker.preceding, "ai")
                     val expected = if (language == Lang.JAPANESE) "愛" else "爱"
                     assertTrue("T10-C05 $spelling", next.all { it.first() == expected })
-                    assertTrue(next.all { it.contains("爱") || it.contains("愛") })
+                    // A language switch remains possible immediately after an explicit choice.
+                    assertTrue(replay(tracker.preceding, "coffee").all { it.first() == "coffee" })
                 }
                 val preferEnglish = Core.Options(chineseWeight = Core.Options.preference(0), englishWeight = Core.Options.preference(100))
                 assertTrue(replay(PrecedingText.EMPTY, "ai", preferEnglish).all { it.first() == "AI" })
                 assertTrue(replay(PrecedingText.EMPTY, "ai").all { it.first() == "爱" })
+                val preferJapanese = Core.Options(chineseWeight = 0, japaneseWeight = Core.Options.preference(100))
+                assertTrue(replay(PrecedingText.EMPTY, "jikan", preferJapanese).all { it.first() == "時間" })
+                val preferChinese = Core.Options(chineseWeight = Core.Options.preference(100), japaneseWeight = Core.Options.preference(0))
+                assertTrue(replay(PrecedingText.EMPTY, "jikan", preferChinese).all { it.first() == "季刊" })
                 println("T10-C05: ${pairs.size} paired contexts, both stages, language switches and manual weights passed")
 
                 // T10-C01: "我喜欢读" + shu -> 书 (#1), "春天适合种" + shu -> 树 (#1), "春天适合种。" -> matches empty ctx.

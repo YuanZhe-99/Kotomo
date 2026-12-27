@@ -2,7 +2,7 @@
 // magic "KCOL" v1, built by `tool/BuildCollocations.java`, PLAN.md §9.11, T10-C01, T10-C04).
 //
 // Zero disk I/O and zero allocations on lookup: O(log P) binary search on the sorted prefix table,
-// followed by a tiny linear scan (<= 16 entries) of that prefix's top collocations.
+// followed by a bounded scan of that prefix's Chinese and Japanese continuations.
 
 #ifndef KOTOMO_CORE_MIXED_COLLOCATIONS_H_
 #define KOTOMO_CORE_MIXED_COLLOCATIONS_H_

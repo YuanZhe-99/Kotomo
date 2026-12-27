@@ -64,7 +64,7 @@ Any change to record layout, endianness, or nibble/flag semantics increments `kL
 java -Xmx1g tool/BuildCollocations.java build/lexicon/collocations.kcol
 ```
 
-Chinese collocations are mined from `third_party/rime-essay/essay.txt` (projected to both Traditional and Simplified forms via OpenCC `TSCharacters.txt`) using smoothed pointwise mutual information (PMI) so generic high-frequency particles do not drown out domain pairings. Japanese collocations are extracted from 3–4 character all-Han compounds in Mozc `dictionary00–09.txt`. Entries per prefix are trimmed in independent `(language, next_length)` buckets so multi-character compounds never crowd out single-character continuations and Chinese pairs never evict Japanese pairs on shared kanji.
+Chinese collocations come from `third_party/rime-essay/essay.txt`, projected to Traditional and Simplified forms via OpenCC `TSCharacters.txt`. Smoothed pointwise mutual information (PMI) filters generic continuations. A logarithmic frequency floor for well-attested two-character words preserves common combinations after productive verbs. Each prefix retains up to 128 single-character and 8 longer Chinese continuations. Japanese collocations come from 3–4 character all-Han compounds in Mozc `dictionary00–09.txt` and have an independent limit of 16 per prefix.
 
 | Section | Content |
 |---|---|

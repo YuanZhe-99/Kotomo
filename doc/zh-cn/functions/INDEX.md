@@ -23,7 +23,7 @@
 | `core/mixed/tools` | 主机命令行二进制编译器（`kotomo_lexicon_compile`），将跨语言 TSV 词表编译为 `cross.klx`（`KOLX` v2） | `compile_lexicon.cc` |
 | `core/mixed/tests` | 基于模拟引擎的主机 C++ 单元测试可执行程序集，验证编解码器、网格缓存、提议器、日语模糊假名、束搜索解码与协调层不变量 | `fake_engines.h`, `coordinator_test.cc`, `decode_test.cc`, `session_test.cc`, `cross_lexicon_test.cc` |
 | `lexicon` | 离线 Java 生成与校验工具，生成跨语言 TSV 映射表、含 CLDR 注解和 CC-CEDICT 读音的三语 `emoji.tsv` 及内置日语词典 `jp_dict.kdic`，并校验正反样本 | `CrossLexicon.main`, `CheckSamples.main`, `EmojiData.main`, `BuildJpDict.main` |
-| `tool` | 独立 Java 构建与校验工具，涵盖双语文档镜像检查、LatinIME 英文二进制词典构建、`rime-ice` 现代词表合并及静态搭配索引编译 | `CheckDocs.main`, `BuildEnglishDict.main`, `BuildRimeDict.main`, `BuildCollocations.main` |
+| `tool` | 独立 Java 工具，负责双语文档镜像检查、LatinIME 英文词典构建、`rime-ice` 词表合并，以及结合词频和关联强度编译静态搭配索引 | `CheckDocs.main`, `BuildEnglishDict.main`, `BuildRimeDict.main`, `BuildCollocations.main` |
 | `scripts` | 主机 Shell 脚本，负责获取哈希校验的 Boost 头文件、预编译 `librime` 方案数据以及构建或拉取 `libkotomo_mozc.so` 与 `mozc.data` | `fetch-boost.sh`, `prebuild-rime.sh`, `build-mozc.sh`, `fetch-mozc.sh` |
 | `tests/conversion` | 主机转换语料、前文对照样例、校准集与冻结留出集、L2 正则化校准拟合器及真实引擎多步序列回放测试 | `run.sh`, `context.tsv`, `calibrate.sh`, `fit_calibration.py`, `ConversionCorpusTest`, `CorpusEvaluator`, `SequenceReplayTest` |
 | `design` | 独立的 HTML/JS 交互界面画板与尺寸布局规范，涵盖手机、折叠屏、平板、PC 远控与设置应用各页面 | `index.html`, `support.js`, `Keyboard.dc.html`, `canvas.json` |
