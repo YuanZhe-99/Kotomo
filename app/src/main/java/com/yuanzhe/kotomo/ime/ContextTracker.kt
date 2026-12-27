@@ -15,6 +15,10 @@ package com.yuanzhe.kotomo.ime
  */
 internal class ContextTracker {
     private var window: String = ""
+    // Absolute UTF-16 offset before the preview. A conversion can move the caret backwards.
+    private var confirmedEnd = -1
+    private var undoEnd = -1
+    private var undoToken = ""
     private var undoWindow: String? = null
     private var undoPair: Pair<String, String>? = null
     private var lastCommittedToken: String = ""
@@ -25,11 +29,26 @@ internal class ContextTracker {
     fun current(): String = window
 
     /** Seeds the window from an initial cursor snapshot (no pairs recorded). */
-    fun seed(initialBefore: CharSequence?) {
+    fun seed(initialBefore: CharSequence?, cursor: Int = -1) {
         window = trimSurrogateSafe(initialBefore?.toString().orEmpty())
+        confirmedEnd = cursor
         undoWindow = null
         undoPair = null
         lastCommittedToken = extractLastToken(window)
+    }
+
+    /** Checks the confirmed boundary and discards stale context after a selection or cursor jump. */
+    fun align(start: Int, end: Int, composingStart: Int, composingEnd: Int): Boolean {
+        val boundary = when {
+            start < 0 || start != end -> -1
+            composingStart == -1 && composingEnd == -1 -> end
+            composingStart in 0..end && composingEnd == end -> composingStart
+            else -> -1
+        }
+        val matches = boundary >= 0 && (confirmedEnd < 0 || confirmedEnd == boundary)
+        if (!matches) reset()
+        confirmedEnd = boundary
+        return matches
     }
 
     /**
@@ -39,6 +58,9 @@ internal class ContextTracker {
     fun onCommit(committedText: String, recordPair: Boolean = true, explicit: Boolean = true) {
         if (committedText.isEmpty()) return
         undoWindow = window
+        undoToken = lastCommittedToken
+        undoEnd = confirmedEnd
+        if (confirmedEnd >= 0) confirmedEnd += committedText.length
         undoPair = null
         val surface = committedText.trim()
         val prev = lastCommittedToken.ifEmpty { extractLastToken(window) }
@@ -67,6 +89,7 @@ internal class ContextTracker {
     fun onUndo() {
         val prevWin = undoWindow ?: return
         window = prevWin
+        confirmedEnd = undoEnd
         undoWindow = null
         undoPair?.let { (prev, surface) ->
             decrementInField(prev, surface)
@@ -75,7 +98,8 @@ internal class ContextTracker {
             }
         }
         undoPair = null
-        lastCommittedToken = extractLastToken(window)
+        lastCommittedToken = undoToken
+        undoToken = ""
     }
 
     /** Drops [count] trailing UTF-16 units without splitting a surrogate pair. */
@@ -87,6 +111,7 @@ internal class ContextTracker {
         ) {
             end--
         }
+        if (confirmedEnd >= 0) confirmedEnd = (confirmedEnd - (window.length - end)).coerceAtLeast(0)
         window = window.substring(0, end)
         undoWindow = null
         undoPair = null
@@ -96,6 +121,9 @@ internal class ContextTracker {
     /** Clears all in-memory context, undo history, and ephemeral in-field pairs. */
     fun reset() {
         window = ""
+        confirmedEnd = -1
+        undoEnd = -1
+        undoToken = ""
         undoWindow = null
         undoPair = null
         lastCommittedToken = ""

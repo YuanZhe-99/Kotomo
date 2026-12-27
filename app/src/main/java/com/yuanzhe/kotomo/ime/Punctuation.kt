@@ -61,12 +61,12 @@ internal class SmartPunctuation {
     /**
      * Commits [typed] (a key's text outside a composition) through the switches that are on.
      * Inputs: [quotes] and [pair] the two switches, already off for fields that take neither.
+     * Returns the text added before the caret, or null if the editor refused the edit.
      * Side effects: commits text to [ic] or moves its cursor over a mark pairing added.
      */
-    fun commit(ic: InputConnection, typed: String, quotes: Boolean, pair: Boolean) {
+    fun commit(ic: InputConnection, typed: String, quotes: Boolean, pair: Boolean): String? {
         if (!quotes && !pair) {
-            ic.commitText(typed, 1)
-            return
+            return typed.takeIf { ic.commitText(typed, 1) }
         }
         val before = ic.getTextBeforeCursor(1, 0)?.lastOrNull()
         val after = ic.getTextAfterCursor(1, 0)?.firstOrNull()
@@ -77,21 +77,21 @@ internal class SmartPunctuation {
             // Retyping the mark in place puts the cursor after it in every editor.
             ic.beginBatchEdit()
             ic.deleteSurroundingText(0, top.length)
-            ic.commitText(top, 1)
+            val ok = ic.commitText(top, 1)
             ic.endBatchEdit()
-            return
+            return top.takeIf { ok }
         }
         val text = if (quotes) Punctuation.curl(typed, before) else typed
         val close = if (pair) Punctuation.closer(text, after) else null
         if (close == null) {
-            ic.commitText(text, 1)
+            return text.takeIf { ic.commitText(text, 1) }
         } else {
             ic.beginBatchEdit()
-            ic.commitText(text, 1)
+            val ok = ic.commitText(text, 1)
             // A cursor position of 0 leaves the cursor before the closing mark.
-            ic.commitText(close, 0)
+            if (ok && ic.commitText(close, 0)) added.addLast(close)
             ic.endBatchEdit()
-            added.addLast(close)
+            return text.takeIf { ok }
         }
     }
 

@@ -17,6 +17,29 @@ import org.junit.Test
  * sentence-end reset, and ephemeral per-field co-occurrence isolation.
  */
 class ContextTrackerTest {
+    /** T09-C01 covers a shrinking preview, a prefix and its remainder, and a real external jump. */
+    @Test
+    fun matchesConfirmedBoundaryAcrossConversionsAndUndo() {
+        val tracker = ContextTracker()
+        tracker.seed("准备", 50)
+        assertTrue(tracker.align(55, 55, 50, 55))
+        tracker.onCommit("种")
+        assertTrue(tracker.align(51, 51, -1, -1))
+        assertTrue(tracker.align(54, 54, 51, 54))
+        assertEquals("准备种", tracker.current())
+        tracker.onCommit("树")
+        assertTrue(tracker.align(57, 57, 52, 57))
+        tracker.onUndo()
+        assertTrue(tracker.align(59, 59, 51, 59))
+        assertFalse(tracker.align(50, 50, -1, -1))
+        assertEquals("", tracker.current())
+        tracker.onCommit("一")
+        tracker.onCommit("次")
+        assertTrue(tracker.align(52, 52, -1, -1))
+        assertFalse(tracker.align(51, 52, -1, -1))
+        assertEquals("", tracker.current())
+    }
+
     @Test
     fun trimsToMaxWindowWithoutSplittingSurrogatePairs() { // T09-C01
         // 1 emoji (2 UTF-16 units) + 31 ASCII chars = 33 UTF-16 units; index 1 is the low surrogate.

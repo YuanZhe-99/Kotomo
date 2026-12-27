@@ -797,6 +797,20 @@ class MixedTypingTest {
         return ActivityScenario.launch(intent)
     }
 
+    /** T09-C01 and T10-C01 exercise real selection callbacks after a shorter replacement. */
+    @Test
+    fun confirmedPinyinSurvivesPreviewReplacement() {
+        launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION).use { scenario ->
+            keys("zhong")
+            openSegments()
+            checkNotNull(device.wait(Until.findObject(By.text("种")), WAIT_MS)).click()
+            assertEquals("种", read(scenario))
+            keys("shu")
+            enter()
+            assertEquals("种树", read(scenario))
+        }
+    }
+
     /** Taps [keys] on Kotomo's keyboard once it shows. */
     private fun keys(keys: String) {
         checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }

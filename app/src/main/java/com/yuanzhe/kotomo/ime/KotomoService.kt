@@ -254,8 +254,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var lastLearnedSyncMs = 0L
     /** In-memory confirmed text window and ephemeral in-field pairs (T09-C01, T10-C04). */
     private val contextTracker = ContextTracker()
-    /** Expected selection-end delta from our own recent commits so [onUpdateSelection] detects external jumps. */
-    private var pendingSelfCursorDelta = 0
     /** The candidate the space key chose ([SpaceKey.NEXT]): the field shows it and Enter commits it. */
     private var spaceFocus: Int? = null
     /** Pending space ([SpaceKey.NEXT]) presses queued before the engine answered (T09-P05). */
@@ -1721,7 +1719,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         mixedFocusHira = ""
         currentFormsTarget = null
         focusedFormsTarget = null
-        currentInputConnection?.commitText(text, 1)
+        if (currentInputConnection?.commitText(text, 1) == true && mayPersonalize) contextTracker.onCommit(text)
         previousWord = null
         mixedUndo = null
         mixedLearned = null
@@ -1738,7 +1736,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             if (rimeReady) Rime.clear()
             main.post {
                 if (serial != fieldSerial || mode != askedMode) return@post
-                currentInputConnection?.commitText(text, 1)
+                if (currentInputConnection?.commitText(text, 1) == true && mayPersonalize) contextTracker.onCommit(text)
                 chinesePreedit = ""
                 chineseInput = ""
                 chineseCandidates = emptyList()
@@ -1754,7 +1752,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         showKeyboard()
         val committed = currentInputConnection?.commitText(text, 1) == true
         if (committed && mayPersonalize) {
-            pendingSelfCursorDelta += text.length
             contextTracker.onCommit(text, recordPair = true, explicit = true)
         }
         composing.clear()
@@ -2285,7 +2282,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         ic.endBatchEdit()
         previousWord = null
         contextTracker.reset()
-        pendingSelfCursorDelta = 0
         if (!commitOk) return refresh(0)
         aiUndo = AiUndo(fieldSerial, request.start, request.start + result.length, request.text, result)
         showNotice(getString(R.string.ai_replaced))
@@ -2302,7 +2298,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             val commitOk = if (selOk) ic.commitText(undo.original, 1) else false
             ic.endBatchEdit()
             contextTracker.reset()
-            pendingSelfCursorDelta = 0
             if (commitOk) showNotice(getString(R.string.ai_undone)) else refresh(0)
         } else {
             refresh(0)
@@ -2362,7 +2357,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (mayPersonalize) {
             // Seed once from EditorInfo initial snapshot with zero blocking IPC on the key path (T09-C01).
             val initial = androidx.core.view.inputmethod.EditorInfoCompat.getInitialTextBeforeCursor(info, ContextTracker.MAX_WINDOW, 0)
-            contextTracker.seed(initial)
+            if (info.initialSelStart == info.initialSelEnd) contextTracker.seed(initial, info.initialSelStart)
             if (!collocationsTried) engine.post { openCollocations() }
         }
         // The mode this field starts in may have its own theme (PLAN §11.4); the interface
@@ -2505,6 +2500,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         refresh(0)
     }
 
+    /** Matches the editor's confirmed boundary, excluding the variable-length composing preview. */
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         // The cursor left the composition (a tap elsewhere in the field): keep the text as typed.
@@ -2518,24 +2514,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             mixedLearned = null
             previousWord = null
             contextTracker.reset()
-            pendingSelfCursorDelta = 0
             refresh(0)
-        } else if (newSelStart != newSelEnd) {
-            contextTracker.reset()
-            pendingSelfCursorDelta = 0
+        } else if (mayPersonalize && !contextTracker.align(newSelStart, newSelEnd, candidatesStart, candidatesEnd)) {
+            previousWord = null
+            mixedUndo = null
+            mixedLearned = null
             if (showingNextWords && composing.isEmpty() && chinesePreedit.isEmpty()) clearNextWords()
-        } else if (candidatesStart == -1 && candidatesEnd == -1 && oldSelEnd >= 0 && newSelEnd != oldSelEnd) {
-            val delta = newSelEnd - oldSelEnd
-            if (delta == pendingSelfCursorDelta) {
-                pendingSelfCursorDelta = 0
-            } else if (delta > 0 && pendingSelfCursorDelta > 0 && delta <= pendingSelfCursorDelta) {
-                pendingSelfCursorDelta -= delta
-            } else {
-                // External cursor jump or edit: discard stale rolling window (T09-C01).
-                pendingSelfCursorDelta = 0
-                contextTracker.reset()
-                if (showingNextWords && composing.isEmpty() && chinesePreedit.isEmpty()) clearNextWords()
-            }
         }
     }
 
@@ -2693,7 +2677,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 } else if (composing.isNotEmpty() && mode == Mode.JAPANESE && japaneseReading.isNotEmpty()) {
                     // Enter keeps the kana as typed, as Japanese keyboards do; after segments were
                     // chosen it commits the conversion as shown.
-                    ic.commitText(if (japaneseSegments.any { it.pinned }) japaneseCandidates.firstOrNull()?.text ?: japaneseReading else japaneseReading, 1)
+                    val kept = if (japaneseSegments.any { it.pinned }) japaneseCandidates.firstOrNull()?.text ?: japaneseReading else japaneseReading
+                    if (ic.commitText(kept, 1) && mayPersonalize) contextTracker.onCommit(kept, explicit = false)
                     composing.clear()
                     taps.clear()
                     clearJapanese()
@@ -2763,7 +2748,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun typePunctuation(ic: InputConnection, text: String) {
         val literal = direct || field == Field.CODE || field == Field.URL || field == Field.EMAIL
-        punctuation.commit(ic, text, quotes = settings.smartQuotes && !literal, pair = settings.autoPair && !literal)
+        val inserted = punctuation.commit(ic, text, quotes = settings.smartQuotes && !literal, pair = settings.autoPair && !literal)
+        if (inserted != null && mayPersonalize) contextTracker.onCommit(inserted, recordPair = false)
     }
 
     /**
@@ -2900,7 +2886,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         when {
             state.commit != null -> {
                 if (ic.commitText(state.commit, 1) && mayPersonalize) {
-                    pendingSelfCursorDelta += state.commit.length
                     contextTracker.onCommit(state.commit, recordPair = true, explicit = true)
                 }
             }
@@ -3089,12 +3074,15 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (settings.gestures.doubleSpacePeriod && lastSpaceAt != 0L && downTime - lastSpaceAt < DOUBLE_SPACE_MS) {
             Fields.period(ic.getTextBeforeCursor(2, 0), mode)?.let {
                 ic.deleteSurroundingText(1, 0)
-                ic.commitText(it, 1)
+                if (ic.commitText(it, 1) && mayPersonalize) {
+                    contextTracker.onBackspaceCommitted()
+                    contextTracker.onCommit(it, recordPair = false)
+                }
                 lastSpaceAt = 0L
                 return
             }
         }
-        ic.commitText(" ", 1)
+        if (ic.commitText(" ", 1) && mayPersonalize) contextTracker.onCommit(" ", recordPair = false)
         lastSpaceAt = downTime
     }
 
@@ -3234,7 +3222,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                         if (serial != fieldSerial || mode != askedMode) return@post
                         val ok = currentInputConnection?.commitText(text, 1) == true
                         if (ok && mayPersonalize) {
-                            pendingSelfCursorDelta += text.length
                             contextTracker.onCommit(text, recordPair = text !in emojiShown, explicit = true)
                         }
                         chinesePreedit = ""
@@ -3277,7 +3264,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
         if (committed && mayPersonalize) {
             val inserted = if (mode == Mode.ENGLISH && !isEmoji) "$text " else text
-            pendingSelfCursorDelta += inserted.length
             contextTracker.onCommit(inserted, recordPair = !isEmoji, explicit = true)
         }
         composing.clear()
@@ -3726,7 +3712,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     repeat(snapshot.input.length) { taps += null }
                     ic.setComposingText(composing, 1)
                     ic.endBatchEdit()
-                    pendingSelfCursorDelta = 0
                     contextTracker.onUndo()
                     // The commit taught nothing after all (only if same field and no clear/restore intervened).
                     mixedLearned?.let { (learnedSerial, savedEpoch, delta) ->
@@ -3875,7 +3860,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     mixedUndo = if (committedOk && text.isNotEmpty()) serial to text else null
                     var updatedCtx: String? = null
                     if (committedOk && mayPersonalize && !options.incognito) {
-                        pendingSelfCursorDelta += text.length
                         contextTracker.onCommit(text, recordPair = true, explicit = active)
                         updatedCtx = contextTracker.current()
                     }
@@ -3907,7 +3891,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 // Backspace as the very next key takes this commit back.
                 mixedUndo = if (committedOk && serial == fieldSerial && then.isEmpty() && text.isNotEmpty()) serial to text else null
                 if (committedOk && serial == fieldSerial && mayPersonalize && !options.incognito) {
-                    pendingSelfCursorDelta += flushed.length
                     contextTracker.onCommit(flushed, recordPair = then.isEmpty(), explicit = active)
                 }
                 refresh(0)
@@ -4580,7 +4563,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 previousWord = null
                 mixedUndo = if (committedOk && serial == fieldSerial) serial to snapshot.commit else null
                 if (committedOk && serial == fieldSerial && mayPersonalize && !incog) {
-                    pendingSelfCursorDelta += snapshot.commit.length
                     contextTracker.onCommit(snapshot.commit, recordPair = true, explicit = true)
                     if (rest.isNotEmpty()) {
                         val ctxToSend = contextTracker.current()
@@ -4829,7 +4811,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         stylusSessionSerial++
         previousWord = null
         contextTracker.reset()
-        pendingSelfCursorDelta = 0
         if (showingNextWords) clearNextWords()
         mixedHeld = false
         mixedSnapshot = null
@@ -5061,7 +5042,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                         if (hwSerial != fieldSerial) return@HandwritingPanel
                         currentInputConnection?.commitText(it, 1)
                         contextTracker.reset()
-                        pendingSelfCursorDelta = 0
                         suppressQuickPasteInField(onlyWhenShown = false)
                     },
                     onSpace = {
@@ -5133,7 +5113,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         fun latin(c: Char) = c.isLetterOrDigit() && c.code < LATIN_END
         ic.commitText(if (before.isNotEmpty() && latin(before.last()) && latin(text.first())) " $text" else text, 1)
         contextTracker.reset()
-        pendingSelfCursorDelta = 0
         suppressQuickPasteInField(onlyWhenShown = false)
     }
 
@@ -5226,7 +5205,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             text?.let {
                 currentInputConnection?.commitText(it, 1)
                 contextTracker.reset()
-                pendingSelfCursorDelta = 0
             }
             finishStylusHandwriting()
         }
