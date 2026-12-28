@@ -79,8 +79,9 @@ class SourcesTest {
     fun theOfferedSourcesAreComplete() {
         val ids = Sources.ALL.map { it.id }
         assertEquals(ids.distinct(), ids)
-        assertEquals(15, ids.size)
+        assertTrue(ids.containsAll(listOf("zh-ice-41448", "zh-wanxiang-yixue", "zh-wiki", "zh-wiktionary", "zh-frost-ext", "ja-ut-jawiki", "ja-sudachi-core", "ja-rail", "ja-names", "en-scowl", "en-wanxiang")))
         for (s in Sources.ALL) {
+            assertTrue(s.id, s.downloadBytes > 0)
             assertEquals(s.id, setOf("en", "zh-CN", "zh-TW", "ja"), s.titles.keys)
             assertTrue(s.id, s.license.isNotBlank() && s.attribution.isNotBlank() && s.licenseUrl.startsWith("https://"))
             assertTrue(s.id, s.inputs.all { it !is Input.Plain || it.url.startsWith("https://") })

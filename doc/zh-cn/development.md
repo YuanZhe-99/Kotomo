@@ -68,6 +68,10 @@ tests/conversion/run.sh                                 # compare against commit
 KOTOMO_PACKS=1 tests/conversion/run.sh                  # also convert every downloadable dictionary pack from .deps/
 ```
 
+如需运行可选词库测试，请按 `build-lock.json` 中的记录，将文件以路径末尾的文件名保存到 `.deps/<来源>/`，共用压缩包和查词数据放入 `.deps/catalog/`。`DictionaryPacksTest` 会核对 SHA-256 摘要、逐一转换输入词库并查询英语与日语索引。`JpRefDictTest` 覆盖 KANJIDIC2、Kanjium 和两份 Kaikki 数据。测试使用本地缓存的公开数据，全程离线。
+
+Tomoshi 需要 Android SQLite。在已安装调试版和插桩测试 APK 的测试设备上，用 `adb shell run-as com.yuanzhe.kotomo` 将校验过的 `tomoshi-dict-open.db.zst` 放入应用私有缓存目录，命名为 `catalog-test-tomoshi.db.zst`。运行 `com.yuanzhe.kotomo.dictionary.CatalogDeviceTest` 后删除该缓存文件。未放入文件时会跳过 Tomoshi 测试。调度测试会检查 Android 持久化任务并恢复先前配置。
+
 ### 转换语料库与冻结留出集架构
 
 `tests/conversion/run.sh` 会构建主机原生动态库（`libkotomo_rime.so`、`libkotomo_english.so`、`libkotomo_core.so`），编译 `cross.klx` 与 `collocations.kcol`，并从两条互补路径执行回归评估：

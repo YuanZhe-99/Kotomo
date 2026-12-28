@@ -72,7 +72,7 @@ Architecture Decision Records (ADRs) documenting Kotomo's core technical choices
 
 ## ADR-007 Network permissions from ML Kit
 
-**Decision.** Kotomo's own `AndroidManifest.xml` declares no network permissions, while accepting the `INTERNET`, `ACCESS_NETWORK_STATE`, and AICore service-binding permissions merged transitively from Google ML Kit libraries. Kotomo's own code initiates HTTPS connections exclusively for user-triggered dictionary/font downloads and user-configured HTTPS WebDAV sync after explicit in-app disclosures.
+**Decision.** Kotomo declares `ACCESS_NETWORK_STATE` for network-constrained Android jobs and `RECEIVE_BOOT_COMPLETED` for persistence across restarts. ML Kit contributes `INTERNET` and AICore service binding through manifest merging. Kotomo uses HTTPS for approved dictionary and font downloads, consented updates to installed dictionaries and user-configured WebDAV sync.
 
 **Why.** Keeps on-device translation, handwriting ink recognition, and Gemini Nano writing help available in the standard APK while preserving strict offline-by-default typing guarantees documented in `PRIVACY_POLICY.md`.
 
@@ -110,7 +110,7 @@ Architecture Decision Records (ADRs) documenting Kotomo's core technical choices
 
 ## ADR-011 Dictionaries straight from their sources
 
-**Decision.** Rather than operating a custom dictionary hosting server, Kotomo downloads approved open-source dictionary releases and raw word lists directly from their upstream GitHub repositories over HTTPS, verifies GitHub release SHA-256 digests where published, and stream-converts them on the device (`dictionary/Sources.kt`; large `rime-ice` packs set `compiled = true` for background `:deploy` compilation into `kotomo_packs_bin.table.bin`).
+**Decision.** Kotomo fetches dictionary releases and raw files directly from publishers over HTTPS. It checks published GitHub digests and pinned file hashes, then converts data locally. Large Chinese packs compile in `:deploy`. English and Japanese packs use separate memory-mapped indexes. A persisted Android job checks eligible installed dictionaries only after the user accepts a notice that covers scheduled updates.
 
 **Why.** Requires zero server infrastructure, keeps downloadable dictionaries as fresh as upstream releases, and runs the exact same Kotlin conversion and validation pipeline exercised by host tests.
 

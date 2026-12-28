@@ -24,6 +24,70 @@ class JpRefDictTest {
     @JvmField
     val temp = TemporaryFolder()
 
+    /** T17: streaming reference formats compile with the same reader used by the IME. */
+    @Test
+    fun referenceCatalogExamples() = runBlocking {
+        val source = JpRefSources.of(JpRefSources.ACCENTS)!!
+        val file = temp.newFile("accents.txt").apply { writeText("東京\tとうきょう\t0\ninvalid\tbroken\t12\n") }
+        val output = temp.newFile("sample.kdic")
+        ReferenceSources.compile(source, file, output, temp.newFolder("pitch"), "test")
+        val result = JapaneseDict.open(output)!!
+        assertEquals(listOf(0), result.lookupExact("東京").single().readings.single().pitches)
+        assertTrue(result.lookupExact("invalid").isEmpty())
+        val work = temp.newFolder("gloss")
+        val gloss = temp.newFile("gloss.kdic")
+        KdicWriter(work).use { writer ->
+            ReferenceSources.tomoshiEntry(jsonRecord("""{"kanji":[{"text":"空"}],"kana":[{"text":"そら"}],"senses":[{"glosses":[{"text":"天空","lang":"zho"},{"text":"sky","lang":"eng"}]}]}""")!!, writer)
+            writer.finish(gloss)
+        }
+        assertEquals("天空", JapaneseDict.open(gloss)!!.lookupExact("そら").single().senses.single().zh)
+    }
+
+    /** T17-packs: parses publisher exports only when the host's verified catalog cache is requested. */
+    @Test
+    fun verifiedReferenceArchives() = runBlocking {
+        org.junit.Assume.assumeTrue(System.getProperty("kotomo.packs") == "1")
+        val dir = File(System.getProperty("kotomo.corpus.root"), ".deps/catalog")
+        val cases = mapOf(JpRefSources.KANJI to "kanjidic2-en-", JpRefSources.ACCENTS to "accents.txt",
+            "jp-ref-kaikki-sc" to "kaikki-sc.jsonl", "jp-ref-kaikki-tc" to "kaikki-tc.jsonl")
+        for ((id, prefix) in cases) {
+            val work = temp.newFolder(id)
+            val raw = dir.listFiles()!!.single { it.name.startsWith(prefix) }
+            val output = work.resolve("reference.kdic")
+            val result = ReferenceSources.compile(JpRefSources.of(id)!!, raw, output, work, id)
+            println("reference: $id entries=${result.entryCount}")
+            assertTrue(result.entryCount > 1000)
+            assertEquals(result.entryCount, JapaneseDict.open(output)!!.size)
+        }
+    }
+
+    /** T17: an invalid or unwritable replacement must leave Common in place, including its priority. */
+    @Test
+    fun fullEditionReplacesCommonOnlyAfterSuccessfulPublication() = runBlocking {
+        val dir = temp.newFolder("editions")
+        val store = JpRefStore(dir)
+        val kdic = temp.newFile("one.kdic")
+        KdicWriter(temp.newFolder("compile")).use { w ->
+            w.addEntry("駅", "", "", listOf(JapaneseDict.Reading("えき", emptyList(), true)), emptyList())
+            w.finish(kdic)
+        }
+        val common = JpRefMeta(JpRefSources.COMMON, "Common", "download", "1", "CC BY-SA 4.0", "EDRDG", 1, false)
+        val full = common.copy(id = JpRefSources.FULL, title = "Full", enabled = true)
+        assertTrue(store.installCompiled(common, kdic))
+        assertTrue(store.installCompiled(common.copy(id = "import-1", sourceKind = "import"), kdic))
+        assertFalse(store.installCompiled(full, temp.newFile("empty.kdic")))
+        val blocker = dir.resolve("state.json.tmp").apply { mkdir() }
+        assertFalse(store.installCompiled(full, kdic))
+        assertTrue(blocker.delete())
+        assertTrue(dir.resolve("packs/${common.id}").isDirectory)
+        assertTrue(store.installCompiled(full, kdic))
+        val reloaded = JpRefStore(dir).also { it.load() }.state.value.packs
+        assertEquals(listOf(full.id, "import-1"), reloaded.map { it.id })
+        assertEquals(kdic.length(), reloaded.first().bytes)
+        assertFalse(reloaded.first().enabled)
+        assertFalse(dir.resolve("packs/${common.id}").exists())
+    }
+
     @Test
     fun compilesJmdictJsonAndZipAndMergesPitchAcrossLayers() {
         val jmdictJson = """

@@ -8,6 +8,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -23,6 +25,7 @@ import java.security.MessageDigest
  * Notes: runs only in tests/conversion/run.sh (`kotomo.corpus.root` set, host libraries built).
  */
 class DictionaryPacksTest {
+    @get:Rule val scratch = TemporaryFolder()
     private var tmp: File? = null
 
     @After
@@ -131,15 +134,25 @@ class DictionaryPacksTest {
         val lock = Json.parse(root.resolve("build-lock.json").readText()) as Map<String, Any?>
         @Suppress("UNCHECKED_CAST")
         val sha = ((lock["dataSources"] as Map<String, Any?>)[source] as Map<String, Any?>).obj("sha256")!![key] as String
-        val file = root.resolve(".deps/$source/${key.substringAfterLast('/')}")
+        val local = root.resolve(".deps/$source/${key.substringAfterLast('/')}")
+        val file = if (local.isFile) local else root.resolve(".deps/catalog/${key.substringAfterLast('/')}")
         assertTrue("missing ${file.path}", file.isFile)
-        val got = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        val got = digest.digest().joinToString("") { "%02x".format(it) }
         assertEquals("${file.path} does not match build-lock.json", sha, got)
         return file
     }
 
     /** The pinned files a source reads, in the order of its inputs. */
-    private fun files(root: File, s: DictionarySource): List<File> = when {
+    private suspend fun files(root: File, s: DictionarySource, work: File): List<File> = when {
         s.id == "zh-ice-base" -> listOf(pinned(root, "rime-ice", "cn_dicts/base.dict.yaml"))
         s.id == "zh-ice-ext" -> listOf(pinned(root, "rime-ice", "cn_dicts/ext.dict.yaml"))
         s.id == "en-ice-tech" -> listOf(pinned(root, "rime-ice", "en_dicts/en_ext.dict.yaml"))
@@ -148,7 +161,25 @@ class DictionaryPacksTest {
             pinned(root, "thuocl", "data/" + (s.inputs[0] as Input.Plain).url.substringAfterLast('/')),
             pinned(root, "rime-ice", "cn_dicts/8105.dict.yaml"),
         )
-        else -> error("no pinned files for ${s.id}")
+        else -> s.inputs.mapIndexed { i, input ->
+            val (file, member) = when (input) {
+                is Input.Release -> {
+                    val name = root.resolve(".deps/catalog").listFiles().orEmpty().single { input.asset.matches(it.name) }.name
+                    pinned(root, if (s.id == "zh-wiki") "zhwiki" else "catalog", name) to input.member
+                }
+                is Input.Plain -> {
+                    val name = input.url.substringAfterLast('/')
+                    val source = when {
+                        name.endsWith(".bz2") -> "mozcdic-ut"
+                        name.endsWith("_lex.zip") -> "sudachidict"
+                        name == "8105.dict.yaml" -> "rime-ice"
+                        else -> "catalog"
+                    }
+                    pinned(root, source, if (source == "rime-ice") "cn_dicts/$name" else name) to input.member
+                }
+            }
+            if (member == null) file else Downloader(Transport { error("Offline corpus") }).unzip(file, member, work.resolve("input-$i"))
+        }
     }
 
     @Test
@@ -161,16 +192,25 @@ class DictionaryPacksTest {
             System.gc()
             val before = rt.totalMemory() - rt.freeMemory()
             val started = System.nanoTime()
-            val c = s.convert(files(root, s))
-            val entries = c.entries().toList()
+            val work = scratch.newFolder(s.id)
+            val c = s.convert(files(root, s, work), work)
+            val entries = c.entries().take(2000).toList()
             val ms = (System.nanoTime() - started) / 1_000_000
             val used = (rt.totalMemory() - rt.freeMemory() - before) / (1024 * 1024)
-            println("packs: ${s.id} read=${c.read} words=${entries.size} dropped=${c.drops} ms=$ms heapMB=$used")
+            println("packs: ${s.id} read=${c.read} words=${c.size} dropped=${c.drops} ms=$ms heapMB=$used")
             assertTrue("${s.id}: no words", entries.isNotEmpty())
             // What the converter keeps passes the import checks unchanged.
             val again = Formats.read(Formats.write(entries.take(2000), Format.TSV).toByteArray(), Format.TSV, s.lang, generated = false)
             assertEquals("${s.id}: refused on reading back", 0, again.refused)
             if (s.id == "zh-thuocl-it") converted = c
+            if (s.lang != Lang.ZH) {
+                val store = DictionaryStore(work.resolve("d"), work.resolve("r"))
+                assertTrue(store.install(info(s), c.entries(), work.resolve(JapaneseSources.ALIASES).takeIf(File::isFile)))
+                val index = store.inputWords()
+                val first = entries.first()
+                assertTrue("${s.id}: lookup", index.find(first.text, first.reading.orEmpty(), true, true, false, false, false).isNotEmpty())
+            }
+            work.deleteRecursively()
         }
         val store = store(root)
         val source = Sources.of("zh-thuocl-it")!!

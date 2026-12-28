@@ -61,6 +61,7 @@ test_classes=(
   com.yuanzhe.kotomo.ime.FuzzyRimeTest
   com.yuanzhe.kotomo.dictionary.DictionaryRimeTest
   com.yuanzhe.kotomo.dictionary.DictionaryPacksTest
+  com.yuanzhe.kotomo.dictionary.JpRefDictTest
 )
 
 # On aarch64 WSL2 with WSLInterop, AGP's bundled Linux x86_64 aapt2 cannot run; compile unit tests

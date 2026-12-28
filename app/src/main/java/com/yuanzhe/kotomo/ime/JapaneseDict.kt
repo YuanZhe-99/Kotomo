@@ -271,7 +271,7 @@ class JapaneseDict private constructor(private val buf: ByteBuffer) {
     }
 
     /** Binary-searches the sorted UTF-8 key table for exact match on [key]. */
-    fun lookupExact(key: String): List<Entry> {
+    fun lookupExact(key: String, limit: Int = 65535): List<Entry> {
         if (key.isEmpty() || indexCount <= 0) return emptyList()
         val target = key.toByteArray(Charsets.UTF_8)
         var lo = 0
@@ -282,13 +282,32 @@ class JapaneseDict private constructor(private val buf: ByteBuffer) {
             when {
                 cmp < 0 -> lo = mid + 1
                 cmp > 0 -> hi = mid - 1
-                else -> return readPostings(mid)
+                else -> return readPostings(mid, limit)
             }
         }
         return emptyList()
     }
 
-    private fun compareKeyAt(slot: Int, target: ByteArray): Int {
+    /** Finds a bounded set of completions in the sorted English input index. */
+    internal fun completions(prefix: String, limit: Int): List<Entry> {
+        if (prefix.length < 3 || limit <= 0) return emptyList()
+        val target = prefix.toByteArray()
+        var lo = 0
+        var hi = indexCount
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (compareKeyAt(mid, target) < 0) lo = mid + 1 else hi = mid
+        }
+        val result = ArrayList<Entry>(limit)
+        val end = minOf(indexCount, lo + limit)
+        while (lo < end && result.size < limit && compareKeyAt(lo, target, prefix = true) == 0) {
+            result.addAll(readPostings(lo++, limit - result.size))
+        }
+        return result
+    }
+
+    /** Compares unsigned UTF-8 bytes, optionally stopping after the matched prefix. */
+    private fun compareKeyAt(slot: Int, target: ByteArray, prefix: Boolean = false): Int {
         val slotPos = indexOffset + slot * INDEX_SLOT_BYTES
         val keyRelOffset = buf.getInt(slotPos)
         val keyByteLen = buf.getShort(slotPos + 4).toInt() and 0xFFFF
@@ -302,10 +321,10 @@ class JapaneseDict private constructor(private val buf: ByteBuffer) {
             val b = target[i].toInt() and 0xFF
             if (a != b) return a - b
         }
-        return keyByteLen - target.size
+        return if (prefix && keyByteLen >= target.size) 0 else keyByteLen - target.size
     }
 
-    private fun readPostings(slot: Int): List<Entry> {
+    private fun readPostings(slot: Int, limit: Int): List<Entry> {
         val slotPos = indexOffset + slot * INDEX_SLOT_BYTES
         val count = buf.getShort(slotPos + 6).toInt() and 0xFFFF
         val postingStartIndex = buf.getInt(slotPos + 8)
@@ -314,8 +333,8 @@ class JapaneseDict private constructor(private val buf: ByteBuffer) {
         if (postingsStartByte < postingsOffset || postingsStartByte + count * 4 > recordsOffset) {
             return emptyList()
         }
-        val out = ArrayList<Entry>(count)
-        for (i in 0 until count) {
+        val out = ArrayList<Entry>(minOf(count, limit))
+        for (i in 0 until minOf(count, limit)) {
             val entryRelOffset = buf.getInt(postingsStartByte + i * 4)
             readRecord(entryRelOffset)?.let { out += it }
         }

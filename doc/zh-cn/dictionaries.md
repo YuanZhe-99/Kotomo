@@ -12,7 +12,7 @@ Kotomo 将内置核心词库、用户自定义词库、经严格校验的文件�
 | 文件导入（`import`） | 用户从本地 TSV、CSV、JSON 或 Rime 文件导入的词条 | `kotomo_low.txt` | `−1`（低优先级隔离层） | **个人词库** |
 | AI 模型生成（`generated`） | 导入时勾选**由 AI 模型生成**的词表文件 | `kotomo_low.txt`（权重上限封顶 `20`） | `−1`（最低权重上限） | **个人词库** |
 
-未受信任词源在结构上严格隔离：无论外部文件自身声明何种来源，导入词表与大模型生成词表绝不会写入高优先级 `custom_phrase.txt`。`librime` 纯文本运行时表的每行格式为 `词面<TAB>无空格拼音<TAB>权重`。目前中文词条同时作用于中文模式与混合模式；自定义日文与英文词条已完整校验并存入 `user.json` 以保证格式前向兼容，待后续接入 Mozc 与 LatinIME 运行时用户词表。
+导入词表与大模型生成的词表不会写入 `custom_phrase.txt`。中文词表的每行格式为 `词面<TAB>无空格拼音<TAB>权重`。日语读音和英语拼写使用独立的精确匹配索引。补充候选排在原生候选之后。读音或拼写相同时，手动添加的词条优先，其次是下载的词条，最后是导入和生成的词条。组合、输入框或词库代次变化后，旧结果自动丢弃。
 
 ## 词条结构与读音校验
 
@@ -49,7 +49,7 @@ Kotomo 将内置核心词库、用户自定义词库、经严格校验的文件�
 | `files/dictionaries/user.prev.json` | 最近一次修改前的完整副本，点击**恢复上一版本**即可原子对调回滚 |
 | `files/dictionaries/user.kenc`、`user.prev.kenc` | 开启密码保护后替代明文 `.json` 的加密词库文件 |
 | `files/dictionaries/state.json` | 总开关与分词包开关（`custom_enabled`、`downloads_enabled`、`packs`）、下载告知确认版本号 `online_accepted` 及可选的 `protection` 密钥派生参数 |
-| `files/dictionaries/packs/<id>/` | 已安装词库包目录（归一化 `entries.tsv`、无空格 `table.txt`、带空格 `dict.txt`、`pack.json`）及回滚副本 `<id>.prev/` |
+| `files/dictionaries/packs/<id>/` | 归一化的 `entries.tsv`、中文词表 `table.txt` 与 `dict.txt`、英日索引 `input.kdic` 和 `pack.json`。页面显示的占用空间包括回滚副本 `<id>.prev/`。 |
 | `files/rime/user/custom_phrase.txt`、`kotomo_packs.txt`、`kotomo_packs_bin.dict.yaml`、`kotomo_low.txt` | 生成的 `librime` 运行时词表；`:deploy` 后台进程将 `kotomo_packs_bin.dict.yaml` 编译为 `build/kotomo_packs_bin.table.bin` |
 
 ## 密码保护
@@ -80,7 +80,11 @@ Kotomo 不自建词库托管服务器（[ADR-011](decisions.md#adr-011-词库直
 | `zh-ice-base`、`zh-ice-ext` | `iDvel/rime-ice` 最新发行版 `cn_dicts.zip`（`base.dict.yaml`、`ext.dict.yaml`） | GitHub Release 发布的 SHA-256 摘要与字节大小 | 由 `:deploy` 进程编译为 `kotomo_packs_bin.table.bin` |
 | `zh-web-slang` | `felixonmars/fcitx5-pinyin-zhwiki` 最新发行版 `web-slang-<date>.dict.yaml` | GitHub Release 发布的 SHA-256 摘要与字节大小 | 纯文本表 `kotomo_packs.txt` |
 | `zh-thuocl-it`、`-animal`、`-finance`、`-car`、`-idioms`、`-places`、`-food`、`-law`、`-people`、`-medical`、`-poetry` | `thunlp/THUOCL`（`THUOCL_<domain>.txt`）+ `rime-ice` `8105.dict.yaml` 单字读音表 | HTTPS 传输保护（`raw.githubusercontent.com` 不发布文件摘要） | 纯文本表 `kotomo_packs.txt`（主读音频率未达次读音 `10` 倍以上的多音字词自动丢弃，绝不强赋错音） |
-| `en-ice-tech` | `iDvel/rime-ice` 最新发行版 `en_dicts.zip`（`en_ext.dict.yaml`） | GitHub Release 发布的 SHA-256 摘要与字节大小 | 已按词包格式保存（待英文运行时用户词表接入） |
+| `en-ice-tech`、`en-wanxiang`、`en-scowl` | 雾凇、万象和 SCOWL 美式英语 60 级 | GitHub SHA-256 与字节数 | 本地英文拼写索引 |
+| `zh-wanxiang-*` | RIME-LMDG 行政区划、医学、化学、药品、物种、方言和诗词 | GitHub SHA-256 与字节数 | 经校验的中文读音 |
+| `zh-wiki`、`zh-wiktionary`、`zh-ice-41448`、`zh-frost-*` | 维基百科、维基词典、雾凇和白霜 | GitHub SHA-256 与字节数 | 中文编译词表 |
+| `ja-sudachi-*`、`ja-ut-*`、`ja-rail` | SudachiDict、mozcdic-ut 和经读音核对的日本国土交通省铁路站名 | 固定的 SHA-256 | 本地日语读音索引 |
+| `ja-names` | JMnedict 与雾凇 `8105` | JMnedict 使用 GitHub 发布的 SHA-256，`8105` 使用 HTTPS | 按跨语言转换开关匹配日语读音、英语专名与无歧义的拼音别名 |
 
 ### 上游数据源评估结论
 
@@ -90,15 +94,17 @@ Kotomo 不自建词库托管服务器（[ADR-011](decisions.md#adr-011-词库直
 |---|---|---|---|---|
 | `rime-ice` `base`、`ext` | `cn_dicts.zip`（约 14.7 MB） | GitHub SHA-256 | 可在常规 Android 堆内存预算内流式转换，并由 `:deploy` 编译为 `kotomo_packs_bin.table.bin` 实现毫秒级方案加载 | 是（`zh-ice-base`、`zh-ice-ext`） |
 | `rime-ice` `en_ext`、`8105` | `en_dicts.zip`（约 0.2 MB）、`8105.dict.yaml`（约 0.1 MB） | `en_dicts.zip` 有 SHA-256；`8105` 仅 HTTPS | 亚秒级即时完成 | 是（`en-ice-tech`；`8105` 用于推导 THUOCL 拼音） |
-| `fcitx5-pinyin-zhwiki` `web-slang` / `zhwiki` | `web-slang`（约 9 KB）/ `zhwiki`（约 58 MB，170 万行） | GitHub SHA-256 | `web-slang` 瞬间完成；完整 `zhwiki` 超出移动端转换与常驻开销预算 | `web-slang` 是；`zhwiki` 否 |
+| `fcitx5-pinyin-zhwiki` | 网络用语、维基词典与维基百科（约 58 MB，170 万行） | GitHub SHA-256 | 大词表使用磁盘外部排序 | 是 |
 | `THUOCL`（11 个专业领域） | `0.1`–`1 MB` 纯文本词频表 | 仅 HTTPS | 最大的 4.3 万词地名包转换耗时不足 5 秒 | 是 |
-| `rime-frost` | `44`–`88 MB` 整包归档 | 归档带 SHA-256 | 词表范围与 `rime-ice` 高度重合 | 否 |
-| `SudachiDict`、`mozcdic-ut`、`neologd`、`SCOWLv2` | S3 压缩包 / `.bz2` / `.xz` / Python+SQLite 源码包 | 无 | 需额外解压编解码器或桌面构建工具，且有待日/英运行时用户词表接入 | 否 |
+| `rime-frost` | 44 MB 发布包 | 归档 SHA-256 | 基础与扩展词表和雾凇部分重合 | 是 |
+| `SudachiDict`、`mozcdic-ut`、`SCOWLv2` | CSV ZIP、bzip2 与 Hunspell ZIP | 固定或上游发布的 SHA-256 | 流式编入本地查找索引 | 是 |
 
 ### 下载安全与校验边界
 
-- **强制 HTTPS 与体积硬上限**：拒绝一切 `http://` 明文地址及降级重定向。单文件下载上限 64 MB、归档解压上限 256 MB（边流式读取边累计字节数，不盲信响应头）；GitHub Release 资产必须同时精确匹配公开字节长度与 `sha256:` 摘要。
-- **首次下载告知与原子替换**：首次联网前弹窗列出将访问的 GitHub 域名（`api.github.com`、`github.com`、`release-assets.githubusercontent.com`、`raw.githubusercontent.com`）并声明绝不发送任何输入文本。下载中途取消或出错会自动清理缓存并完整保留已安装的旧版词包；更新成功时旧版自动移入 `<id>.prev/`，并在 `pack.json` 中持久化许可证与署名信息。
+- **HTTPS 与体积限制**：普通下载上限为 64 MiB，解压上限为 256 MiB。大型查词词典另设上限。GitHub 发布包必须同时匹配字节数与公开的 SHA-256，固定版本的原始文件必须匹配记录的摘要。
+- **自动更新**：联网说明包含定期检查。仅同意过手动下载的用户需要重新确认。Android 使用一个定期任务检查符合条件的已安装词库，跳过发布摘要未变的文件。日语词典先保存新优先级列表，再清理被替换的 JMdict 版本。本地导入和无关词库的相对顺序保持不变。
+- **联网说明与替换**：说明列出目录中的主机，并明确不会发送输入内容。输入词库在 `<id>.prev/` 中保留一个旧版本。回滚后，自动更新会跳过被撤回的摘要，后续新版本仍能更新。查词词典每次安装使用不同文件名，保存元数据失败不会覆盖原文件。
+- **更新状态**：`state.json` 保存 `online_accepted`（第 `2` 版说明）与 `updates`。其中 `automatic`、`unmetered`、`battery`、`storage` 默认开启，`days` 可选 1、3 或 7 天，`include_disabled` 默认关闭，`excluded`、`skipped` 分别记录排除的词库和跳过的版本，`checked_utc_ms` 记录检查时间。单独修改更新选项会保留未知字段，不会重建输入词表。固定来源需随目录更新校验值。发布包检查公开摘要，未固定版本的原始文件则下载后计算摘要。
 
 ## 键盘实时联动
 
@@ -109,6 +115,8 @@ Kotomo 不自建词库托管服务器（[ADR-011](decisions.md#adr-011-词库直
 自动化测试覆盖 `FormatsTest`（读音、编码、四类导入导出格式、对数权重缩放与冲突预览）、`DictionaryStoreTest`（版本控制、回滚、开关与 `pack.json`）、`ProtectionTest`（`KDIC` 加密格式、错误密码、篡改检测与锁定生命周期）、`SourcesTest`（各上游格式转换器）、`DownloadsTest`（本地自签 TLS 服务器模拟摘要核验、重定向拦截、截断与取消）、主机 `librime` 信任分层测试（`DictionaryRimeTest` 及 `KOTOMO_PACKS=1` 全量 `DictionaryPacksTest`）、模拟器端到端测试（`DictionaryKeyboardTest`、`DictionaryDownloadTest`）以及日语参考词典测试集（`JapaneseDictTest`、`JpRefDictTest`、`JapaneseResolverTest`、`PitchAccentTest`、`VocabStoreTest`、`GrammarPatternsTest`）。
 
 ## 内置日语词典与分层参考词典包
+
+KANJIDIC2 提供汉字读音与释义，Kanjium 补充声调信息。Kaikki 从中文维基词典的两个日语分类中提供中文释义。Tomoshi 仅使用公开数据库的 `entries` 表，其中包含机器翻译。参考词典下载上限为 128 MiB。Tomoshi 数据库解压上限为 800 MiB，转换需预留 1.4 GB。编译结束后会删除暂存文件。`JpRefStore` 同时支持原有的 `dict.kdic` 和可选字段 `file` 中记录的 `dict-*.kdic` 文件名。
 
 Kotomo 在 APK 中随附未压缩只读二进制日语词典 `assets/jp_dict.kdic`（构建期由 `lexicon/BuildJpDict.java` 从 GPL-3.0 词典种子 `lexicon/jp-dict-seed.json` 编译生成），运行时由 `ime/JapaneseDict.kt` 直接只读内存映射：
 
@@ -124,12 +132,12 @@ index[] 12*N  sorted unsigned UTF-8 key slots (keyRelOffset, keyByteLen, count, 
 每条解码记录包含词条原型、词性、自他动词标记、带 NHK 声调核（pitch nucleus）的多假名读音，以及按读音关联的中英双语释义。
 
 在此基础上，**设置 › 词库**（`dictionary/JpRefDict.kt`）支持在 `files/dictionaries/jp_ref/` 下叠加任意多层只读 `"KJPD"` `.kdic` 参考词典：
-- **开源词典下载（`JpRefSources`）**：直接从 `scriptin/jmdict-simplified` GitHub Releases 下载经 SHA-256 摘要校验的 **JMdict 常用词**与 **JMdict 完整版**（`CC BY-SA 4.0`），通过流式 JSON 解析器（`StreamJsonReader`）与磁盘缓冲写入器（`KdicWriter`）在本机编译为 `.kdic`。
+- **可下载的查词词典**包括 JMdict 常用版或完整版、KANJIDIC2 汉字读音和释义、Kanjium 声调、Kaikki 从中文维基词典提取的两份日语数据，以及 Tomoshi 日中释义。`JpRefSources` 在编译前按发布摘要或固定的 SHA-256 校验文件。`ReferenceSources` 限制 Tomoshi 数据库的解压大小，以只读方式提取词条，用完后删除临时数据库。每层的元数据用 `bytes` 记录编译后的索引大小。
 - **本地词典导入（`JpRefCompiler`）**：支持导入 **Yomitan / Yomichan** `.zip` 词典包（兼容 `index.json` 第 1–3 版、`term_bank_*.json` 纯文本及 v3 `structured-content` 结构化释义，以及 `term_meta_bank_*.json` 音调高低层）、`jmdict-simplified` JSON 压缩包或预编译 `.kdic` 文件（强制执行 128 MB 压缩包 / 512 MB 解压 / 2,048 个条目文件上限与 Zip-Slip 路径穿越拦截）。
 - **多层叠加查询（`JapaneseDictStack`）**：已启用的参考词典层按用户自定义顺序叠加在内置 `assets/jp_dict.kdic` 之上（完全脱离打字按键路径），自动跨层合并音调声调核数据，并在长按查词时默认保持输入词原型（支持一键切换查看**原型 / 当前变形**）。
 
 ## 当前已知缺口
 
-- `user.json` 中的自定义词条与 `en-ice-tech` 目前仅接入中文（`librime`）及混合模式中文查词；自定义日文与英文词条待接入 Mozc 与 LatinIME 运行时用户词表。
+- 扩展输入词库提供精确匹配，英语输入满三个字符后还会补全单词。它们不会重新训练 LatinIME 或 Mozc，也不提供新的活用规则。
 - 取自 `raw.githubusercontent.com` 的原始文本源（`THUOCL` 与 `rime-ice` `8105.dict.yaml`）上游未发布独立校验摘要，依靠强制 HTTPS 传输与逐行模式校验保证安全。
 - 开启密码保护且已解锁期间（以及进程重启后点击**立即锁定**之前），供 `librime` 读取的纯文本运行时表（`custom_phrase.txt`、`kotomo_low.txt`）仍以明文存在于应用私有保护存储内，以避免每次系统回收输入法进程后要求重新输入密码。

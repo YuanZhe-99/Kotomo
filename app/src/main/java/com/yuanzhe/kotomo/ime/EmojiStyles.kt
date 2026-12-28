@@ -132,7 +132,7 @@ class EmojiStyles private constructor(private val dir: File) {
     suspend fun downloadNoto(progress: (Long, Long) -> Unit) = withContext(Dispatchers.IO) {
         val tmp = File(dir, "$NOTO_FILE.part")
         try {
-            Downloader(HttpsTransport()).fetch(NOTO_URL, tmp, NOTO_SIZE, NOTO_SHA256, progress)
+            Downloader(HttpsTransport()).fetch(NOTO_URL, tmp, NOTO_SIZE, NOTO_SHA256, progress = progress)
             if (!tmp.renameTo(noto)) throw com.yuanzhe.kotomo.dictionary.DownloadException(com.yuanzhe.kotomo.dictionary.DownloadProblem.STORAGE)
             loaded = null
         } finally {

@@ -4,6 +4,9 @@
 
     <!-- Voice typing (PLAN §12, ADR-015): asked for only when the person opens it. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- JobScheduler restores consented dictionary updates after reboot. No custom boot receiver. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Android 11+ package visibility for binding the system TextToSpeech engine. -->
     <queries>
@@ -62,7 +65,10 @@
                 android:resource="@xml/method" />
         </service>
 
-        <!-- Deploys librime's data in its own process (PLAN §4.2). -->
+        <service
+            android:name=".dictionary.DictionaryUpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
             android:name=".backup.AutoSyncJob"
             android:exported="false"

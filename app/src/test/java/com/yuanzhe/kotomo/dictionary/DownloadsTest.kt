@@ -103,6 +103,24 @@ class DownloadsTest {
     private fun downloader() = Downloader(transport, "$base/api") { NOW }
     private fun work() = File(folder.root, "work")
 
+    /** T17: same-day replacements compare digests and a rollback suppresses exactly the reverted release. */
+    @Test
+    fun updateCheckMatchesContentAndRespectsRollback() = runBlocking {
+        val s = store()
+        release(zip("cn/base.dict.yaml", words))
+        downloader().install(released, s, work()) {}
+        val first = s.state.value.packs.single().meta
+        assertEquals(first.extra["revision"], downloader().revision(released, work()))
+        release(zip("cn/base.dict.yaml", words + "世界\tshi jie\t50\n"))
+        val next = downloader().revision(released, work())
+        assertTrue(next != first.extra["revision"])
+        downloader().install(released, s, work(), first) {}
+        assertEquals(next, s.state.value.packs.single().meta.extra["revision"])
+        assertTrue(s.rollBackPack(released.id))
+        assertEquals(next, s.state.value.updates.skipped[released.id])
+        assertEquals(first.extra["revision"], s.state.value.packs.single().meta.extra["revision"])
+    }
+
     private fun problem(store: DictionaryStore = store(), source: DictionarySource = released) = runBlocking {
         assertThrows(DownloadException::class.java) { runBlocking { downloader().install(source, store, work()) {} } }.problem
     }

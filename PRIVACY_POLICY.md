@@ -10,7 +10,7 @@ network features.
   internet permission, which the ML Kit library for on-device AI declares (Google's ML Kit may send
   its own diagnostic data, such as app name and version, identifiers and sizes, when writing help
   or translation runs; Kotomo adds no text to it); Kotomo itself uses the
-  network only for dictionary downloads you start, after a notice before the first one (see
+  network for dictionary downloads and optional updates of installed dictionaries after you accept the notice (see
   "Downloaded dictionaries"), and ML Kit downloads translation and handwriting models from Google
   only when you tap Download in the translate or handwriting panel. Voice typing uses the microphone
   only while you have tapped it, through Android's on-device speech recognition.
@@ -77,16 +77,19 @@ above.
 
 ## Downloaded dictionaries
 
-Settings → Dictionaries → Get dictionaries lists dictionaries published by their own authors
-(rime-ice, THUOCL, fcitx5-pinyin-zhwiki, JMdict via jmdict-simplified). Kotomo connects to the network only when you tap
-Download or Update on one of them, and only after you accepted, once, a notice that names the sites
-it connects to: `api.github.com`, `github.com` and `release-assets.githubusercontent.com` (GitHub
-releases) and `raw.githubusercontent.com` (files on GitHub). If you do not accept it, nothing is
-downloaded.
+Settings → Dictionaries lists the publishers and licenses. Before the first check or download,
+Kotomo asks you to approve the network notice. Automatic updates are initially selected and run
+only after approval. This also applies to existing installations upgrading from a manual-only notice.
+You can keep manual downloads and turn off automatic checks globally or for individual packs.
+Only installed online packs are checked. Kotomo stores the update preferences, check time and public
+file versions locally. Android schedules background checks on an unmetered connection by default.
+Public files and release metadata come from `api.github.com`, `github.com`,
+`release-assets.githubusercontent.com`, `raw.githubusercontent.com`, `kaikki.org`,
+`sudachi.s3.ap-northeast-1.amazonaws.com` and `nlftp.mlit.go.jp`.
 
 - A download is an ordinary HTTPS request for a public file. It carries no identifier, no account,
   nothing you typed, none of your words and nothing from your clipboard; like any connection, it
-  shows your IP address to the site, under GitHub's own privacy statement.
+  shows your IP address and the requested public file to its host.
 - Files from GitHub releases are checked against the checksum GitHub publishes for them; files
   whose source publishes no checksum are protected by the secure connection only, and the page says
   so. Only HTTPS is used.

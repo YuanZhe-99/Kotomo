@@ -1,6 +1,8 @@
 package com.yuanzhe.kotomo.dictionary
 
 import java.io.File
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 
 /** Why a line of a source did not become a word (counted per pack, PLAN §10.5). */
 enum class Drop { FORMAT, FILTERED, TEXT, NO_READING, READING, READING_COUNT, AMBIGUOUS, DUPLICATE }
@@ -14,7 +16,11 @@ enum class Drop { FORMAT, FILTERED, TEXT, NO_READING, READING, READING_COUNT, AM
  * thousands of lines; [entries] builds the entry objects once at the end. A repeated word keeps
  * its largest number. Runs on a background thread, never on the key path.
  */
-class Conversion(val lang: Lang) {
+class Conversion(val lang: Lang, private val work: File? = null, private val job: Job? = null) {
+    private val runs = work?.let { SortedRuns(it) }
+    private var maximum = 0.0
+    private var unique = 0
+    private var sorted: File? = null
     private val best = LinkedHashMap<String, Double?>()
     /** Lines dropped, by reason. */
     val drops = java.util.EnumMap<Drop, Int>(Drop::class.java)
@@ -23,10 +29,11 @@ class Conversion(val lang: Lang) {
         private set
 
     /** The words kept so far. */
-    val size: Int get() = best.size
+    val size: Int get() = if (runs == null) best.size else unique
 
     /** Counts a line dropped before it reached the checks. */
     fun drop(reason: Drop) {
+        job?.ensureActive()
         read++
         drops.merge(reason, 1, Int::plus)
     }
@@ -36,6 +43,7 @@ class Conversion(val lang: Lang) {
      * Inputs: number is the source's frequency (larger is more common), or null for none.
      */
     fun add(text: String, reading: String?, number: Double?) {
+        job?.ensureActive()
         read++
         val word = Readings.text(text).first ?: return count(Drop.TEXT)
         val (normal, problem) = Readings.reading(lang, word, reading)
@@ -46,6 +54,11 @@ class Conversion(val lang: Lang) {
             else -> return count(Drop.READING)
         }
         val key = "$word\t${normal.orEmpty()}"
+        if (runs != null) {
+            maximum = maxOf(maximum, number ?: 0.0)
+            runs.add(key, number ?: -1.0)
+            return
+        }
         if (key in best) {
             count(Drop.DUPLICATE)
             val old = best[key]
@@ -59,6 +72,30 @@ class Conversion(val lang: Lang) {
         drops.merge(reason, 1, Int::plus)
     }
 
+    /** Writes one normalized record per distinct key, keeping the largest frequency across all runs. */
+    internal fun finish() {
+        if (runs == null) return
+        val file = File(work, "sorted.tsv")
+        file.bufferedWriter().use { out ->
+            var last: ByteArray? = null
+            var bestNumber = -1.0
+            fun emit() {
+                val k = last ?: return
+                out.write(k.toString(Charsets.UTF_8))
+                out.write("\t${Weights.scaleOne(bestNumber.takeIf { it >= 0 }, maximum)}\n")
+                unique++
+            }
+            runs.merge { k, number ->
+                job?.ensureActive()
+                if (!k.contentEquals(last)) emit() else count(Drop.DUPLICATE)
+                bestNumber = number
+                last = k
+            }
+            emit()
+        }
+        sorted = file
+    }
+
     /**
      * The words as entries of [Source.DOWNLOAD], weights scaled to 0–100 as an import is
      * ([Weights.scale]: logarithm against the largest frequency above 100, 50 without one), most
@@ -67,6 +104,16 @@ class Conversion(val lang: Lang) {
      * never held as entry objects (the phone's heap is about 192 MB).
      */
     fun entries(): Sequence<Entry> {
+        sorted?.let { file ->
+            return sequence {
+                file.bufferedReader().use { input ->
+                    while (true) {
+                        val parts = (input.readLine() ?: break).split('\t')
+                        yield(Entry(lang, parts[0], parts[1].ifEmpty { null }, parts[2].toInt(), Source.DOWNLOAD))
+                    }
+                }
+            }
+        }
         val keys = best.keys.toTypedArray()
         val weights = Weights.scale(keys.map { best[it] }, generated = false).toIntArray()
         val order = keys.indices.sortedWith(compareByDescending<Int> { weights[it] }.thenBy { keys[it] })
@@ -187,7 +234,7 @@ sealed interface Input {
     data class Release(val repo: String, val asset: Regex, val member: String? = null) : Input
 
     /** A file at a fixed HTTPS address whose source publishes no checksum: only HTTPS protects it. */
-    data class Plain(val url: String) : Input
+    data class Plain(val url: String, val sha256: String? = null, val member: String? = null, val revision: String? = null) : Input
 }
 
 /** How a source's files become words. */
@@ -198,6 +245,12 @@ enum class SourceFormat {
     RIME_UNWEIGHTED,
     /** A THUOCL list, then rime-ice's single-character list for the readings. */
     THUOCL,
+    /** Dictionary headwords with optional Hunspell affix flags. */
+    HUNSPELL,
+    /** Sudachi CSV, bzip2-compressed Mozc rows and station GeoJSON joined to Sudachi readings. */
+    SUDACHI, MOZC_UT, STATIONS,
+    /** JMnedict spellings and their romanized aliases or pinyin of unambiguous characters. */
+    NAMES,
 }
 
 /**
@@ -219,7 +272,43 @@ data class DictionarySource(
     val compiled: Boolean = false,
 ) {
     /** Whether every file is checked against a published checksum (else only HTTPS protects it). */
-    val checked: Boolean get() = inputs.all { it is Input.Release }
+    val checked: Boolean get() = inputs.all { it is Input.Release || it is Input.Plain && it.sha256 != null }
+
+    /** Estimates the network transfer from the catalog snapshot, including shared files fetched for this pack. */
+    val downloadBytes: Long get() = when {
+        id.startsWith("zh-wanxiang-") || id == "en-wanxiang" -> 30_659_700
+        id.startsWith("zh-ice-") -> 14_706_241
+        id.startsWith("zh-frost-") -> 44_261_129
+        id.startsWith("zh-thuocl-") -> 114_150L + when (id.removePrefix("zh-thuocl-")) {
+            "it" -> 308_187
+            "animal" -> 320_553
+            "finance" -> 62_296
+            "car" -> 32_492
+            "idioms" -> 166_549
+            "places" -> 640_673
+            "food" -> 144_749
+            "law" -> 277_745
+            "people" -> 163_136
+            "medical" -> 308_805
+            "poetry" -> 294_695
+            else -> 0
+        }
+        else -> when (id) {
+            "zh-wiki" -> 57_688_941
+            "zh-wiktionary" -> 6_030_024
+            "zh-web-slang" -> 9_092
+            "en-scowl" -> 187_271
+            "en-ice-tech" -> 186_538
+            "ja-sudachi-small" -> 13_642_443
+            "ja-sudachi-core" -> 21_652_004
+            "ja-rail" -> 14_903_774 + 21_652_004 + 13_642_443L
+            "ja-names" -> 13_453_856 + 114_150L
+            "ja-ut-place-names" -> 1_744_338
+            "ja-ut-personal-names" -> 738_073
+            "ja-ut-jawiki" -> 12_285_449
+            else -> 0
+        }
+    }
 
     /** The source's title in the interface [language] (`en`, `zh-CN`, `zh-TW`, `ja`), else English. */
     fun title(language: String): String = titles[language] ?: titles.getValue("en")
@@ -228,15 +317,23 @@ data class DictionarySource(
      * Converts the downloaded files, in the order of [inputs].
      * Returns: the conversion with its words and dropped lines.
      */
-    fun convert(files: List<File>): Conversion {
-        val out = Conversion(lang)
+    fun convert(files: List<File>, work: File? = null, job: Job? = null): Conversion {
+        val out = Conversion(lang, work?.takeIf { compiled || lang != Lang.ZH }, job)
         when (format) {
             SourceFormat.RIME, SourceFormat.RIME_UNWEIGHTED -> files[0].useLines { Convert.rime(it, format == SourceFormat.RIME, out) }
+            SourceFormat.HUNSPELL -> files[0].useLines { lines ->
+                lines.drop(1).map { it.substringBefore('/').trim() }.filter { it.isNotEmpty() && it[0].isLetter() }.forEach { out.add(it, null, null) }
+            }
+            SourceFormat.SUDACHI -> JapaneseSources.sudachi(files[0], out)
+            SourceFormat.MOZC_UT -> JapaneseSources.ut(files[0], out)
+            SourceFormat.STATIONS -> JapaneseSources.stations(files[0], files.drop(1), out)
+            SourceFormat.NAMES -> JapaneseSources.names(files[0], files[1], out, work)
             SourceFormat.THUOCL -> {
                 val chars = files[1].useLines(block = Convert::characters)
                 files[0].useLines { Convert.thuocl(it, chars, out) }
             }
         }
+        out.finish()
         return out
     }
 
@@ -255,8 +352,7 @@ data class DictionarySource(
  *
  * Notes: small sources write plain-text tables that librime reads at schema selection; large
  * Chinese sources (`rime-ice` `base` and `ext`, `compiled = true`) compile into `kotomo_packs_bin.table.bin`
- * in the background `:deploy` process so loading stays instant on the key path. Japanese sources wait
- * for Mozc's user dictionary. Every one is credited on the data sources page (`settings/About.kt`).
+ * in the background `:deploy` process. English and Japanese use a supplemental lookup index.
  */
 object Sources {
     private const val ICE = "iDvel/rime-ice"
@@ -266,6 +362,12 @@ object Sources {
     private const val THUOCL_BY = "THUOCL: Tsinghua Open Chinese Lexicon (THUNLP, 2016); readings from rime-ice"
     private const val THUOCL_CITE = "Han Shiyi, Zhang Yuhui, Ma Yunshan, Tu Cunchao, Guo Zhipeng, Liu Zhiyuan, Sun Maosong. THUOCL: Tsinghua Open Chinese Lexicon. Tsinghua University, 2016."
     private const val GPL = "https://www.gnu.org/licenses/gpl-3.0.html"
+    private const val BY = "https://creativecommons.org/licenses/by/4.0/"
+    private const val BY_SA = "https://creativecommons.org/licenses/by-sa/4.0/"
+    private const val SUDACHI = "https://sudachi.s3.ap-northeast-1.amazonaws.com/sudachidict-raw/20261015/"
+    private const val SUDACHI_LEGAL = "https://github.com/WorksApplications/SudachiDict/blob/830bf9e1313f6f75235ba87ee041e144dbcad8c1/LEGAL"
+    private val smallLex = Input.Plain("${SUDACHI}small_lex.zip", "e14eb78decd7b059218735738a626c618388da3f1faedb62e5509a1ca1657041", "small_lex.csv", "20261015")
+    private val coreLex = Input.Plain("${SUDACHI}core_lex.zip", "32c1dc51db66218fdd68975ec3ecbd806628bc1f027ba4834baabd548fae2bae", "core_lex.csv", "20261015")
 
     private fun titles(en: String, zhCn: String, zhTw: String, ja: String) = mapOf("en" to en, "zh-CN" to zhCn, "zh-TW" to zhTw, "ja" to ja)
 
@@ -286,6 +388,62 @@ object Sources {
 
     /** Every downloadable source, in the order the settings list them. */
     val ALL: List<DictionarySource> = buildList {
+        val wanxiang = listOf(
+            listOf("diming", "Administrative divisions", "行政区划", "行政區劃", "行政区画"),
+            listOf("yixue", "Medicine", "医学", "醫學", "医学"),
+            listOf("huaxue", "Chemistry", "化学", "化學", "化学"),
+            listOf("yaopin", "Medicines", "药品", "藥品", "医薬品"),
+            listOf("wuzhong", "Plants and animals", "动植物", "動植物", "動植物"),
+            listOf("fangyan", "Dialects", "方言", "方言", "方言"),
+            listOf("shici", "Poetry", "诗词", "詩詞", "漢詩"),
+            listOf("en", "English", "英文", "英文", "英語"),
+        )
+        for ((code, en, sc, tc, ja) in wanxiang) {
+            val lang = if (code == "en") Lang.EN else Lang.ZH
+            add(DictionarySource(if (lang == Lang.ZH) "zh-wanxiang-$code" else "en-wanxiang",
+                titles("$en · Wanxiang", "万象 · $sc", "萬象 · $tc", "万象 · $ja"), lang, "domain", "CC BY 4.0", BY,
+                "amzxyz and Wanxiang contributors · normalized readings and frequencies",
+                listOf(Input.Release("amzxyz/RIME-LMDG", Regex("dicts[.]zip"), "dicts/$code.dict.yaml")), SourceFormat.RIME, compiled = lang == Lang.ZH))
+        }
+        for (full in listOf(true, false)) {
+            val key = if (full) "zhwiki" else "zhwiktionary"
+            val title = if (full) titles("Chinese Wikipedia", "中文维基百科", "中文維基百科", "中国語版ウィキペディア")
+                else titles("Chinese Wiktionary", "中文维基词典", "中文維基詞典", "中国語版ウィクショナリー")
+            add(DictionarySource(if (full) "zh-wiki" else "zh-wiktionary", title, Lang.ZH, "general", "CC BY-SA 4.0", BY_SA,
+                "Wikimedia contributors via Felix Yan · filtered titles and readings",
+                listOf(Input.Release("felixonmars/fcitx5-pinyin-zhwiki", Regex("$key-[0-9]+[.]dict[.]yaml"))), SourceFormat.RIME_UNWEIGHTED, compiled = true))
+        }
+        add(DictionarySource("zh-ice-41448", titles("Rare characters · rime-ice", "雾凇 · 生僻字 41448", "霧凇 · 生僻字 41448", "霧凇 · 難字 41448"),
+            Lang.ZH, "characters", "GPL-3.0", GPL, ICE_BY, listOf(Input.Release(ICE, Regex("cn_dicts[.]zip"), "cn_dicts/41448.dict.yaml")), SourceFormat.RIME_UNWEIGHTED, compiled = true))
+        for (part in listOf("base", "ext")) {
+            val title = if (part == "base") titles("rime-frost base", "白霜 · 基础", "白霜 · 基礎", "白霜 · 基本") else titles("rime-frost extension", "白霜 · 扩展", "白霜 · 擴充", "白霜 · 拡張")
+            add(DictionarySource("zh-frost-$part", title, Lang.ZH, "general", "GPL-3.0", GPL, "gaboolic and rime-frost contributors",
+                listOf(Input.Release("gaboolic/rime-frost", Regex("rime-frost-schemas[.]zip"), "cn_dicts/$part.dict.yaml")), SourceFormat.RIME, compiled = true))
+        }
+        add(DictionarySource("en-scowl", titles("American English · ESDB/SCOWL", "美式英语 · ESDB/SCOWL", "美式英語 · ESDB/SCOWL", "米国英語 · ESDB/SCOWL"),
+            Lang.EN, "general", "SCOWL size 60", "https://wordlist.aspell.net/", "Kevin Atkinson and SCOWL contributors · US headwords",
+            listOf(Input.Release("en-wl/wordlist", Regex("hunspell-en_US-[0-9.]+[.]zip"), "en_US.dic")), SourceFormat.HUNSPELL))
+        for ((id, title, input) in listOf(
+            Triple("small", titles("Sudachi · Basic", "Sudachi · 基础词汇", "Sudachi · 基礎詞彙", "Sudachi · 基本語彙"), smallLex),
+            Triple("core", titles("Sudachi · Core additions", "Sudachi · 核心扩展", "Sudachi · 核心擴充", "Sudachi · コア追加語彙"), coreLex),
+        )) add(DictionarySource("ja-sudachi-$id", title, Lang.JA, "general", "Apache-2.0 / BSD-3-Clause", SUDACHI_LEGAL,
+            "Works Applications and UniDic contributors · surface and kana", listOf(input), SourceFormat.SUDACHI))
+        add(DictionarySource("ja-rail", titles("Japan railway stations", "日本铁路车站", "日本鐵路車站", "日本の鉄道駅"), Lang.JA, "places", "CC BY 4.0 + Apache-2.0",
+            "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html", "MLIT Japan N02-25 · station names joined with SudachiDict readings",
+            listOf(Input.Plain("https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-25/N02-25_GML.zip", "aaf76af133b2e771e538fabc4646d2e443dc1d5a67b221382a28d744e706cc9f", "N02-25_GML/UTF-8/N02-25_Station.geojson", "2025"), coreLex, smallLex), SourceFormat.STATIONS))
+        add(DictionarySource("ja-names", titles("Multilingual names · JMnedict", "中日英专名 · JMnedict", "中日英專名 · JMnedict", "日中英固有名詞 · JMnedict"), Lang.JA, "names",
+            "CC BY-SA 4.0 (EDRDG) / GPL-3.0", "https://www.edrdg.org/edrdg/licence.html", "EDRDG JMnedict via scriptin · English spellings and rime-ice readings",
+            listOf(Input.Release("scriptin/jmdict-simplified", Regex("jmnedict-all-.+[.]json[.]zip")), Input.Plain("${ICE_RAW}cn_dicts/8105.dict.yaml")), SourceFormat.NAMES))
+        for ((id, title, rev, sha, license) in listOf(
+            listOf("place-names", "地名", "e2383cdb232f5624db02be8f445f4f63f95ecc43", "229e21c29c9ce5ccffd61183f97700f2625ffc65685d1fc6cdc3bb86b313728e", "Public domain"),
+            listOf("personal-names", "人名", "c2e80bb45d14fb546dc46c8b414662c1eeb73bf5", "fde7081b6ba021d6b3dffcd3f81f82a9cc6811fe62fa18738e9de02f21ee69cc", "Apache-2.0"),
+            listOf("jawiki", "Wikipedia", "365cfde5ccc60a9fd980a15d83d30572f4839e4b", "5095969ed038d497347739f023dd16d93a25dfa0950ec9261a6284636c980396", "CC BY-SA 4.0"),
+        )) {
+            val repo = "utuhiro78/mozcdic-ut-$id"
+            add(DictionarySource("ja-ut-$id", titles("Mozc UT · ${id.replace('-', ' ')}", "Mozc UT · $title", "Mozc UT · $title", "Mozc UT · $title"),
+                Lang.JA, "names", license, "https://github.com/$repo#license", "utuhiro78 · ${if (id == "jawiki") "Japanese Wikipedia contributors" else if (id == "place-names") "Japan Post" else "mozcdic-ut"}",
+                listOf(Input.Plain("https://raw.githubusercontent.com/$repo/$rev/mozcdic-ut-$id.txt.bz2", sha, revision = "2026-12-16")), SourceFormat.MOZC_UT))
+        }
         add(DictionarySource(
             "zh-web-slang", titles("Web slang (Wikipedia)", "网络用语（维基百科）", "網路用語（維基百科）", "中国語のネットスラング（Wikipedia）"),
             Lang.ZH, "web-slang", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/",

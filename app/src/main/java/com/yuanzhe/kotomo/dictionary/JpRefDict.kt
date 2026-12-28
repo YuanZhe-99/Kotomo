@@ -49,23 +49,52 @@ data class JpRefSource(
     val license: String,
     val licenseUrl: String,
     val attribution: String,
+    val raw: Input.Plain? = null,
 ) {
     /** Localized display title for interface language [language] (`en`, `zh-CN`, `zh-TW`, `ja`). */
     fun title(language: String): String = titles[language] ?: titles["en"] ?: titles.values.first()
 
     /** Hosts contacted during download, shown in Kotomo's first-download network notice. */
     val hosts: List<String>
-        get() = listOf("api.github.com", "github.com", "release-assets.githubusercontent.com")
+        get() = raw?.let { listOf(java.net.URI(it.url).host) } ?: listOf("api.github.com", "github.com", "release-assets.githubusercontent.com")
+
+    /** Resolves the content identity without downloading the dictionary itself. */
+    fun resolve(downloader: Downloader): Downloader.Asset = raw?.let {
+        Downloader.Asset(it.url, -1, requireNotNull(it.sha256), requireNotNull(it.revision))
+    } ?: downloader.asset(repo, asset, JpRefCompiler.MAX_LOCAL_FILE_BYTES)
 }
 
 /** Catalog of verified open-source Japanese reference dictionaries offered for one-tap download. */
 object JpRefSources {
+    const val COMMON = "jp-ref-jmdict-common"
+    const val FULL = "jp-ref-jmdict-full"
+    const val KANJI = "jp-ref-kanjidic2"
+    const val ACCENTS = "jp-ref-kanjium"
+    const val TOMOSHI = "jp-ref-tomoshi"
+    const val KAIKKI = "jp-ref-kaikki"
+
+    /** Only the two publisher editions of JMdict occupy one slot. */
+    fun alternative(id: String): String? = when (id) {
+        COMMON -> FULL
+        FULL -> COMMON
+        else -> null
+    }
+
     private fun titles(en: String, zhCn: String, zhTw: String, ja: String) =
         mapOf("en" to en, "zh-CN" to zhCn, "zh-TW" to zhTw, "ja" to ja)
 
     val ALL: List<JpRefSource> = listOf(
+        JpRefSource(KANJI, titles("KANJIDIC2 · Kanji", "KANJIDIC2 · 汉字", "KANJIDIC2 · 漢字", "KANJIDIC2 · 漢字"),
+            "scriptin/jmdict-simplified", Regex("kanjidic2-en-.+[.]json[.]zip"), "1.3 MB", "CC BY-SA 4.0", "https://www.edrdg.org/edrdg/licence.html", "EDRDG via jmdict-simplified"),
+        JpRefSource(ACCENTS, titles("Kanjium · Pitch accent", "Kanjium · 声调", "Kanjium · 聲調", "Kanjium · アクセント"),
+            "mifunetoshiro/kanjium", Regex("accents[.]txt"), "3.2 MB", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/", "Kanjium by mifunetoshiro · normalized pitch data",
+            Input.Plain("https://raw.githubusercontent.com/mifunetoshiro/kanjium/9ebca4589565c696e7c39e089e2e928ad65f678c/data/source_files/raw/accents.txt", "8bd0dd127dab32ceec94cb03ab1ba6b68858ea73421dfa1731af2f373deb4f20", revision = "2026-10-03")),
+        JpRefSource(TOMOSHI, titles("Tomoshi · Japanese–Chinese", "Tomoshi · 日中释义", "Tomoshi · 日中釋義", "Tomoshi · 日中辞典"),
+            "tomoshi-app/tomoshi-dict-data", Regex("tomoshi-dict-open[.]db[.]zst"), "90 MB", "CC BY-SA 4.0", "https://github.com/tomoshi-app/tomoshi-dict-data", "Tomoshi · derived from EDRDG JMdict, includes machine-translated glosses"),
+        kaikki("%E6%97%A5%E8%AF%AD", "9330d9c8027d11f9bfa8be3b6a788e29317643be27d02acfbb97e0af9206a6ed", false),
+        kaikki("%E6%97%A5%E8%AA%9E", "e47873e3a86273cf449d8bd272d22ba65173f84039840ac533cd7a64620fd5df", true),
         JpRefSource(
-            id = "jp-ref-jmdict-common",
+            id = COMMON,
             titles = titles(
                 "JMdict Common (Japanese–English)",
                 "JMdict 常用词典（日英）",
@@ -80,7 +109,7 @@ object JpRefSources {
             attribution = "EDRDG (JMdict) via jmdict-simplified",
         ),
         JpRefSource(
-            id = "jp-ref-jmdict-full",
+            id = FULL,
             titles = titles(
                 "JMdict Full (Japanese–English)",
                 "JMdict 完整词典（日英）",
@@ -95,6 +124,16 @@ object JpRefSources {
             attribution = "EDRDG (JMdict) via jmdict-simplified",
         ),
     )
+
+    /** Keeps both separately published Chinese Wiktionary language headings reachable. */
+    private fun kaikki(name: String, digest: String, traditional: Boolean): JpRefSource {
+        val label = if (traditional) "日語" else "日语"
+        return JpRefSource("$KAIKKI-${if (traditional) "tc" else "sc"}",
+            titles("Kaikki · Japanese ($label)", "Kaikki · 中文释义（$label）", "Kaikki · 中文釋義（$label）", "Kaikki · 中国語訳（$label）"),
+            "kaikki.org", Regex(".*[.]jsonl"), if (traditional) "91 MB" else "36 MB", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/",
+            "Chinese Wiktionary contributors via Kaikki / Wiktextract · extracted glosses",
+            Input.Plain("https://kaikki.org/zhwiktionary/$name/kaikki.org-dictionary-$name.jsonl", digest, revision = "2026-12-28"))
+    }
 
     /** Returns the downloadable source with [id], or null. */
     fun of(id: String): JpRefSource? = ALL.firstOrNull { it.id == id }
@@ -472,16 +511,14 @@ internal class StreamJsonReader(reader: Reader) : Closeable {
 /**
  * Streaming disk-backed writer for Kotomo's read-only `"KJPD"` v1 Japanese dictionary binary.
  *
- * Notes: encoded entry records stream immediately to `<workDir>/records.tmp`, while RAM retains
- * only the deduplicated lookup keys and compact primitive offset arrays so huge dictionaries such
- * as `JMdict Full` (~210k entries) compile without exhausting device heap. Index keys are sorted
- * strictly by unsigned UTF-8 bytes to match [JapaneseDict.compareKeyAt].
+ * Notes: records and bounded runs of lookup keys are staged on disk. The merge writes the index,
+ * key bytes and posting offsets in unsigned UTF-8 order to match JapaneseDict's binary search.
  */
-internal class KdicWriter(workDir: File) : Closeable {
+internal class KdicWriter(workDir: File, private val context: kotlin.coroutines.CoroutineContext? = null) : Closeable {
     private val recordsFile = File(workDir.apply { mkdirs() }, "records.tmp")
     private val recordsOut = BufferedOutputStream(FileOutputStream(recordsFile), 64 * 1024)
     private val recBuf = ByteArrayOutputStream(512)
-    private val postings = HashMap<String, IntArray>(1 shl 14)
+    private val postings = SortedRuns(workDir)
     private val keySetScratch = LinkedHashSet<String>(16)
     private var recordPos = 0L
     var entryCount = 0
@@ -496,6 +533,7 @@ internal class KdicWriter(workDir: File) : Closeable {
         readings: List<JapaneseDict.Reading>,
         senses: List<JapaneseDict.Sense>,
         extraKeys: List<String> = emptyList(),
+        lookupKeysOnly: Boolean = false,
     ) {
         val cleanLemma = lemma.trim()
         if (cleanLemma.isEmpty()) return
@@ -535,10 +573,12 @@ internal class KdicWriter(workDir: File) : Closeable {
         entryCount++
 
         keySetScratch.clear()
-        collectKey(cleanLemma)
-        for (r in limitedReadings) collectKey(r.kana)
+        if (!lookupKeysOnly) {
+            collectKey(cleanLemma)
+            for (r in limitedReadings) collectKey(r.kana)
+        }
         for (k in extraKeys) collectKey(k)
-        for (k in keySetScratch) addPosting(k, entryOffset)
+        for (k in keySetScratch) postings.add(k, entryOffset.toDouble())
     }
 
     private fun collectKey(raw: String) {
@@ -548,29 +588,6 @@ internal class KdicWriter(workDir: File) : Closeable {
         val hira = JapaneseDict.toHiragana(clean)
         if (hira.isNotEmpty() && hira != clean && hira.length <= MAX_KEY_CHARS) {
             keySetScratch += hira
-        }
-    }
-
-    private fun addPosting(key: String, entryOffset: Int) {
-        val arr = postings[key]
-        if (arr == null) {
-            postings[key] = IntArray(2).apply {
-                this[0] = 1
-                this[1] = entryOffset
-            }
-            return
-        }
-        val count = arr[0]
-        if (count >= 0xFFFF) return
-        if (count > 0 && arr[count] == entryOffset) return
-        if (count + 1 < arr.size) {
-            arr[count + 1] = entryOffset
-            arr[0] = count + 1
-        } else {
-            val grown = arr.copyOf(arr.size * 2)
-            grown[count + 1] = entryOffset
-            grown[0] = count + 1
-            postings[key] = grown
         }
     }
 
@@ -588,30 +605,43 @@ internal class KdicWriter(workDir: File) : Closeable {
             return 0
         }
 
-        val sorted = ArrayList<Pair<ByteArray, IntArray>>(postings.size)
-        var totalKeyBytes = 0L
-        var totalPostings = 0L
-        val iter = postings.entries.iterator()
-        while (iter.hasNext()) {
-            val e = iter.next()
-            iter.remove()
-            val kb = e.key.toByteArray(Charsets.UTF_8)
-            if (kb.size in 1..0xFFFF) {
-                val count = e.value[0].coerceAtMost(0xFFFF)
-                if (count > 0) {
-                    sorted += kb to e.value
-                    totalKeyBytes += kb.size
-                    totalPostings += count
+        val index = File(recordsFile.parentFile, "index.tmp")
+        val keys = File(recordsFile.parentFile, "keys.tmp")
+        val offsets = File(recordsFile.parentFile, "offsets.tmp")
+        DataOutputStream(index.outputStream().buffered()).use { idx ->
+            DataOutputStream(keys.outputStream().buffered()).use { data ->
+                DataOutputStream(offsets.outputStream().buffered()).use { refs ->
+                    var last: ByteArray? = null
+                    var count = 0
+                    fun finishKey() {
+                        val key = last ?: return
+                        idx.writeInt(data.size())
+                        idx.writeShort(key.size)
+                        idx.writeShort(count)
+                        idx.writeInt(refs.size() / 4 - count)
+                        data.write(key)
+                    }
+                    postings.merge { key, offset ->
+                        context?.ensureActive()
+                        if (!key.contentEquals(last)) {
+                            finishKey()
+                            last = key
+                            count = 0
+                        }
+                        if (count < 65535) {
+                            refs.writeInt(offset.toInt())
+                            count++
+                        }
+                    }
+                    finishKey()
                 }
             }
         }
-        sorted.sortWith { a, b -> compareUnsignedBytes(a.first, b.first) }
-
-        val indexCount = sorted.size
+        val indexCount = (index.length() / 12L).toInt()
         val indexOffset = 32L
-        val keysOffset = indexOffset + indexCount.toLong() * 12L
-        val postingsOffset = keysOffset + totalKeyBytes
-        val recordsOffset = postingsOffset + totalPostings * 4L
+        val keysOffset = indexOffset + index.length()
+        val postingsOffset = keysOffset + keys.length()
+        val recordsOffset = postingsOffset + offsets.length()
         val totalBytes = recordsOffset + recordPos
         if (totalBytes > MAX_FILE_BYTES) {
             recordsFile.delete()
@@ -634,32 +664,7 @@ internal class KdicWriter(workDir: File) : Closeable {
                 out.writeInt(postingsOffset.toInt())
                 out.writeInt(recordsOffset.toInt())
 
-                var keyRel = 0
-                var postingIdx = 0
-                for ((kb, p) in sorted) {
-                    val cnt = p[0].coerceAtMost(0xFFFF)
-                    out.writeInt(keyRel)
-                    out.writeShort(kb.size)
-                    out.writeShort(cnt)
-                    out.writeInt(postingIdx)
-                    keyRel += kb.size
-                    postingIdx += cnt
-                }
-                for ((kb, _) in sorted) {
-                    out.write(kb)
-                }
-                for ((_, p) in sorted) {
-                    val cnt = p[0].coerceAtMost(0xFFFF)
-                    for (i in 1..cnt) out.writeInt(p[i])
-                }
-                FileInputStream(recordsFile).use { recIn ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = recIn.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                    }
-                }
+                for (part in listOf(index, keys, offsets, recordsFile)) part.inputStream().use { it.copyTo(out, 64 * 1024) }
                 out.flush()
                 rawOut.fd.sync()
             }
@@ -671,7 +676,9 @@ internal class KdicWriter(workDir: File) : Closeable {
 
     override fun close() {
         runCatching { recordsOut.close() }
-        if (!finished) recordsFile.delete()
+        postings.close()
+        recordsFile.delete()
+        for (name in listOf("index.tmp", "keys.tmp", "offsets.tmp")) File(recordsFile.parentFile, name).delete()
     }
 
     private companion object {
@@ -695,15 +702,6 @@ internal class KdicWriter(workDir: File) : Closeable {
             if (bytes.isNotEmpty()) out.write(bytes)
         }
 
-        fun compareUnsignedBytes(a: ByteArray, b: ByteArray): Int {
-            val len = minOf(a.size, b.size)
-            for (i in 0 until len) {
-                val ai = a[i].toInt() and 0xFF
-                val bi = b[i].toInt() and 0xFF
-                if (ai != bi) return ai - bi
-            }
-            return a.size - b.size
-        }
     }
 }
 
@@ -766,6 +764,7 @@ object JpRefCompiler {
         outKdic: File,
         workDir: File,
         fallbackTitle: String = "JMdict",
+        context: kotlin.coroutines.CoroutineContext? = null,
     ): CompiledJpRef {
         val isZip = FileInputStream(input).use {
             val h = ByteArray(2)
@@ -774,7 +773,7 @@ object JpRefCompiler {
         if (!isZip) {
             if (input.length() > MAX_UNPACKED_BYTES) throw JpRefException(JpRefProblem.TOO_BIG)
             BufferedInputStream(FileInputStream(input), 64 * 1024).use { raw ->
-                return compileJmdictStream(raw, outKdic, workDir, fallbackTitle)
+                return compileJmdictStream(raw, outKdic, workDir, fallbackTitle, context)
             }
         }
         ZipInputStream(BufferedInputStream(FileInputStream(input), 64 * 1024)).use { z ->
@@ -786,7 +785,7 @@ object JpRefCompiler {
                 ensureSafeZipPath(entry.name)
                 if (!entry.isDirectory && entry.name.endsWith(".json", ignoreCase = true)) {
                     val bounded = BoundedInputStream(z, MAX_UNPACKED_BYTES)
-                    return compileJmdictStream(bounded, outKdic, workDir, fallbackTitle)
+                    return compileJmdictStream(bounded, outKdic, workDir, fallbackTitle, context)
                 }
             }
         }
@@ -798,10 +797,11 @@ object JpRefCompiler {
         outKdic: File,
         workDir: File,
         fallbackTitle: String,
+        context: kotlin.coroutines.CoroutineContext?,
     ): CompiledJpRef {
         var version = ""
         val count = try {
-            KdicWriter(workDir).use { writer ->
+            KdicWriter(workDir, context).use { writer ->
                 StreamJsonReader(BufferedReader(InputStreamReader(stream, Charsets.UTF_8), 64 * 1024)).use { jr ->
                     if (jr.peekType() != StreamJsonReader.Tok.BEGIN_OBJECT) {
                         throw JpRefException(JpRefProblem.UNSUPPORTED)
@@ -815,7 +815,10 @@ object JpRefCompiler {
                             "words" -> {
                                 sawWords = true
                                 jr.beginArray()
-                                while (jr.hasNext()) readJmdictWord(jr, writer)
+                                while (jr.hasNext()) {
+                                    context?.ensureActive()
+                                    readJmdictWord(jr, writer)
+                                }
                                 jr.endArray()
                             }
                             else -> jr.skipValue()
@@ -1378,6 +1381,9 @@ data class JpRefMeta(
     val enabled: Boolean,
     val extra: Map<String, Any?> = emptyMap(),
 ) {
+    /** Returns the installed reference index size recorded by the IO worker. */
+    val bytes: Long get() = extra.long("bytes") ?: 0L
+
     /** Serializes this pack record back to JSON, preserving unknown fields. */
     fun toJson(): Map<String, Any?> = LinkedHashMap<String, Any?>(extra).apply {
         put("id", id)
@@ -1446,22 +1452,46 @@ class JpRefStore(
 
     /**
      * Installs or replaces compiled `.kdic` pack [meta] from staging [kdicFile].
-     * Side effects: moves [kdicFile] atomically into `packs/<id>/dict.kdic` and updates `state.json`.
+     * Side effects: publishes the validated file by a single atomic state replacement. Only then
+     * can the superseded edition be deleted. The slot and enabled state survive an edition change.
      */
-    suspend fun installCompiled(meta: JpRefMeta, kdicFile: File): Boolean = change {
-        if (!JpRefMeta.ID_RE.matches(meta.id)) return@change false
+    suspend fun installCompiled(meta: JpRefMeta, kdicFile: File, replacing: JpRefMeta? = null): Boolean = change {
+        if (replacing != null && replacing !in packs) return@change false
+        if (!JpRefMeta.ID_RE.matches(meta.id) || !kdicFile.isFile || meta.entryCount <= 0) return@change false
+        if (JapaneseDict.open(kdicFile)?.size != meta.entryCount) return@change false
+        val other = JpRefSources.alternative(meta.id).takeIf { meta.sourceKind == "download" }
+        val replaced = packs.filter { it.id == meta.id || (it.id == other && it.sourceKind == "download") }
+        val old = replaced.firstOrNull { it.id == meta.id } ?: replaced.firstOrNull()
         val packDir = File(packsDir, meta.id).apply { mkdirs() }
-        val target = File(packDir, DICT_FILE)
-        val tmp = File(packDir, "$DICT_FILE.tmp")
-        kdicFile.copyTo(tmp, overwrite = true)
-        moveAtomically(tmp, target)
-        val existingIdx = packs.indexOfFirst { it.id == meta.id }
-        val updated = if (existingIdx >= 0) {
-            packs.toMutableList().also { it[existingIdx] = meta }
-        } else {
-            packs + meta
+        val target = File.createTempFile("dict-", ".kdic", packDir)
+        var committed = false
+        try {
+            val context = currentCoroutineContext()
+            FileOutputStream(target).use { out ->
+                kdicFile.inputStream().use { input ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        context.ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                    }
+                }
+                out.fd.sync()
+            }
+            val installed = meta.copy(enabled = old?.enabled ?: meta.enabled,
+                extra = old?.extra.orEmpty() + meta.extra + ("file" to target.name) + ("bytes" to target.length()))
+            val next = packs.filterNot { it in replaced }.toMutableList()
+            next.add(if (old == null) next.size else packs.indexOf(old).coerceAtMost(next.size), installed)
+            context.ensureActive()
+            committed = saveState(next)
+            if (committed) for (prior in replaced) {
+                if (prior.id == meta.id) packFile(prior).delete() else File(packsDir, prior.id).deleteRecursively()
+            }
+            committed
+        } finally {
+            if (!committed) target.delete()
         }
-        saveState(updated)
     }
 
     /** Enables or disables installed pack [id]. */
@@ -1484,8 +1514,7 @@ class JpRefStore(
     /** Removes pack [id] and deletes its `.kdic` file from storage. */
     suspend fun remove(id: String): Boolean = change {
         if (packs.none { it.id == id }) return@change false
-        File(packsDir, id).deleteRecursively()
-        saveState(packs.filterNot { it.id == id })
+        saveState(packs.filterNot { it.id == id }).also { if (it) File(packsDir, id).deleteRecursively() }
     }
 
     /**
@@ -1515,13 +1544,13 @@ class JpRefStore(
     fun openLayers(): List<JapaneseDict.DictLayer> = _state.value.packs
         .filter { it.enabled }
         .mapNotNull { meta ->
-            val file = File(File(packsDir, meta.id), DICT_FILE)
+            val file = packFile(meta)
             JapaneseDict.open(file)?.let { dict ->
                 JapaneseDict.DictLayer(id = meta.id, title = meta.title, dict = dict, builtIn = false)
             }
         }
 
-    private suspend fun change(write: Boolean = true, block: () -> Boolean): Boolean = withContext(io) {
+    private suspend fun change(write: Boolean = true, block: suspend () -> Boolean): Boolean = withContext(io) {
         lock.withLock {
             try {
                 if (!loaded) read()
@@ -1551,7 +1580,13 @@ class JpRefStore(
         packs = obj.list("packs").orEmpty().mapNotNull { item ->
             @Suppress("UNCHECKED_CAST")
             (item as? Map<String, Any?>)?.let(JpRefMeta::of)
-        }.filter { File(File(packsDir, it.id), DICT_FILE).isFile }
+        }.filter { packFile(it).isFile }.map { it.copy(extra = it.extra + ("bytes" to packFile(it).length())) }
+    }
+
+    /** Resolves a compiler-generated filename or the fixed filename used by earlier installations. */
+    private fun packFile(meta: JpRefMeta): File {
+        val name = meta.extra.str("file")?.takeIf { it.matches(Regex("dict-[-0-9]+[.]kdic")) } ?: DICT_FILE
+        return File(File(packsDir, meta.id), name)
     }
 
     private fun saveState(next: List<JpRefMeta>): Boolean {
@@ -1622,26 +1657,27 @@ object JpRefDownloads {
      * Kotomo's download notice acceptance first.
      */
     @Synchronized
-    fun startDownload(context: Context, source: JpRefSource, uiLang: String) {
-        if (jobs[source.id]?.isActive == true) return
+    fun startDownload(context: Context, source: JpRefSource, uiLang: String, replacing: JpRefMeta? = null): Job? {
+        if (jobs[source.id]?.isCompleted == false || jobs[JpRefSources.alternative(source.id)]?.isCompleted == false) return null
         val app = context.applicationContext
         val store = JpRefStore.get(app)
         val downloader = Downloader(HttpsTransport())
         setTask(source.id, DownloadTask.Running(Progress(Progress.Step.DOWNLOAD, 1, 1)))
-        jobs[source.id] = scope.launch {
+        val job = scope.launch {
             val work = File(app.cacheDir, "jp_ref/${source.id}")
             work.deleteRecursively()
             work.mkdirs()
             val raw = File(work, "download.zip")
             val outKdic = File(work, "compiled.kdic")
             val result = try {
-                val asset = downloader.asset(source.repo, source.asset)
-                downloader.fetch(asset.url, raw, asset.size, asset.sha256) { done, total ->
+                DictionaryUpdates.installLock.withLock {
+                val asset = source.resolve(downloader)
+                downloader.fetch(asset.url, raw, asset.size.takeIf { it > 0 }, asset.sha256, JpRefCompiler.MAX_LOCAL_FILE_BYTES) { done, total ->
                     setTask(source.id, DownloadTask.Running(Progress(Progress.Step.DOWNLOAD, 1, 1, done, total)))
                 }
                 currentCoroutineContext().ensureActive()
                 setTask(source.id, DownloadTask.Running(Progress(Progress.Step.CONVERT)))
-                val compiled = JpRefCompiler.compileJmdict(raw, outKdic, work, source.title(uiLang))
+                val compiled = ReferenceSources.compile(source, raw, outKdic, work, source.title(uiLang))
                 currentCoroutineContext().ensureActive()
                 setTask(source.id, DownloadTask.Running(Progress(Progress.Step.STORE)))
                 val meta = JpRefMeta(
@@ -1653,11 +1689,13 @@ object JpRefDownloads {
                     attribution = source.attribution,
                     entryCount = compiled.entryCount,
                     enabled = store.state.value.packs.firstOrNull { it.id == source.id }?.enabled ?: true,
+                    extra = mapOf("revision" to asset.sha256, "license_url" to source.licenseUrl),
                 )
-                if (!store.installCompiled(meta, outKdic)) {
+                if (!store.installCompiled(meta, outKdic, replacing)) {
                     throw DownloadException(DownloadProblem.STORAGE)
                 }
                 DownloadTask.Done(meta)
+                }
             } catch (_: CancellationException) {
                 DownloadTask.Cancelled
             } catch (e: DownloadException) {
@@ -1666,17 +1704,28 @@ object JpRefDownloads {
                 DownloadTask.Failed(mapProblem(e.problem))
             } catch (_: IOException) {
                 DownloadTask.Failed(DownloadProblem.STORAGE)
+            } catch (_: android.database.SQLException) {
+                DownloadTask.Failed(DownloadProblem.UNPACK)
+            } catch (_: IllegalArgumentException) {
+                DownloadTask.Failed(DownloadProblem.UNPACK)
             } finally {
                 work.deleteRecursively()
             }
             setTask(source.id, result)
+            if (result is DownloadTask.Done) {
+                DictionaryUpdates.clear(source.id)
+                JpRefSources.alternative(source.id)?.let { clear(it); DictionaryUpdates.clear(it) }
+            }
         }
+        job.invokeOnCompletion { cause -> if (cause is CancellationException) setTask(source.id, DownloadTask.Cancelled) }
+        jobs[source.id] = job
+        return job
     }
 
     /** Cancels an active download for [id]. */
     @Synchronized
     fun cancel(id: String) {
-        jobs.remove(id)?.cancel()
+        jobs[id]?.cancel()
     }
 
     /** Clears a non-running status badge for [id]. */

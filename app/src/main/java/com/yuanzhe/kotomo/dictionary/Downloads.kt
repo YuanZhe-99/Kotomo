@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withLock
 
 /** One HTTP response a [Transport] opened: the status, the declared length (-1 unknown), a redirect target, the body. */
 class Response(val code: Int, val length: Long, val location: String?, val body: InputStream, private val done: () -> Unit = {}) : Closeable {
@@ -99,6 +100,30 @@ class Downloader(
     private val api: String = "https://api.github.com",
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private val revisions = HashMap<String, String>()
+
+    /** Computes one update token for all files, sharing responses only within this check. */
+    internal suspend fun revision(source: DictionarySource, work: File): String {
+        val parts = ArrayList<String>()
+        for (input in source.inputs) {
+            currentCoroutineContext().ensureActive()
+            val key = when (input) {
+                is Input.Release -> "${input.repo}/${input.asset.pattern}"
+                is Input.Plain -> input.url
+            }
+            parts += revisions.getOrPut(key) {
+                when (input) {
+                    is Input.Release -> asset(input.repo, input.asset).sha256
+                    is Input.Plain -> input.sha256 ?: run {
+                        work.mkdirs()
+                        val tmp = File.createTempFile("check-", ".tmp", work)
+                        try { fetch(input.url, tmp, null, null) { _, _ -> }; sha256(tmp) } finally { tmp.delete() }
+                    }
+                }
+            }
+        }
+        return parts.joinToString("/")
+    }
     /** One release asset: its download address, size, SHA-256 (lowercase hex) and update date. */
     data class Asset(val url: String, val size: Long, val sha256: String, val date: String)
 
@@ -120,7 +145,8 @@ class Downloader(
             }
             if (r.code in 300..399 && r.location != null) {
                 r.close()
-                at = URI(at).resolve(r.location).toString()
+                at = try { URI.create(at).resolve(r.location).toString() }
+                catch (e: IllegalArgumentException) { throw DownloadException(DownloadProblem.HTTP, e) }
                 return@repeat
             }
             if (r.code != 200) {
@@ -137,7 +163,7 @@ class Downloader(
      * Throws [DownloadException] HASH when GitHub lists no SHA-256 digest for it, HTTP when the
      * release or the asset is missing.
      */
-    fun asset(repo: String, name: Regex): Asset {
+    fun asset(repo: String, name: Regex, limit: Long = MAX_DOWNLOAD): Asset {
         val text = open("$api/repos/$repo/releases/latest").use { r -> read(r, MAX_API) { _, _ -> }.toString(Charsets.UTF_8) }
         @Suppress("UNCHECKED_CAST")
         val release = runCatching { Json.parse(text) as Map<String, Any?> }.getOrNull() ?: throw DownloadException(DownloadProblem.HTTP)
@@ -146,7 +172,7 @@ class Downloader(
             ?: throw DownloadException(DownloadProblem.HTTP)
         val digest = asset.str("digest")?.removePrefix("sha256:")?.takeIf { SHA256.matches(it) } ?: throw DownloadException(DownloadProblem.HASH)
         val url = asset.str("browser_download_url")?.takeIf { it.startsWith("https://") } ?: throw DownloadException(DownloadProblem.INSECURE)
-        val size = asset.long("size")?.takeIf { it in 1..MAX_DOWNLOAD } ?: throw DownloadException(DownloadProblem.SIZE)
+        val size = asset.long("size")?.takeIf { it in 1..limit } ?: throw DownloadException(DownloadProblem.SIZE)
         return Asset(url, size, digest, asset.str("updated_at")?.take(10) ?: today())
     }
 
@@ -161,11 +187,11 @@ class Downloader(
      * Notes: a connection cut short may surface as a failed read or as a clean end of stream,
      * depending on how the server or the network closes it; both are NETWORK.
      */
-    suspend fun fetch(url: String, dest: File, size: Long?, sha256: String?, progress: (Long, Long) -> Unit) {
+    suspend fun fetch(url: String, dest: File, size: Long?, sha256: String?, limit: Long = MAX_DOWNLOAD, progress: (Long, Long) -> Unit) {
         val digest = MessageDigest.getInstance("SHA-256")
         open(url).use { r ->
             val total = size ?: r.length
-            if (total > MAX_DOWNLOAD) throw DownloadException(DownloadProblem.SIZE)
+            if (total > limit) throw DownloadException(DownloadProblem.SIZE)
             val out = try {
                 dest.parentFile?.mkdirs()
                 dest.outputStream()
@@ -184,7 +210,7 @@ class Downloader(
                     }
                     if (n < 0) break
                     got += n
-                    if (got > MAX_DOWNLOAD || (size != null && got > size)) throw DownloadException(DownloadProblem.SIZE)
+                    if (got > limit || (size != null && got > size)) throw DownloadException(DownloadProblem.SIZE)
                     digest.update(buffer, 0, n)
                     try {
                         it.write(buffer, 0, n)
@@ -206,10 +232,11 @@ class Downloader(
      * Returns: what was installed. Throws [DownloadException] (EMPTY when no word survives the
      * checks) or [CancellationException]; the installed version stays as it was then.
      */
-    suspend fun install(source: DictionarySource, store: DictionaryStore, work: File, progress: (Progress) -> Unit): Installed {
+    suspend fun install(source: DictionarySource, store: DictionaryStore, work: File, replacing: PackInfo? = null, progress: (Progress) -> Unit): Installed {
         work.deleteRecursively()
         try {
             val files = ArrayList<File>()
+            val versions = ArrayList<String>()
             var version: String? = null
             source.inputs.forEachIndexed { i, input ->
                 val raw = File(work, "download-$i")
@@ -217,20 +244,23 @@ class Downloader(
                 when (input) {
                     is Input.Release -> {
                         val asset = asset(input.repo, input.asset)
-                        fetch(asset.url, raw, asset.size, asset.sha256, report)
+                        fetch(asset.url, raw, asset.size, asset.sha256, progress = report)
                         version = version ?: asset.date
+                        versions += asset.sha256
                         files.add(input.member?.let { unzip(raw, it, File(work, "file-$i")) } ?: raw)
                     }
                     is Input.Plain -> {
-                        fetch(input.url, raw, null, null, report)
-                        files.add(raw)
+                        fetch(input.url, raw, null, input.sha256, progress = report)
+                        version = version ?: input.revision
+                        versions += input.sha256 ?: sha256(raw)
+                        files.add(input.member?.let { unzip(raw, it, File(work, "file-$i")) } ?: raw)
                     }
                 }
             }
             currentCoroutineContext().ensureActive()
             progress(Progress(Progress.Step.CONVERT))
             val conversion = try {
-                source.convert(files)
+                source.convert(files, work, currentCoroutineContext()[Job])
             } catch (e: IOException) {
                 throw DownloadException(DownloadProblem.UNPACK, e)
             }
@@ -243,12 +273,14 @@ class Downloader(
                 attribution = source.attribution, version = version ?: today(), checked = source.checked,
                 extra = buildMap {
                     put("license_url", source.licenseUrl)
+                    put("revision", versions.joinToString("/"))
                     source.notice?.let { put("notice", it) }
                     if (source.compiled) put("compiled", true)
                     put("dropped", conversion.drops.entries.associate { (k, v) -> k.name.lowercase() to v.toLong() })
                 },
             )
-            if (!store.install(pack, entries)) throw DownloadException(DownloadProblem.STORAGE)
+            val aliases = File(work, JapaneseSources.ALIASES).takeIf { source.format == SourceFormat.NAMES && it.isFile }
+            if (!store.install(pack, entries, aliases, replacing)) throw DownloadException(DownloadProblem.STORAGE)
             return Installed(pack, conversion.size, conversion.drops.toMap())
         } finally {
             work.deleteRecursively()
@@ -260,7 +292,7 @@ class Downloader(
      * Throws [DownloadException] UNPACK when it is missing, the archive is damaged, or it unpacks
      * to more than [MAX_UNPACKED] bytes.
      */
-    private suspend fun unzip(zip: File, member: String, dest: File): File {
+    internal suspend fun unzip(zip: File, member: String, dest: File): File {
         try {
             ZipInputStream(zip.inputStream().buffered()).use { z ->
                 while (true) {
@@ -307,6 +339,20 @@ class Downloader(
 
     private fun today(): String = Instant.ofEpochMilli(clock()).atOffset(ZoneOffset.UTC).toLocalDate().toString()
 
+    /** Checksums a downloaded file in bounded blocks, including raw sources without release metadata. */
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(CHUNK)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return hex(digest.digest())
+    }
+
     companion object {
         /** The largest file downloaded, and the largest file unpacked from an archive. */
         const val MAX_DOWNLOAD = 64L * 1024 * 1024
@@ -349,27 +395,37 @@ object DictionaryDownloads {
      * files. The caller checks the person accepted the notice first ([DictionaryStore.acceptOnline]).
      */
     @Synchronized
-    fun start(context: Context, source: DictionarySource) {
-        if (jobs[source.id]?.isActive == true) return
+    fun start(context: Context, source: DictionarySource, replacing: PackInfo? = null): Job? {
+        if (jobs[source.id]?.isCompleted == false) return null
         val app = context.applicationContext
         val store = DictionaryStore.get(app)
         set(source.id, Task.Running(Progress(Progress.Step.DOWNLOAD)))
-        jobs[source.id] = scope.launch {
+        val job = scope.launch {
             val result = try {
-                Task.Done(Downloader(HttpsTransport()).install(source, store, File(app.cacheDir, "dictionaries/${source.id}")) { set(source.id, Task.Running(it)) })
+                DictionaryUpdates.installLock.withLock {
+                    Task.Done(Downloader(HttpsTransport()).install(source, store, File(app.cacheDir, "dictionaries/${source.id}"), replacing) { set(source.id, Task.Running(it)) })
+                }
             } catch (_: CancellationException) {
                 Task.Cancelled
             } catch (e: DownloadException) {
                 Task.Failed(e.problem)
+            } catch (_: IOException) {
+                Task.Failed(DownloadProblem.STORAGE)
+            } catch (_: IllegalArgumentException) {
+                Task.Failed(DownloadProblem.UNPACK)
             }
             set(source.id, result)
+            if (result is Task.Done) DictionaryUpdates.clear(source.id)
         }
+        job.invokeOnCompletion { cause -> if (cause is CancellationException) set(source.id, Task.Cancelled) }
+        jobs[source.id] = job
+        return job
     }
 
     /** Cancels [id]'s download; the installed version stays. */
     @Synchronized
     fun cancel(id: String) {
-        jobs.remove(id)?.cancel()
+        jobs[id]?.cancel()
     }
 
     /** Forgets a finished task's state. */

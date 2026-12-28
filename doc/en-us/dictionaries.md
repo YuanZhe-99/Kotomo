@@ -12,7 +12,7 @@ Kotomo combines built-in language dictionaries with user-added vocabulary, valid
 | Imported (`import`) | Entries imported from local TSV, CSV, JSON, or Rime files | `kotomo_low.txt` | `−1` (low-priority tier) | **Your dictionary** |
 | AI-generated (`generated`) | Entries imported with **Made with an AI model** selected | `kotomo_low.txt` (weight capped at `20`) | `−1` (lowest weight ceiling) | **Your dictionary** |
 
-Untrusted vocabulary is isolated structurally: imported and LLM-generated entries never enter `custom_phrase.txt` regardless of any source field inside an external file. Runtime `librime` plain tables use `word<TAB>unspaced_pinyin<TAB>weight` lines. Currently, Chinese entries feed both Chinese mode and Mixed mode; custom Japanese and English user-dictionary entries are validated and persisted in `user.json` for forward compatibility while Mozc and LatinIME custom user tables remain unwired.
+Imported and generated entries never enter `custom_phrase.txt`. Chinese tables use `word<TAB>unspaced_pinyin<TAB>weight` lines. Japanese readings and English spellings use a separate exact-match index. Their suggestions follow native candidates. For the same lookup key, manual words come first, then downloaded words, then imports and generated words. A result for an older composition, field or dictionary generation is discarded.
 
 ## Entries and readings
 
@@ -49,7 +49,7 @@ All dictionary files reside inside credential-protected storage and update via t
 | `files/dictionaries/user.prev.json` | Snapshot prior to the latest mutation, enabling one-tap **Restore the previous version** |
 | `files/dictionaries/user.kenc`, `user.prev.kenc` | Password-sealed counterparts replacing plain `.json` files when password protection is enabled |
 | `files/dictionaries/state.json` | Master & per-pack switches (`custom_enabled`, `downloads_enabled`, `packs`), `online_accepted` disclosure version, and optional `protection` KDF parameters |
-| `files/dictionaries/packs/<id>/` | Installed pack directory (`entries.tsv`, unspaced `table.txt`, spaced `dict.txt`, `pack.json`) plus `<id>.prev/` rollback copy |
+| `files/dictionaries/packs/<id>/` | Normalized `entries.tsv`, Chinese `table.txt` and `dict.txt`, English or Japanese `input.kdic` and `pack.json`. The displayed pack size includes the `<id>.prev/` rollback copy. |
 | `files/rime/user/custom_phrase.txt`, `kotomo_packs.txt`, `kotomo_packs_bin.dict.yaml`, `kotomo_low.txt` | Generated `librime` runtime inputs; `:deploy` compiles `kotomo_packs_bin.dict.yaml` into `build/kotomo_packs_bin.table.bin` |
 
 ## Password protection
@@ -80,7 +80,11 @@ Kotomo hosts no dictionary servers ([ADR-011](decisions.md#adr-011-dictionaries-
 | `zh-ice-base`, `zh-ice-ext` | `iDvel/rime-ice` release `cn_dicts.zip` (`base.dict.yaml`, `ext.dict.yaml`) | GitHub release SHA-256 digest & byte size | Compiled in `:deploy` into `kotomo_packs_bin.table.bin` |
 | `zh-web-slang` | `felixonmars/fcitx5-pinyin-zhwiki` release `web-slang-<date>.dict.yaml` | GitHub release SHA-256 digest & byte size | Plain `kotomo_packs.txt` |
 | `zh-thuocl-it`, `-animal`, `-finance`, `-car`, `-idioms`, `-places`, `-food`, `-law`, `-people`, `-medical`, `-poetry` | `thunlp/THUOCL` (`THUOCL_<domain>.txt`) + `rime-ice` `8105.dict.yaml` character readings | HTTPS transport (`raw.githubusercontent.com` publishes no file digest) | Plain `kotomo_packs.txt` (polyphones without a `≥ 10×` dominant reading are dropped rather than misread) |
-| `en-ice-tech` | `iDvel/rime-ice` release `en_dicts.zip` (`en_ext.dict.yaml`) | GitHub release SHA-256 digest & byte size | Stored in pack format (pending English user-table integration) |
+| `en-ice-tech`, `en-wanxiang`, `en-scowl` | rime-ice, Wanxiang and SCOWL US English size 60 | GitHub SHA-256 and byte size | Local English spelling index |
+| `zh-wanxiang-*` | RIME-LMDG administrative divisions, medicine, chemistry, drugs, species, dialects and poetry | GitHub SHA-256 and byte size | Validated Chinese readings |
+| `zh-wiki`, `zh-wiktionary`, `zh-ice-41448`, `zh-frost-*` | Wikipedia, Wiktionary, rime-ice and rime-frost | GitHub SHA-256 and byte size | Compiled Chinese tables |
+| `ja-sudachi-*`, `ja-ut-*`, `ja-rail` | SudachiDict, mozcdic-ut and MLIT station names with verified readings | Pinned SHA-256 | Local Japanese reading index |
+| `ja-names` | JMnedict and rime-ice `8105` | GitHub release SHA-256 for JMnedict, HTTPS for `8105` | Japanese readings, English names and unambiguous pinyin aliases subject to the conversion switches |
 
 ### Evaluation
 
@@ -90,15 +94,17 @@ Upstream datasets evaluated for on-device conversion:
 |---|---|---|---|---|
 | `rime-ice` `base`, `ext` | `cn_dicts.zip` (~14.7 MB) | GitHub SHA-256 | Stream-converted within standard Android heap limits and compiled via `:deploy` into `kotomo_packs_bin.table.bin` for instant schema loading | Yes (`zh-ice-base`, `zh-ice-ext`) |
 | `rime-ice` `en_ext`, `8105` | `en_dicts.zip` (~0.2 MB), `8105.dict.yaml` (~0.1 MB) | `en_dicts.zip`: SHA-256; `8105`: HTTPS | Sub-second conversion | Yes (`en-ice-tech`; `8105` powers THUOCL pinyin derivation) |
-| `fcitx5-pinyin-zhwiki` `web-slang` / `zhwiki` | `web-slang` (~9 KB) / `zhwiki` (~58 MB, 1.7M rows) | GitHub SHA-256 | `web-slang` converts instantly; full `zhwiki` exceeds mobile memory/storage budgets | `web-slang` Yes; `zhwiki` No |
+| `fcitx5-pinyin-zhwiki` | Web slang, Wiktionary and Wikipedia (~58 MB, 1.7M rows) | GitHub SHA-256 | Large tables use external sorting on disk | Yes |
 | `THUOCL` (11 domains) | `0.1`–`1 MB` TSV files | HTTPS only | Under 5 s for the largest 43k-word place-name pack | Yes |
-| `rime-frost` | `44`–`88 MB` release bundles | Bundle SHA-256 | Overlaps `rime-ice` | No |
-| `SudachiDict`, `mozcdic-ut`, `neologd`, `SCOWLv2` | S3 zips / `.bz2` / `.xz` / Python+SQLite sources | None | Require external compression codecs/build tools or await Japanese/English user-dictionary runtime wiring | No |
+| `rime-frost` | 44 MB release archive | Bundle SHA-256 | Base and extension overlap parts of rime-ice | Yes |
+| `SudachiDict`, `mozcdic-ut`, `SCOWLv2` | CSV ZIP, bzip2 and Hunspell ZIP | Pinned or release SHA-256 | Streamed into local lookup indexes | Yes |
 
 ### Download and checks
 
-- **HTTPS-only & size caps**: Plain `http://` URLs and downgrading redirects are rejected. Downloads are bounded to 64 MB compressed and 256 MB unpacked (counted while streaming), and GitHub release assets must match both exact byte length and published `sha256:` digest.
-- **Explicit disclosure & atomic swap**: Before the first download, an in-app notice names the exact GitHub domains (`api.github.com`, `github.com`, `release-assets.githubusercontent.com`, `raw.githubusercontent.com`) and confirms zero user text is sent. Cancellations or errors clean up cache files and leave any previously installed pack version untouched; successful updates rotate the prior pack to `<id>.prev/` and record license and attribution metadata in `pack.json`.
+- **HTTPS and size limits**: Downloads normally allow 64 MiB compressed and 256 MiB unpacked. Larger reference archives have separate limits. GitHub release assets must match both byte length and published SHA-256. Pinned raw files must match their recorded digest.
+- **Automatic updates**: The network notice covers scheduled checks. Existing manual-only consent does not authorize them. Android schedules one periodic job for eligible installed sources and skips unchanged release digests. The Japanese reference store publishes the new priority list before retiring the superseded JMdict edition. Local imports and unrelated packs retain their places.
+- **Disclosure and replacement**: The notice lists catalog hosts and confirms no typing is sent. An input pack keeps one previous version in `<id>.prev/`. Restoring it suppresses automatic installation of the reverted digest. A different release becomes eligible again. Reference dictionaries use generation-specific filenames so a failed metadata switch cannot overwrite the active file.
+- **Update state**: `state.json` stores `online_accepted` (notice `2`), plus `updates` with `automatic`, `unmetered`, `battery` and `storage` enabled by default, `days` (1, 3 or 7), `include_disabled` (off), per-pack `excluded` and `skipped`, and `checked_utc_ms`. Policy-only writes preserve unknown fields and do not rebuild input tables. Changing a pinned raw source requires a new catalog pin. Release checks use published digests. For unpinned raw files the check downloads and hashes the file.
 
 ## The keyboard
 
@@ -109,6 +115,8 @@ Upstream datasets evaluated for on-device conversion:
 Automated coverage spans `FormatsTest` (readings, encodings, TSV/CSV/JSON/Rime parsing, log-weight scaling, previews, exports), `DictionaryStoreTest` (versioning, rollback, pack state), `ProtectionTest` (`KDIC` sealing, wrong passwords, tampering, lock/unlock lifecycle), `SourcesTest` (converter rules), `DownloadsTest` (local TLS server testing digests, redirects, truncation, and cancellation), host `librime` integration (`DictionaryRimeTest`, `DictionaryPacksTest` with `KOTOMO_PACKS=1`), emulator end-to-end suites (`DictionaryKeyboardTest`, `DictionaryDownloadTest`), and Japanese reference suites (`JapaneseDictTest`, `JpRefDictTest`, `JapaneseResolverTest`, `PitchAccentTest`, `VocabStoreTest`, `GrammarPatternsTest`).
 
 ## Built-in Japanese dictionary & layered reference packs
+
+KANJIDIC2 contributes kanji readings and meanings. Kanjium adds accent metadata. Kaikki's two Japanese headings in Chinese Wiktionary supply Chinese glosses. Tomoshi uses only the open database's `entries` table, including machine translations. Reference downloads are limited to 128 MiB. The Tomoshi database is capped at 800 MiB during decompression and requires 1.4 GB free for conversion. The app deletes staging files after compilation. `JpRefStore` reads both the original `dict.kdic` path and generated `dict-*.kdic` filenames recorded in the optional `file` field.
 
 Kotomo bundles an uncompressed read-only binary Japanese dictionary `assets/jp_dict.kdic` (compiled at build time by `lexicon/BuildJpDict.java` from `lexicon/jp-dict-seed.json`), memory-mapped via `ime/JapaneseDict.kt`:
 
@@ -124,12 +132,12 @@ index[] 12*N  sorted unsigned UTF-8 key slots (keyRelOffset, keyByteLen, count, 
 Records encode kanji lemma, POS, transitivity, kana readings with NHK-aligned pitch-accent nuclei, and reading-scoped bilingual Chinese and English senses.
 
 Under **Settings › Dictionaries** (`dictionary/JpRefDict.kt`), users can stack additional read-only `"KJPD"` `.kdic` reference layers under `files/dictionaries/jp_ref/`:
-- **Verified downloads (`JpRefSources`)**: Streams **JMdict Common** and **JMdict Full** from `scriptin/jmdict-simplified` GitHub releases (`CC BY-SA 4.0`, verified against GitHub's SHA-256 digest) into disk-backed `.kdic` files (`StreamJsonReader` + `KdicWriter`).
+- **Verified downloads** include JMdict Common or Full, KANJIDIC2 kanji readings and meanings, Kanjium pitch accents, two Chinese Wiktionary extracts from Kaikki and Tomoshi Japanese–Chinese definitions. `JpRefSources` checks each release digest or pinned SHA-256 before compilation. `ReferenceSources` reads the bounded Tomoshi SQLite export in read-only mode and removes the temporary database. The compiled index size is stored as `bytes` in the layer metadata.
 - **Local imports (`JpRefCompiler`)**: Compiles **Yomitan / Yomichan** `.zip` archives (`index.json` v1–v3, `term_bank_*.json` plain and structured-content glosses, and `term_meta_bank_*.json` pitch-accent banks), `jmdict-simplified` JSON archives, or prebuilt `.kdic` files (enforcing 128 MB archive / 512 MB unpacked / 2,048-file limits and zip-slip rejection).
 - **Priority stacking (`JapaneseDictStack`)**: Layers are queried in user-defined priority order above `assets/jp_dict.kdic` off the typing key path, merging pitch-accent metadata across layers onto gloss-bearing entries and preserving the base lemma on long-press lookups.
 
 ## Known gaps
 
-- Custom user-dictionary entries (`user.json`) and `en-ice-tech` currently apply to Chinese (`librime`) and Mixed-mode Chinese lookup only; Japanese and English user-dictionary entries await Mozc and LatinIME runtime user-table integration.
+- Supplemental input packs supply exact matches and English completions from three characters onward. They do not retrain LatinIME or Mozc or contribute inflection rules.
 - Raw `raw.githubusercontent.com` sources (`THUOCL` and `rime-ice` `8105.dict.yaml`) publish no upstream file digest and rely on HTTPS transport validation plus strict row-level schema checks.
 - While password protection is unlocked (or after restart prior to tapping **Lock now**), plain Chinese runtime tables (`custom_phrase.txt`, `kotomo_low.txt`) remain present inside the app's private credential-protected directory so `librime` can read them without prompting on every IME process restart.

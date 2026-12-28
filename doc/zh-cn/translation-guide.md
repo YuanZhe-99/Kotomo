@@ -72,6 +72,8 @@
 | autocorrect | 自动纠错 |
 | next-word prediction | 下一词联想 |
 | dictionary / user dictionary / dictionary pack | 词库 / 用户词库 / 词库包 |
+| input pack / reference dictionary / automatic updates | 输入词库 / 查词词典 / 自动更新 |
+| keyboard preview / key preview / pitch accent | 键盘预览 / 按键预览 / 声调 |
 | import preview / rollback | 导入预览 / 回滚 |
 | personal learning / learned reading | 个人学习 / 已学习读法 |
 | decayed strength (30-day half-life) | 时间衰减强度（30 天半衰期） |

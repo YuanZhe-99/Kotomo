@@ -72,7 +72,7 @@
 
 ## ADR-007 接受 ML Kit 合并引入的联网权限
 
-**决策。** Kotomo 自身的 `AndroidManifest.xml` 不声明网络权限，但保留 Google ML Kit 组件合并引入的 `INTERNET`、`ACCESS_NETWORK_STATE` 与 AICore 服务绑定权限。Kotomo 自身代码仅在用户确认联网告知后主动触发词库/字体下载，或用户主动开启 HTTPS WebDAV 同步时发起 HTTPS 请求。
+**决策。** Kotomo 声明 `ACCESS_NETWORK_STATE` 以按网络条件调度 Android 任务，并通过 `RECEIVE_BOOT_COMPLETED` 在重启后保留定期任务。`INTERNET` 和 AICore 服务绑定权限由 ML Kit 合并引入。Kotomo 通过 HTTPS 下载用户确认的词库与字体、按授权更新已安装的词库，并执行用户配置的 WebDAV 同步。
 
 **原因。** 在标准安装包内完整提供离线翻译、手写笔迹识别与设备端 Gemini Nano 写作助手，同时严守 `PRIVACY_POLICY.md` 中的离线输入与零文本上传契约。
 
@@ -110,7 +110,7 @@
 
 ## ADR-011 词库直接取自上游发布源并在设备端转换
 
-**决策。** Kotomo 不维护中心化词库托管服务器；**设置 › 词库**直接经 HTTPS 从上游作者的 GitHub 仓库拉取发行包或原始词表（对 GitHub Release 资产核验官方 SHA-256 摘要），在手机本地流式校验并转换为运行时词包（`dictionary/Sources.kt`；`zh-ice-base` 与 `zh-ice-ext` 等大词包标记 `compiled = true`，交由 `:deploy` 后台编译为 `kotomo_packs_bin.table.bin`）。
+**决策。** Kotomo 直接通过 HTTPS 从发布方下载词库发行包和原始数据，按 GitHub 公布的摘要或预先固定的文件哈希校验，在设备上完成转换。大型中文词库由 `:deploy` 进程编译，英日词库使用独立的内存映射索引。用户确认包含自动更新的联网说明后，Android 持久化任务才会检查符合条件的已安装词库。
 
 **原因。** 零后端运维与托管签名负担，词库内容紧跟上游更新，且手机端运行与主机测试完全一致的 Kotlin 校验转换代码。
 

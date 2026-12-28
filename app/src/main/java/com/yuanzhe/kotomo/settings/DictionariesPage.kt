@@ -5,10 +5,16 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.text.format.Formatter.formatShortFileSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -28,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,6 +52,8 @@ import androidx.compose.ui.res.stringResource
 import com.yuanzhe.kotomo.R
 import com.yuanzhe.kotomo.dictionary.Dictionaries
 import com.yuanzhe.kotomo.dictionary.DictionaryStore
+import com.yuanzhe.kotomo.dictionary.DictionaryUpdates
+import com.yuanzhe.kotomo.dictionary.UpdateOptions
 import com.yuanzhe.kotomo.dictionary.Entry
 import com.yuanzhe.kotomo.dictionary.Format
 import com.yuanzhe.kotomo.dictionary.Formats
@@ -84,6 +93,14 @@ import kotlin.math.roundToInt
  * (dark mode, rotation, PLAN §10.5 gap found in Q3) and dropped when the page is left.
  */
 private class DictionaryUi {
+    var tab by androidx.compose.runtime.mutableIntStateOf(0)
+    var filter by mutableStateOf<Lang?>(null)
+    var sort by androidx.compose.runtime.mutableIntStateOf(0)
+    var search by mutableStateOf("")
+    var settings by mutableStateOf(false)
+    var remove by mutableStateOf<String?>(null)
+    var replaceEdition by mutableStateOf<String?>(null)
+    var details by mutableStateOf<String?>(null)
     var query by mutableStateOf("")
     /** The word in the editor: null when closed; an entry with an empty text to add one. */
     var editing by mutableStateOf<Entry?>(null)
@@ -136,24 +153,143 @@ internal fun DictionariesPage() {
     DisposableEffect(Unit) {
         onDispose { if (activity?.isChangingConfigurations != true) DictionaryUi.visit = null }
     }
+    LaunchedEffect(d.updates, d.onlineAccepted, d.generation > 0) {
+        if (d.generation > 0) DictionaryUpdates.schedule(context, d)
+    }
+    val jpStore = remember { JpRefStore.get(context) }
+    val jp by jpStore.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val language = stringResource(R.string.dict_title_language)
+    Choice(listOf(stringResource(R.string.packs_installed), stringResource(R.string.dict_online), stringResource(R.string.dict_custom)), ui.tab) {
+        ui.tab = it; ui.filter = null; ui.search = ""; ui.message = null
+    }
     if (d.readOnly) Section(null) { Inset { Note(stringResource(R.string.dict_read_only)) } }
     ui.message?.let { Section(null) { Inset { Text(it, style = MaterialTheme.typography.bodyMedium) } } }
-    SourcesSection(d, store)
-    ProtectionSection(d, store, ui)
-    if (d.locked) {
-        Section(null) { Inset { Note(stringResource(R.string.dict_protect_locked)) } }
+    if (ui.tab == 2) {
+        ProtectionSection(d, store, ui)
+        if (d.locked) Section(null) { Inset { Note(stringResource(R.string.dict_protect_locked)) } }
+        else {
+            WordsSection(d, ui)
+            ImportSection(d, store, ui)
+            ExportSection(d, ui)
+        }
+        PromptSection()
     } else {
-        WordsSection(d, ui)
-        ImportSection(d, store, ui)
-        ExportSection(d, ui)
+        if (ui.tab == 0) {
+            UpdateCard(d, store, ui, jp.packs)
+        }
+        Section(null) {
+            Inset {
+                OutlinedTextField(ui.search, { ui.search = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium, label = { Text(stringResource(R.string.dict_search)) })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_group_gap))) {
+                    for (lang in listOf(null) + Lang.entries) FilterChip(ui.filter == lang, { ui.filter = lang },
+                        { Text(stringResource(lang?.label ?: R.string.packs_all)) })
+                }
+                if (ui.tab == 0 && d.packs.size > 1) Choice(listOf(stringResource(R.string.packs_sort_language),
+                    stringResource(R.string.packs_sort_size), stringResource(R.string.packs_sort_enabled)), ui.sort) { ui.sort = it }
+            }
+        }
+        DownloadsSection(d, store, ui)
+        if (ui.filter == null || ui.filter == Lang.JA) JpRefDictionariesSection(d, ui)
+        if (ui.tab == 0) SourcesSection(d, store)
     }
-    DownloadsSection(d, store, ui)
-    JpRefDictionariesSection(d, ui)
-    PromptSection()
+    ui.remove?.let { id ->
+        val title = Sources.of(id)?.title(language) ?: jp.packs.firstOrNull { it.id == id }?.title.orEmpty()
+        AlertDialog(onDismissRequest = { ui.remove = null }, title = { Text(stringResource(R.string.dict_pack_remove)) },
+            text = { Text(stringResource(R.string.packs_remove_message, title)) },
+            confirmButton = { TextButton(onClick = {
+                scope.launch {
+                    if (jp.packs.any { it.id == id }) jpStore.remove(id) else store.uninstall(id)
+                    JpRefDownloads.clear(id)
+                    DictionaryDownloads.clear(id)
+                    DictionaryUpdates.clear(id)
+                    ui.remove = null
+                }
+            }) { Text(stringResource(R.string.dict_pack_remove)) } },
+            dismissButton = { TextButton(onClick = { ui.remove = null }) { Text(stringResource(R.string.dict_cancel)) } })
+    }
+    ui.replaceEdition?.let { id ->
+        val source = JpRefSources.of(id) ?: return@let
+        val prior = JpRefSources.of(JpRefSources.alternative(id).orEmpty()) ?: return@let
+        AlertDialog(onDismissRequest = { ui.replaceEdition = null }, title = { Text(source.title(language)) },
+            text = { Text(stringResource(R.string.packs_replace, prior.title(language))) },
+            confirmButton = { TextButton(onClick = {
+                ui.replaceEdition = null
+                if (d.onlineAccepted >= NOTICE_VERSION) JpRefDownloads.startDownload(context, source, language, jp.packs.firstOrNull { it.id == prior.id }) else ui.notice = id
+            }) { Text(stringResource(R.string.dict_download)) } },
+            dismissButton = { TextButton(onClick = { ui.replaceEdition = null }) { Text(stringResource(R.string.dict_cancel)) } })
+    }
+    ui.details?.let { id ->
+        val pack = Sources.of(id)
+        val reference = JpRefSources.of(id)
+        val enabled = id !in d.updates.excluded
+        val hosts = (pack?.hosts ?: reference?.hosts).orEmpty().joinToString(", ")
+        val license = pack?.license ?: reference?.license.orEmpty()
+        val credit = pack?.attribution ?: reference?.attribution.orEmpty()
+        val installed = d.packs.firstOrNull { it.meta.id == id }
+        val layer = jp.packs.firstOrNull { it.id == id }
+        val size = pack?.let { formatShortFileSize(context, it.downloadBytes) } ?: reference?.approxSize.orEmpty().removePrefix("~")
+        AlertDialog(onDismissRequest = { ui.details = null }, title = { Text(pack?.title(language) ?: reference?.title(language).orEmpty()) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Note(stringResource(R.string.packs_transfer, size))
+                (installed?.bytes ?: layer?.bytes)?.let { Note(stringResource(R.string.packs_space, formatShortFileSize(context, it))) }
+                Text(stringResource(R.string.dict_source_from, hosts, license, credit))
+                Note(stringResource(if (pack?.checked == false) R.string.dict_source_unchecked else R.string.packs_verified))
+                pack?.notice?.let { Note(it) }
+                SwitchRow(R.string.packs_auto, R.string.packs_per_pack, enabled) { on -> scope.launch {
+                    store.changeOptions { it.copy(excluded = if (on) it.excluded - id else it.excluded + id) }
+                } }
+            } }, confirmButton = { TextButton(onClick = { ui.details = null }) { Text(stringResource(R.string.nav_back)) } })
+    }
     ui.editing?.let { EntryDialog(it, ui.editingExisting, store, ui) }
     ui.notice?.let { id ->
-        if (Sources.of(id) != null || JpRefSources.of(id) != null) {
+        if (Sources.of(id) != null || JpRefSources.of(id) != null || id in listOf(CHECK, UPDATE, ENABLE)) {
             NoticeDialog(id, store, ui)
+        }
+    }
+}
+
+/** Shows the current update pass, explicit controls and scheduling conditions for installed packs. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UpdateCard(d: Dictionaries, store: DictionaryStore, ui: DictionaryUi, references: List<JpRefMeta>) {
+    val context = LocalContext.current
+    val status by DictionaryUpdates.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val policy = d.updates
+    val count = d.packs.size + references.size
+    val downloadable = d.packs.isNotEmpty() || references.any { it.sourceKind == "download" }
+    val bytes = d.packs.sumOf { it.bytes } + references.sumOf { it.bytes }
+    fun edit(block: (UpdateOptions) -> UpdateOptions) { scope.launch { store.changeOptions(edit = block) } }
+    Section(stringResource(R.string.packs_summary, count)) {
+        Inset {
+            if (bytes > 0) Note(stringResource(R.string.packs_space, formatShortFileSize(context, bytes)))
+            if (status.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (policy.checked > 0) Note(stringResource(R.string.packs_checked, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(policy.checked))))
+            if (status.failed > 0) Note(stringResource(R.string.packs_failed, status.failed))
+            if (status.available.isNotEmpty()) Label(stringResource(R.string.packs_available, status.available.size))
+            else if (downloadable && status.checkedAll && status.failed == 0) Label(stringResource(R.string.packs_current))
+            FlowRow {
+                Button(enabled = !status.checking && downloadable, onClick = {
+                    val update = status.available.isNotEmpty()
+                    if (d.onlineAccepted < NOTICE_VERSION) ui.notice = if (update) UPDATE else CHECK
+                    else DictionaryUpdates.check(context, update)
+                }) { Text(stringResource(if (status.available.isEmpty()) R.string.packs_check else R.string.packs_update_all)) }
+                TextButton(onClick = { ui.settings = !ui.settings }) { Text(stringResource(R.string.packs_settings)) }
+            }
+            if (d.onlineAccepted < NOTICE_VERSION && downloadable) TextButton(onClick = { ui.notice = ENABLE }) { Text(stringResource(R.string.dict_notice_title)) }
+        }
+        if (ui.settings) {
+            SwitchRow(R.string.packs_auto, R.string.packs_auto_desc, policy.automatic) { on ->
+                if (on && d.onlineAccepted < NOTICE_VERSION) ui.notice = ENABLE else edit { it.copy(automatic = on) }
+            }
+            Inset { Choice(listOf(stringResource(R.string.packs_daily), stringResource(R.string.packs_three_days), stringResource(R.string.packs_weekly)),
+                listOf(1, 3, 7).indexOf(policy.days)) { index -> edit { it.copy(days = listOf(1, 3, 7)[index]) } } }
+            SwitchRow(R.string.packs_unmetered, R.string.packs_unmetered_desc, policy.unmetered) { on -> edit { it.copy(unmetered = on) } }
+            SwitchRow(R.string.packs_battery, R.string.packs_battery_desc, policy.battery) { on -> edit { it.copy(battery = on) } }
+            SwitchRow(R.string.packs_storage, R.string.packs_storage_desc, policy.storage) { on -> edit { it.copy(storage = on) } }
+            SwitchRow(R.string.packs_disabled, R.string.packs_disabled_desc, policy.includeDisabled) { on -> edit { it.copy(includeDisabled = on) } }
         }
     }
 }
@@ -194,7 +330,7 @@ private fun WordsSection(d: Dictionaries, ui: DictionaryUi) {
     }
 }
 
-/** Draws one word: the word and its reading, its language and source, "not used yet" when so. */
+/** Draws a word, its reading, language and source. */
 @Composable
 private fun EntryRow(e: Entry, open: () -> Unit) {
     Column(
@@ -202,7 +338,7 @@ private fun EntryRow(e: Entry, open: () -> Unit) {
             .padding(horizontal = dimensionResource(R.dimen.settings_card_pad), vertical = dimensionResource(R.dimen.settings_row_pad) / 2),
     ) {
         Text(if (e.reading == null) e.text else "${e.text}  ${e.reading}", style = MaterialTheme.typography.bodyLarge)
-        val details = listOfNotNull(stringResource(e.lang.label), stringResource(e.source.label), if (e.used) null else stringResource(R.string.dict_not_used))
+        val details = listOf(stringResource(e.lang.label), stringResource(e.source.label))
         Note(details.joinToString(" · "))
     }
 }
@@ -240,7 +376,6 @@ private fun EntryDialog(start: Entry, existing: Boolean, store: DictionaryStore,
                 }
                 Label(stringResource(R.string.dict_weight, weight.roundToInt()))
                 Slider(weight, { weight = it }, valueRange = 0f..Weights.MAX.toFloat(), steps = Weights.MAX / WEIGHT_STEP - 1)
-                if (lang != Lang.ZH) Note(stringResource(R.string.dict_not_used_note))
                 problem?.let { Text(stringResource(it.message), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 if (exists) Text(stringResource(R.string.dict_exists), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
@@ -432,12 +567,29 @@ private fun ExportSection(d: Dictionaries, ui: DictionaryUi) {
 private fun DownloadsSection(d: Dictionaries, store: DictionaryStore, ui: DictionaryUi) {
     val context = LocalContext.current
     val tasks by DictionaryDownloads.tasks.collectAsState()
-    Section(stringResource(R.string.dict_online)) {
-        Inset { Note(stringResource(R.string.dict_online_note)) }
-        Sources.ALL.forEach { source ->
-            val installed = d.packs.firstOrNull { it.meta.id == source.id }
-            SourceRow(source, installed, tasks[source.id], store) {
-                if (d.onlineAccepted >= NOTICE_VERSION) DictionaryDownloads.start(context, source) else ui.notice = source.id
+    val language = stringResource(R.string.dict_title_language)
+    val byId = d.packs.associateBy { it.meta.id }
+    val sources = Sources.ALL.filter { s ->
+        (ui.filter == null || s.lang == ui.filter) && (ui.tab == 0) == d.packs.any { it.meta.id == s.id } &&
+            (s.title(language) + " " + s.titles.values.joinToString(" ") + " " + s.attribution).contains(ui.search.trim(), ignoreCase = true)
+    }.sortedBy { source ->
+        val installed = byId[source.id]
+        when {
+            ui.tab == 1 -> source.lang.ordinal.toLong()
+            ui.sort == 1 -> -(installed?.bytes ?: 0)
+            ui.sort == 2 -> if (installed?.enabled == true) 0L else 1L
+            else -> source.lang.ordinal.toLong()
+        }
+    }
+    if (sources.isEmpty() && ui.tab == 0 && d.packs.isEmpty()) return
+    Section(stringResource(if (ui.tab == 0) R.string.dict_downloads else R.string.dict_online)) {
+        if (ui.tab == 1) Inset { Note(stringResource(R.string.dict_online_note)) }
+        if (sources.isEmpty()) Inset { Note(stringResource(R.string.packs_none)) }
+        sources.forEachIndexed { index, source ->
+            if (index > 0) RowDivider()
+            val installed = byId[source.id]
+            SourceRow(source, installed, tasks[source.id], store, ui) {
+                if (d.onlineAccepted >= NOTICE_VERSION) DictionaryDownloads.start(context, source, installed?.meta) else ui.notice = source.id
             }
         }
     }
@@ -446,7 +598,7 @@ private fun DownloadsSection(d: Dictionaries, store: DictionaryStore, ui: Dictio
 /** Draws one downloadable source: what it is, its state, and its actions (wrapping on narrow screens). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SourceRow(source: DictionarySource, installed: InstalledPack?, task: DictionaryDownloads.Task?, store: DictionaryStore, download: () -> Unit) {
+private fun SourceRow(source: DictionarySource, installed: InstalledPack?, task: DictionaryDownloads.Task?, store: DictionaryStore, ui: DictionaryUi, download: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val language = stringResource(R.string.dict_title_language)
@@ -455,19 +607,20 @@ private fun SourceRow(source: DictionarySource, installed: InstalledPack?, task:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(source.title(language), style = MaterialTheme.typography.bodyLarge)
-            Note(stringResource(R.string.dict_source_from, source.hosts.joinToString(", "), source.license, source.attribution))
-            Note(stringResource(if (source.checked) R.string.dict_source_checked else R.string.dict_source_unchecked))
-            if (source.lang != Lang.ZH) Note(stringResource(R.string.dict_not_used_note))
-            installed?.let { Note(stringResource(R.string.dict_pack_details, it.meta.version, it.count, it.meta.license, it.meta.attribution)) }
+            Text(source.title(language), Modifier.clickable { ui.details = source.id }, style = MaterialTheme.typography.titleMedium)
+            val size = if (installed != null) formatShortFileSize(context, installed.bytes)
+                else stringResource(R.string.packs_transfer, formatShortFileSize(context, source.downloadBytes))
+            Note(stringResource(source.lang.label) + " · " + size)
+            installed?.let { Note(stringResource(R.string.dict_jp_ref_pack_meta, it.count, it.meta.version)) }
             when (task) {
-                is DictionaryDownloads.Task.Running -> Note(progress(context, task.progress))
-                is DictionaryDownloads.Task.Done -> Note(pluralStringResource(R.plurals.dict_download_done, task.installed.count, task.installed.count))
+                is DictionaryDownloads.Task.Running -> PackProgress(task.progress)
+                is DictionaryDownloads.Task.Done -> if (installed == null) Note(pluralStringResource(R.plurals.dict_download_done, task.installed.count, task.installed.count))
                 is DictionaryDownloads.Task.Failed -> Text(stringResource(R.string.dict_download_failed, stringResource(task.problem.message)), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 DictionaryDownloads.Task.Cancelled -> Note(stringResource(R.string.dict_download_cancelled))
                 null -> {}
             }
             FlowRow {
+                TextButton(onClick = { ui.details = source.id }) { Text(stringResource(R.string.packs_details)) }
                 if (task is DictionaryDownloads.Task.Running) {
                     TextButton(onClick = { DictionaryDownloads.cancel(source.id) }) { Text(stringResource(R.string.dict_download_cancel)) }
                 } else {
@@ -476,13 +629,24 @@ private fun SourceRow(source: DictionarySource, installed: InstalledPack?, task:
                     }
                 }
                 if (installed != null && task !is DictionaryDownloads.Task.Running) {
-                    if (installed.hasPrevious) TextButton(onClick = { scope.launch { store.rollBackPack(source.id) } }) { Text(stringResource(R.string.dict_pack_rollback)) }
-                    TextButton(onClick = { scope.launch { store.uninstall(source.id) } }) { Text(stringResource(R.string.dict_pack_remove)) }
+                    if (installed.hasPrevious) TextButton(onClick = { scope.launch {
+                        if (store.rollBackPack(source.id)) { DictionaryDownloads.clear(source.id); DictionaryUpdates.clear(source.id) }
+                    } }) { Text(stringResource(R.string.dict_pack_rollback)) }
+                    TextButton(onClick = { ui.remove = source.id }) { Text(stringResource(R.string.dict_pack_remove)) }
                 }
             }
         }
         if (installed != null) Switch(installed.enabled, { on -> scope.launch { store.setPack(source.id, on) } })
     }
+}
+
+/** Shows the received bytes and the current conversion or installation step. */
+@Composable
+private fun PackProgress(p: Progress) {
+    Note(progress(LocalContext.current, p))
+    if (p.step == Progress.Step.DOWNLOAD && p.total > 0) {
+        LinearProgressIndicator(progress = { p.done.toFloat() / p.total }, modifier = Modifier.fillMaxWidth())
+    } else LinearProgressIndicator(Modifier.fillMaxWidth())
 }
 
 /** Says where a running download is. */
@@ -509,16 +673,25 @@ private fun NoticeDialog(sourceId: String, store: DictionaryStore, ui: Dictionar
     val scope = rememberCoroutineScope()
     val language = stringResource(R.string.dict_title_language)
     val hosts = (Sources.ALL.flatMap { it.hosts } + JpRefSources.ALL.flatMap { it.hosts }).distinct().joinToString(", ")
+    var auto by rememberSaveable(sourceId) { mutableStateOf(sourceId == ENABLE || store.state.value.updates.automatic) }
     AlertDialog(
         onDismissRequest = { ui.notice = null },
         title = { Text(stringResource(R.string.dict_notice_title)) },
-        text = { Text(stringResource(R.string.dict_notice_body, hosts)) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(stringResource(R.string.dict_notice_body, hosts))
+            SwitchRow(R.string.packs_auto, R.string.packs_auto_desc, auto) { auto = it }
+        } },
         confirmButton = {
             TextButton(onClick = {
                 scope.launch {
-                    if (store.acceptOnline(NOTICE_VERSION)) {
-                        Sources.of(sourceId)?.let { DictionaryDownloads.start(context, it) }
-                        JpRefSources.of(sourceId)?.let { JpRefDownloads.startDownload(context, it, language) }
+                    if (store.acceptOnline(NOTICE_VERSION, auto)) {
+                        DictionaryUpdates.schedule(context, store.state.value)
+                        if (sourceId == CHECK || sourceId == UPDATE) DictionaryUpdates.check(context, sourceId == UPDATE)
+                        Sources.of(sourceId)?.let { DictionaryDownloads.start(context, it, store.state.value.packs.firstOrNull { p -> p.meta.id == sourceId }?.meta) }
+                        JpRefSources.of(sourceId)?.let { source ->
+                            val previous = JpRefStore.get(context).state.value.packs.firstOrNull { it.id == sourceId || it.id == JpRefSources.alternative(sourceId) }
+                            JpRefDownloads.startDownload(context, source, language, previous)
+                        }
                     }
                     ui.notice = null
                 }
@@ -552,21 +725,45 @@ private fun JpRefDictionariesSection(d: Dictionaries, ui: DictionaryUi) {
 
     Section(stringResource(R.string.dict_jp_ref_title)) {
         Inset { Note(stringResource(R.string.dict_jp_ref_note)) }
-        if (jpState.packs.isEmpty()) {
+        if (ui.tab == 0 && jpState.packs.isEmpty()) {
             Inset { Note(stringResource(R.string.dict_jp_ref_installed_none)) }
-        } else {
+        } else if (ui.tab == 0) {
             jpState.packs.forEachIndexed { idx, pack ->
+                val source = JpRefSources.of(pack.id)
+                val title = source?.title(language) ?: pack.title
+                if (!(title + " " + source?.titles?.values.orEmpty().joinToString(" ") + " " + pack.attribution).contains(ui.search.trim(), true)) return@forEachIndexed
                 JpRefInstalledRow(
-                    pack = pack,
+                    pack = pack.copy(title = title),
+                    extra = {
+                        if (source != null) {
+                            TextButton(onClick = { ui.details = source.id }) { Text(stringResource(R.string.packs_details)) }
+                            val upgrading = source.id == JpRefSources.COMMON && tasks[JpRefSources.FULL] is JpRefDownloads.DownloadTask.Running
+                            val taskId = if (upgrading) JpRefSources.FULL else source.id
+                            val task = tasks[taskId]
+                            if (task is JpRefDownloads.DownloadTask.Running) {
+                                PackProgress(task.progress)
+                                TextButton(onClick = { JpRefDownloads.cancel(taskId) }) { Text(stringResource(R.string.dict_download_cancel)) }
+                            } else {
+                                if (source.id == JpRefSources.COMMON) TextButton(onClick = { ui.replaceEdition = JpRefSources.FULL }) {
+                                    Text(stringResource(R.string.packs_upgrade))
+                                }
+                                TextButton(onClick = {
+                                    if (d.onlineAccepted < NOTICE_VERSION) ui.notice = source.id
+                                    else JpRefDownloads.startDownload(context, source, language, pack)
+                                }) { Text(stringResource(R.string.dict_update)) }
+                                if (task is JpRefDownloads.DownloadTask.Failed) Note(stringResource(R.string.dict_download_failed, stringResource(task.problem.message)))
+                            }
+                        }
+                    },
                     canMoveUp = idx > 0,
                     canMoveDown = idx < jpState.packs.lastIndex,
                     onToggle = { on -> scope.launch { jpStore.setEnabled(pack.id, on) } },
                     onMove = { delta -> scope.launch { jpStore.move(pack.id, delta) } },
-                    onRemove = { scope.launch { jpStore.remove(pack.id) } },
+                    onRemove = { ui.remove = pack.id },
                 )
             }
         }
-        Inset {
+        if (ui.tab == 0) Inset {
             Note(stringResource(R.string.dict_jp_ref_import_note))
             OutlinedButton(
                 enabled = importState !is JpRefDownloads.ImportTask.Running && !jpState.readOnly,
@@ -585,15 +782,20 @@ private fun JpRefDictionariesSection(d: Dictionaries, ui: DictionaryUi) {
                 null -> {}
             }
         }
-        JpRefSources.ALL.forEach { source ->
+        if (ui.tab == 1) JpRefSources.ALL.forEach { source ->
             val installed = jpState.packs.firstOrNull { it.id == source.id }
+            if (installed != null || !source.titles.values.any { it.contains(ui.search.trim(), true) }) return@forEach
+            val alternative = JpRefSources.alternative(source.id)
+            val replaces = alternative != null && jpState.packs.any { it.id == alternative && it.sourceKind == "download" }
             JpRefSourceRow(
                 source = source,
-                installed = installed,
                 task = tasks[source.id],
                 language = language,
+                details = { ui.details = source.id },
+                replacing = replaces,
                 download = {
-                    if (d.onlineAccepted >= NOTICE_VERSION) {
+                    if (replaces) ui.replaceEdition = source.id
+                    else if (d.onlineAccepted >= NOTICE_VERSION) {
                         JpRefDownloads.startDownload(context, source, language)
                     } else {
                         ui.notice = source.id
@@ -609,6 +811,7 @@ private fun JpRefDictionariesSection(d: Dictionaries, ui: DictionaryUi) {
 @Composable
 private fun JpRefInstalledRow(
     pack: JpRefMeta,
+    extra: @Composable () -> Unit,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onToggle: (Boolean) -> Unit,
@@ -620,11 +823,13 @@ private fun JpRefInstalledRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(pack.title, style = MaterialTheme.typography.bodyLarge)
+            Text(pack.title, style = MaterialTheme.typography.titleMedium)
             Note(stringResource(R.string.dict_jp_ref_pack_meta, pack.entryCount, pack.version.ifEmpty { "—" }))
+            if (pack.bytes > 0) Note(formatShortFileSize(LocalContext.current, pack.bytes))
             val credit = listOf(pack.license, pack.attribution).filter { it.isNotEmpty() }.joinToString(" · ")
-            if (credit.isNotEmpty()) Note(credit)
+            if (pack.sourceKind != "download" && credit.isNotEmpty()) Note(credit)
             FlowRow {
+                extra()
                 if (canMoveUp) {
                     TextButton(onClick = { onMove(-1) }) { Text(stringResource(R.string.dict_jp_ref_move_up)) }
                 }
@@ -643,30 +848,23 @@ private fun JpRefInstalledRow(
 @Composable
 private fun JpRefSourceRow(
     source: JpRefSource,
-    installed: JpRefMeta?,
     task: JpRefDownloads.DownloadTask?,
     language: String,
+    details: () -> Unit,
+    replacing: Boolean,
     download: () -> Unit,
 ) {
-    val context = LocalContext.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = dimensionResource(R.dimen.settings_card_pad), vertical = dimensionResource(R.dimen.settings_row_pad)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(source.title(language), style = MaterialTheme.typography.bodyLarge)
-            Note(
-                stringResource(
-                    R.string.dict_jp_ref_source_meta,
-                    source.hosts.joinToString(", "),
-                    source.approxSize,
-                    source.license,
-                    source.attribution,
-                ),
-            )
-            Note(stringResource(R.string.dict_source_checked))
+            Text(source.title(language), Modifier.clickable(onClick = details), style = MaterialTheme.typography.titleMedium)
+            Note(source.approxSize + " · " + source.license)
+            if (replacing) Note(stringResource(R.string.packs_switch_hint))
+            if (source.id == JpRefSources.TOMOSHI) Note(stringResource(R.string.packs_tomoshi))
             when (task) {
-                is JpRefDownloads.DownloadTask.Running -> Note(progress(context, task.progress))
+                is JpRefDownloads.DownloadTask.Running -> PackProgress(task.progress)
                 is JpRefDownloads.DownloadTask.Done -> Note(stringResource(R.string.dict_jp_ref_done, task.meta.entryCount))
                 is JpRefDownloads.DownloadTask.Failed -> Text(
                     stringResource(R.string.dict_download_failed, stringResource(task.problem.message)),
@@ -677,11 +875,12 @@ private fun JpRefSourceRow(
                 null -> {}
             }
             FlowRow {
+                TextButton(onClick = details) { Text(stringResource(R.string.packs_details)) }
                 if (task is JpRefDownloads.DownloadTask.Running) {
                     TextButton(onClick = { JpRefDownloads.cancel(source.id) }) { Text(stringResource(R.string.dict_download_cancel)) }
                 } else {
                     TextButton(onClick = { JpRefDownloads.clear(source.id); download() }) {
-                        Text(stringResource(if (installed == null) R.string.dict_download else R.string.dict_update))
+                        Text(stringResource(R.string.dict_download))
                     }
                 }
             }
@@ -877,7 +1076,10 @@ private const val MAX_IMPORT = 16 * 1024 * 1024
  * The version of the download notice; raised when what it says changes (another host, another
  * kind of data), so the person is asked again.
  */
-private const val NOTICE_VERSION = 1
+private const val NOTICE_VERSION = DictionaryUpdates.NOTICE
+private const val CHECK = "check"
+private const val UPDATE = "update"
+private const val ENABLE = "enable"
 /** The shortest password protection accepts. */
 private const val MIN_PASSWORD = 6
 /** The prompt's asset name (app/build.gradle.kts, task llmPrompt). */

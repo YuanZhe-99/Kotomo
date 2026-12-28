@@ -1,6 +1,8 @@
 package com.yuanzhe.kotomo.dictionary
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +23,109 @@ class DictionaryStoreTest {
     private val dir get() = File(folder.root, "dictionaries")
     private val rime get() = File(folder.root, "rime")
     private fun store() = DictionaryStore(dir, rime, Dispatchers.Unconfined) { NOW }
+
+    /** T17: manual-only consent never enables a scheduled request. Unrelated settings do not rebuild tables. */
+    @Test
+    fun updatePolicyRequiresNewConsentAndPersistsWithoutChangingInputTables() = runBlocking {
+        val store = store()
+        assertTrue(store.load())
+        val generation = store.state.value.generation
+        val defaults = store.state.value.updates
+        assertTrue(defaults.automatic && defaults.unmetered && defaults.battery && defaults.storage)
+        assertFalse(defaults.permits("a", true, 0))
+        assertFalse(defaults.permits("a", true, 1))
+        assertTrue(store.acceptOnline(DictionaryUpdates.NOTICE, false))
+        assertFalse(store.state.value.updates.permits("a", true, DictionaryUpdates.NOTICE))
+        assertTrue(store.changeOptions { it.copy(automatic = true, days = 7, excluded = setOf("b")) })
+        assertEquals(generation, store.state.value.generation)
+        val d = this@DictionaryStoreTest.store().also { it.load() }.state.value
+        assertEquals(7, d.updates.days)
+        assertTrue(d.updates.permits("a", true, d.onlineAccepted))
+        assertFalse(d.updates.permits("a", false, d.onlineAccepted))
+        assertFalse(d.updates.permits("b", true, d.onlineAccepted))
+    }
+
+    /** T17: personal input is isolated from protected contexts and downloaded indexes honor switches. */
+    @Test
+    fun supplementalSuggestionsHonorPrivacyLanguageAndPackSwitches() = runBlocking {
+        val s = store()
+        val entry = Entry(Lang.JA, "枝豆", "えだまめ", 80, Source.MANUAL)
+        assertTrue(s.put(entry))
+        fun matches(index: InputWords, enabled: Boolean) = index.find("edamame", "えだまめ", true, true, false, false, enabled).map { it.text }
+        assertEquals(listOf(entry.text), matches(s.inputWords(), true))
+        assertTrue(matches(s.inputWords(), false).isEmpty())
+        val pack = PackInfo("en-ice-tech", mapOf("en" to "Tech"), Lang.EN, "tech", "GPL-3.0", "iDvel", "v1", true)
+        assertTrue(s.install(pack, sequenceOf(Entry(Lang.EN, "Edamame", null, 50, Source.DOWNLOAD))))
+        assertEquals(listOf("Edamame"), matches(s.inputWords(), false))
+        assertEquals("Edamame", s.inputWords().find("eda", "", true, false, false, false, false).single().text)
+        assertTrue(s.inputWords().find("ed", "", true, false, false, false, false).isEmpty())
+        assertTrue(s.inputWords().find("edo", "", true, false, false, false, false).isEmpty())
+        assertTrue(s.inputWords().find("edamame", "", false, true, false, false, false).isEmpty())
+        assertTrue(s.setPack(pack.id, false))
+        assertTrue(matches(s.inputWords(), false).isEmpty())
+        assertTrue(s.setSources(custom = false))
+        assertTrue(matches(s.inputWords(), true).isEmpty())
+    }
+    /** T17: untrusted imports cannot displace manual or downloaded words with the same reading. */
+    @Test
+    fun supplementalWordsKeepTheTrustOrder() = runBlocking {
+        val s = store()
+        val pack = PackInfo("test-ja", mapOf("en" to "Fixture"), Lang.JA, "test", "", "", "1", true)
+        val manual = Entry(Lang.JA, "橋", "はし", 1, Source.MANUAL)
+        assertTrue(s.put(manual))
+        assertTrue(s.put(manual.copy(text = "箸", source = Source.IMPORT, weight = 100)))
+        assertTrue(s.install(pack, sequenceOf(manual.copy(text = "端", source = Source.DOWNLOAD))))
+        val words = s.inputWords()
+        assertEquals(listOf("橋", "端", "箸"), words.find("hashi", "はし", false, true, false, false, true).map { it.text })
+        assertEquals("端", words.find("hashi", "はし", false, true, false, false, false).single().text)
+    }
+
+    /** T17: JMnedict aliases follow their individual switches, independently of kana input. */
+    @Test
+    fun nameAliasesRequireTheCorrespondingConversionDirection() = runBlocking {
+        val source = Sources.of("ja-names")!!
+        val pack = PackInfo(source.id, source.titles, source.lang, source.category, source.license, source.attribution, "1", true)
+        val entry = Entry(Lang.JA, "東京", "とうきょう", 50, Source.DOWNLOAD)
+        val aliases = folder.newFile("aliases.tsv").apply { writeText("etokyo\t東京\tとうきょう\npdongjing\t東京\tとうきょう\n") }
+        val store = store()
+        assertTrue(store.install(pack, sequenceOf(entry), aliases))
+        val index = store.inputWords()
+        fun lookup(raw: String, pinyin: Boolean, english: Boolean) = index.find(raw, "", false, false, pinyin, english, false)
+        assertEquals(entry.text, lookup("Tokyo", false, true).single().text)
+        assertEquals(entry.reading, lookup("dongjing", true, false).single().reading)
+        assertTrue(lookup("tokyo", true, false).isEmpty())
+        assertTrue(lookup("dongjing", false, true).isEmpty())
+        assertTrue(lookup("toky", true, true).isEmpty())
+        assertTrue(store.setPack(pack.id, false))
+        assertTrue(store.inputWords().find("tokyo", entry.reading!!, true, true, true, true, true).isEmpty())
+    }
+
+    /** T17: cancellation in the final batch leaves the active version and no staging files. */
+    @Test
+    fun interruptedInstallPreservesTheActivePack() = runBlocking {
+        val s = store()
+        val pack = PackInfo("test", mapOf("en" to "Fixture"), Lang.EN, "test", "", "", "1", true)
+        val entry = Entry(Lang.EN, "Edamame", null, 50, Source.DOWNLOAD)
+        assertTrue(s.install(pack, sequenceOf(entry)))
+        val original = s.state.value.packs.single()
+        assertTrue(original.bytes > 0)
+        val task = launch {
+            val job = this
+            s.install(pack.copy(version = "2"), sequence {
+                yield(entry.copy(text = "Other"))
+                job.cancel()
+            }, replacing = original.meta)
+        }
+        task.join()
+        assertTrue(task.isCancelled)
+        assertFalse(File(dir, "packs/test.new").exists())
+        assertTrue(s.load())
+        assertEquals(original, s.state.value.packs.single())
+        assertTrue(s.uninstall(pack.id))
+        assertFalse(s.install(pack.copy(version = "2"), sequenceOf(entry), replacing = original.meta))
+        assertTrue(s.state.value.packs.isEmpty())
+    }
+
     private fun table(name: String) = File(rime, name).readText()
 
     private val manual = Entry(Lang.ZH, "考拓莫", "kao tuo mo", 90, Source.MANUAL)
@@ -46,9 +151,9 @@ class DictionaryStoreTest {
         // Untrusted entries rank low: only the quality −1 table, never the hand-added one.
         assertEquals("泥好\tnihao\t40\n尼好\tnihao\t20\n", table(DictionaryFormat.LOW_TABLE))
         assertEquals("", table(DictionaryFormat.PACKS_TABLE))
-        // Japanese is stored but not used yet.
+        // Japanese entries stay outside the Chinese tables.
         assertTrue(japanese in s.state.value.entries)
-        assertFalse(japanese.used)
+        assertEquals(null, japanese.rimeCode)
     }
 
     @Test

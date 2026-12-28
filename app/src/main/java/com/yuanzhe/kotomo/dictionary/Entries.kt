@@ -44,13 +44,6 @@ data class Entry(
     /** Identifies the entry for duplicates and conflicts: the same word with the same reading. */
     val key: Triple<Lang, String, String?> get() = Triple(lang, text, reading)
 
-    /**
-     * Whether the keyboard uses the entry today: Chinese only. Japanese and English entries are
-     * stored and shown as not used yet until Mozc's user dictionary and the English engine read
-     * them (PLAN §10.5).
-     */
-    val used: Boolean get() = lang == Lang.ZH
-
     /** The pinyin as librime's tables want it: the syllables without spaces (Chinese only). */
     val rimeCode: String? get() = if (lang == Lang.ZH) reading?.replace(" ", "") else null
 }
@@ -223,14 +216,13 @@ object Weights {
      */
     fun scale(raw: List<Double?>, generated: Boolean): List<Int> {
         val max = raw.filterNotNull().maxOrNull() ?: 0.0
-        return raw.map { w ->
-            val scaled = when {
-                w == null -> DEFAULT.toDouble()
-                max > MAX -> MAX * kotlin.math.ln(1 + w) / kotlin.math.ln(1 + max)
-                else -> w
-            }
-            val clamped = kotlin.math.round(scaled).toInt().coerceIn(0, MAX)
-            if (generated) minOf(clamped, GENERATED_MAX) else clamped
-        }
+        return raw.map { w -> scaleOne(w, max).coerceAtMost(if (generated) GENERATED_MAX else MAX) }
     }
+
+    /** Scales one validated frequency using the maximum from the complete input. */
+    fun scaleOne(value: Double?, max: Double): Int = when {
+        value == null -> DEFAULT
+        max > MAX -> kotlin.math.round(MAX * kotlin.math.ln(1 + value) / kotlin.math.ln(1 + max)).toInt()
+        else -> kotlin.math.round(value).toInt()
+    }.coerceIn(0, MAX)
 }

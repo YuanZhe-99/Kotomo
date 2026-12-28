@@ -96,6 +96,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.yuanzhe.kotomo.R
 import com.yuanzhe.kotomo.dictionary.DictionaryStore
+import com.yuanzhe.kotomo.dictionary.InputWords
 import com.yuanzhe.kotomo.dictionary.JpRefStore
 import com.yuanzhe.kotomo.engine.Core
 import com.yuanzhe.kotomo.engine.English
@@ -274,6 +275,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var rimeAsked = 0
     private var rimeAnswered = 0
     private var candidates = emptyList<String>()
+    private var inputWords: InputWords? = null
+    private var extraSuggestions: Job? = null
+    private var matchedWords = emptyMap<String, InputWords.Hit>()
+    private var matchedInput = ""
     private var generation = 0
     /** Main thread: the emoji index (loaded off the main thread at start), for emoji suggestions. */
     private var emojiIndex: EmojiIndex? = null
@@ -675,8 +680,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 DictionaryStore.get(this@KotomoService).state.map { it.generation }.distinctUntilChanged()
                     .collect {
                         if (it > 0) {
+                            extraSuggestions?.cancel()
+                            inputWords = null
+                            matchedWords = emptyMap()
                             applyEngineSettings()
                             store.loaded.value?.let { s -> syncRimeBuild(s.chineseFuzzy, s.doublePinyin, s.chineseKeyCorrection) }
+                            val dictionaries = DictionaryStore.get(this@KotomoService)
+                            val updated = dictionaries.inputWords()
+                            if (dictionaries.state.value.generation == it) inputWords = updated.takeUnless { index -> index.empty }
                         }
                     }
             }
@@ -1428,7 +1439,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         focusPiece: Piece? = null,
     ) {
         val token = ++detailsToken
-        val reading = if (candidate != null && !emoji && candidate.target == Lang.JAPANESE) {
+        val extra = matchedWords[text]?.takeIf { matchedInput == composing.toString() && candidate == null && !emoji }
+        val reading = if (extra != null) extra.reading else if (candidate != null && !emoji && candidate.target == Lang.JAPANESE) {
             candidate.pieces.joinToString("") { it.reading }
         } else {
             ""
@@ -1437,6 +1449,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val source = getString(
             when {
                 emoji -> R.string.source_emoji
+                extra != null -> if (extra.reading.isEmpty()) R.string.source_english else R.string.source_japanese
                 candidate == null -> R.string.source_typed
                 shared -> R.string.source_shared_zh_ja
                 candidate.crossLanguage -> R.string.source_cross_language
@@ -1472,13 +1485,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 ?: listOf(text to reading),
             isEmoji = emoji,
             isMixed = true,
-            mixedTarget = candidate?.target,
+            mixedTarget = candidate?.target ?: extra?.let { if (it.reading.isEmpty()) Lang.ENGLISH else Lang.JAPANESE },
             mixedLastTyped = candidate?.pieces?.lastOrNull()?.typed,
             chineseSwitch = zhSwitchSurface,
         )
-        val hasJapaneseCandidate = candidate != null &&
+        val hasJapaneseCandidate = (candidate != null || extra?.reading?.isNotEmpty() == true) &&
             JapaneseResolver.isJapaneseCandidate(prelimInfo) &&
-            (reading.isNotEmpty() || candidate.pieces.size > 1 || focusPiece != null || candidate.target == Lang.JAPANESE)
+            (reading.isNotEmpty() || (candidate?.pieces?.size ?: 0) > 1 || focusPiece != null || candidate?.target == Lang.JAPANESE)
         if (!hasJapaneseCandidate) {
             detailsBar.show(fallbackState)
             updateHeaderVisibility()
@@ -1491,7 +1504,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         } else {
             { chosenText, _ -> commitMixedLiteral(chosenText) }
         }
-        val onSwitchChinese: (() -> Unit)? = zhSwitchSurface?.let { zh ->
+        val onSwitchChinese: (() -> Unit)? = if (candidate == null) null else zhSwitchSurface?.let { zh ->
             { applyMixedScriptSwitch(zh, Lang.CHINESE, candidate, focusPiece) }
         }
         resolveAndOpenJapanese(
@@ -1500,7 +1513,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             fallback = fallbackState,
             returnToSegments = returnToSegments,
             mixedRaw = raw,
-            mixedPiecesForReading = candidate.pieces,
+            mixedPiecesForReading = candidate?.pieces.orEmpty(),
             onPick = onPick,
             onSwitchChinese = onSwitchChinese,
         )
@@ -3207,6 +3220,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun pick(index: Int, explicit: Boolean = true) {
         if (mixedAwaiting) return
+        if (matchedWords.isNotEmpty() && candidates.getOrNull(index) in matchedWords && matchedInput != composing.toString()) return
         leaveChosen(false)
         aiUndo?.let { return undoAi(it) }
         if (emojiSearch != null) return pickFound(index)
@@ -3215,6 +3229,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             // as typed (negative markers) replace the composition directly, below.
             val at = mixedIndexes.getOrNull(index)
             val text = candidates.getOrNull(index) ?: return
+            matchedWords[text]?.let { return commitMixedLiteral(text, if (it.reading.isEmpty()) Lang.ENGLISH else Lang.JAPANESE) }
             if (at != null && at >= 0) {
                 // The list on screen may be one key behind while the engine answers; a tap then
                 // waits for the list of what is typed now rather than commit an older reading.
@@ -3341,6 +3356,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun refresh(downTime: Long) {
         if (!::keyboard.isInitialized) return
+        extraSuggestions?.cancel()
+        if (composing.isEmpty() || mode != Mode.MIXED || direct) matchedWords = emptyMap()
         // Whatever redraws the candidates ends the space key's choice: its list is gone.
         leaveChosen(true)
         val pad = field == Field.PHONE || field == Field.NUMBER || field == Field.DATETIME
@@ -3625,6 +3642,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             rawEntries
         }
         val entries = Regional.promote(rerankedEntries, regionalWords) { it >= 0 }
+        matchedWords = emptyMap()
         mixedIndexes = entries.map { it.second }
         candidates = entries.map { it.first }
         val readings = mixedReadings()
@@ -3639,6 +3657,46 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         mixedFocus = mixedFocus?.takeIf { open && it in mixedPieces().indices }
         updateSegmentPanel()
         if (mixedFocus != null) focusSegment(mixedFocus)
+        if (snapshot != null && mixedFocus == null && snapshot.candidates.firstOrNull()?.pieces?.none { it.locked } == true) {
+            val kana = snapshot.candidates.firstOrNull { it.target == Lang.JAPANESE && it.sentence && it.pieces.all { part -> part.origin == com.yuanzhe.kotomo.engine.Origin.MOZC } }
+                ?.pieces?.joinToString("") { it.reading }.orEmpty()
+            suggestInputWords(raw, kana, readings, tags)
+        }
+    }
+
+    /** Appends local dictionary hits only to the exact field, composition and native list that requested them. */
+    private fun suggestInputWords(raw: String, kana: String, notes: List<String>, tags: List<String> = emptyList()) {
+        extraSuggestions?.cancel()
+        val dictionary = inputWords ?: return
+        if (direct || raw.isBlank() || locked || emojiSearch != null) return
+        val original = candidates
+        val serial = fieldSerial
+        val gen = generation
+        val currentMode = mode
+        val personal = mayPersonalize
+        val cross = if (mode == Mode.JAPANESE) settings.japanese else settings.mixed.cross
+        val allowNames = mode != Mode.ENGLISH
+        val english = mode != Mode.JAPANESE && settings.englishSuggestions
+        extraSuggestions = lifecycleScope.launch {
+            val hits = withContext(Dispatchers.IO) {
+                dictionary.find(raw, kana, english, allowNames, allowNames && cross.pinyinToKanji, allowNames && cross.englishToKanji, personal)
+            }.filter { it.text !in original && it.text.codePoints().allMatch { cp -> !Character.isIdeographic(cp) || canDraw(cp) } }
+            if (hits.isEmpty() || dictionary !== inputWords || gen != generation || serial != fieldSerial || mode != currentMode ||
+                direct || locked || mayPersonalize != personal || original !== candidates || raw != composing.toString() || spaceFocus != null) return@launch
+            matchedInput = raw
+            matchedWords = hits.associateBy { it.text }
+            candidates = original + hits.map { it.text }
+            if (mode == Mode.MIXED) mixedIndexes = mixedIndexes + List(hits.size) { -1 }
+            if (mode == Mode.JAPANESE) japaneseCandidates = japaneseCandidates + hits.map { Candidates.Japanese(it.text, it.reading) }
+            val readings = if (cross.readings) List(original.size) { notes.getOrNull(it).orEmpty() } + hits.map { it.reading } else notes
+            val badges = if (mode == Mode.MIXED && settings.mixed.languageTags) tags + hits.map {
+                langBadge(if (it.reading.isEmpty()) Lang.ENGLISH else Lang.JAPANESE, false)
+            } else tags
+            candidateBar.show(candidates, 0, readings, badges)
+            shownCandidates.value = candidates
+            shownTags.value = badges
+            if (mode == Mode.MIXED || mode == Mode.JAPANESE) updateSegmentPanel()
+        }
     }
 
     /** The pieces of the first displayed Mixed candidate, which the segment strip and panel show as chips. */
@@ -4086,6 +4144,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
         candidateBar.show(candidates, 0, readings)
         shownCandidates.value = candidates
+        if (!chosen) suggestInputWords(typed, reading, readings)
         updateSegmentPanel()
     }
 
@@ -4196,8 +4255,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     subtitle = "",
                     groupTitle = "",
                     wholeCandidates = sentences.map { it.first },
-                    wholeTags = if (!showBadges) emptyList() else sentences.map { (_, i) ->
-                        mixedSnapshot?.candidates?.getOrNull(i)?.let { langBadge(it.target, isSharedZhJa(it)) }.orEmpty()
+                    wholeTags = if (!showBadges) emptyList() else sentences.map { (text, i) ->
+                        mixedSnapshot?.candidates?.getOrNull(i)?.let { langBadge(it.target, isSharedZhJa(it)) }
+                            ?: matchedWords[text]?.let { langBadge(if (it.reading.isEmpty()) Lang.ENGLISH else Lang.JAPANESE, false) }.orEmpty()
                     },
                     shorter = false,
                     longer = pieces.any { it.locked },
@@ -4488,10 +4548,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /**
      * Lists the whole-sentence candidates of the Mixed segment panel: the snapshot's, each with
-     * its index there, without those the font cannot draw (A11).
+     * its index there, followed by supplemental hits with no native index (A11).
      */
-    private fun mixedSentences(): List<Pair<String, Int>> =
-        Candidates.drawable(mixedSnapshot?.candidates.orEmpty().mapIndexed { i, c -> c.text to i }, ::canDraw)
+    private fun mixedSentences(): List<Pair<String, Int>> {
+        val native = Candidates.drawable(mixedSnapshot?.candidates.orEmpty().mapIndexed { i, c -> c.text to i }, ::canDraw)
+        if (matchedWords.isEmpty() || matchedInput != composing.toString()) return native
+        return native + matchedWords.keys.filter { word -> native.none { it.first == word } }.map { it to -1 }
+    }
 
     /**
      * Chooses candidate [index] of the Mixed segment panel: for the whole sentence it commits;
@@ -4503,6 +4566,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             val (text, at) = mixedSentences().getOrNull(index) ?: return
             val snap = mixedSnapshot
             if (snap?.input != composing.toString()) return
+            if (at < 0) {
+                val hit = matchedWords[text] ?: return
+                return commitMixedLiteral(text, if (hit.reading.isEmpty()) Lang.ENGLISH else Lang.JAPANESE)
+            }
             val prefix = snap.candidates.getOrNull(at)?.let { !it.sentence && it.pieces.isNotEmpty() } == true
             if (!prefix) showKeyboard()
             return commitMixed(at, text, stage = snap.stage, shownGen = snap.generation)
@@ -4838,6 +4905,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /** Clears per-field undo, cached Mixed snapshot, and native context/undo on the engine thread. */
     private fun resetFieldState() {
+        extraSuggestions?.cancel()
+        matchedWords = emptyMap()
+        matchedInput = ""
         mixedUndo = null
         mixedLearned = null
         aiUndo = null
@@ -4975,6 +5045,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 candidates = withEmoji(rerankedEng, typed)
                 candidateBar.show(candidates, 0)
                 shownCandidates.value = candidates
+                suggestInputWords(typed, "", emptyList())
             }
         }
     }

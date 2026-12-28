@@ -11,6 +11,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.yuanzhe.kotomo.dictionary.DictionaryStore
+import com.yuanzhe.kotomo.dictionary.Entry
+import com.yuanzhe.kotomo.dictionary.Lang as PackLang
+import com.yuanzhe.kotomo.dictionary.PackInfo
+import com.yuanzhe.kotomo.dictionary.Source
 import com.yuanzhe.kotomo.fieldtest.FieldTestActivity
 import com.yuanzhe.kotomo.settings.EnterKey
 import com.yuanzhe.kotomo.settings.OneHanded
@@ -176,6 +181,42 @@ class FieldTypingTest {
                     assertEquals("你好", read(scenario))
                 }
             }
+        }
+    }
+
+    /** T17: commits real supplemental index hits through the expanded English, Japanese and Mixed panels. */
+    @Test
+    fun supplementalPacksReachTheEditor() {
+        val store = DictionaryStore.get(instrumentation.targetContext)
+        val packs = listOf(
+            Entry(PackLang.EN, "QzxvTool", null, 80, Source.DOWNLOAD),
+            Entry(PackLang.JA, "言友丸", "こともまる", 80, Source.DOWNLOAD),
+        )
+        val installed = mutableListOf<String>()
+        try {
+            runBlocking {
+                assertTrue(store.load())
+                for (entry in packs) {
+                    val id = "field-test-${entry.lang.code}"
+                    check(store.state.value.packs.none { it.meta.id == id })
+                    val pack = PackInfo(id, mapOf("en" to "Fixture"), entry.lang, "test", "", "", "1", true)
+                    assertTrue(store.install(pack, sequenceOf(entry)))
+                    installed += id
+                }
+            }
+            withSettings({ it.copy(englishAutoCapitalize = false, englishSuggestions = true, japaneseFlick = false) }) {
+                for (mode in listOf(Mode.ENGLISH, Mode.JAPANESE, Mode.MIXED)) inMode(mode) {
+                    val japanese = mode == Mode.JAPANESE
+                    val word = if (japanese) packs.last().text else packs.first().text
+                    expanded(if (japanese) "kotomomaru" else "qzxv") { scenario ->
+                        pickExpanded(word)
+                        assertEquals(if (mode == Mode.ENGLISH) "$word " else word, read(scenario))
+                        assertFalse(composing(scenario))
+                    }
+                }
+            }
+        } finally {
+            runBlocking { installed.forEach { store.uninstall(it) } }
         }
     }
 
