@@ -25,8 +25,8 @@ android {
         applicationId = "com.yuanzhe.kotomo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 15
-        versionName = "0.3.2"
+        versionCode = 16
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

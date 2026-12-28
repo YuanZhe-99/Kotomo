@@ -1,5 +1,14 @@
 # 版本历史
 
+## 0.4.0 (2026-12-28)
+
+- 在设置中调整布局、手势、主题和表情时可以直接试按键盘。Expressive 键帽、对齐的中文九键与日语假名键、上下排列的候选和读音都与实际键盘共用布局。可以按名称搜索设置页面，在生词本中查看收藏的日语词汇。
+- 长按日语候选即可查读音和释义。动词的词典、活用与句式集中在同一行切换，优先显示当前读音专属的释义。复制敏感内容会关闭旧的快捷粘贴提示，检查语音模型前也能看到麦克风授权入口。
+- 可按语言或名称查找已安装与可下载的词库。自动更新默认选中，确认联网说明后才会执行。切换 JMdict 版本会沿用原词典的优先级和启用状态，新索引可用后才替换旧版。
+- 新增万象、白霜、雾凇生僻字、维基百科、维基词典、SCOWL、Sudachi、日本铁路站名、mozcdic-ut 与 JMnedict 跨语言专名等可下载词库。查词新增 KANJIDIC2、Kanjium、Kaikki 和 Tomoshi。英语和日语扩展词库与个人词条参与候选，大词库在磁盘上分批排序。
+- CC-CEDICT 更新至 `2026-12-28T09:15:13Z`。新增 Apache Commons Compress `1.28.0`、Commons IO `2.22.0` 与 zstd-jni `1.6.0-3`。来源和校验值见[第三方清单](third-party.md)与 `build-lock.json`。
+- **已核对，未变化。** librime `1.19.0`、Mozc `3.35.6354`、OpenCC `1.4.2`、HeliBoard `4.2`、LevelDB `1.23`、marisa-trie `0.3.1`、yaml-cpp `0.9.0`、Boost `1.93.0`、Bazelisk `1.31.0`、Gradle `9.9.4`、AGP `9.5.3`、Kotlin `2.5.0`、NDK `30.0.16248370`、SDK `37.2`（目标 `37`）、Compose BOM `2026.12.00`、`gradle/libs.versions.toml` 中的 AndroidX 与 ML Kit、JMdict `3.6.2+20261221203755`、Unicode/Unihan/Emoji `18.0`、CLDR `49.1.0`、Rime 方案与数据、雾凇 `2026.06.30`、白霜 `1.0.6`、zhwiki `0.3.1`、THUOCL、SudachiDict `20261015`、NEologd、mozcdic-ut `2026-12-16`、SCOWLv2 `2026.02.25`、Noto Emoji `2026-09-24`、Twemoji `17.0.3`、AOSP dicttool 和 Leipzig/AOSP 英语词表。
+
 ## 0.3.2 (2026-12-27)
 
 - 修复手机与虚拟显示器切换时 Android 重建输入法引发的原生引擎崩溃。反复绑定服务时也会复用同一个后台词库部署任务。

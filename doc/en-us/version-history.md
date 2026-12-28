@@ -1,5 +1,14 @@
 # Version history
 
+## 0.4.0 (2026-12-28)
+
+- Try the actual key layout in Settings while adjusting layout, gestures, themes and emoji. Expressive key shapes, aligned Chinese and Japanese keypads and stacked readings share the same geometry as the preview. Search Settings by page name and find Japanese bookmarks in Saved words.
+- Long-press a Japanese candidate to inspect readings and meanings. Verbs have a single row of dictionary, conjugation and grammar tabs. Reading-specific meanings appear first. Sensitive copies dismiss older quick-paste offers, and the microphone permission control stays available before checking voice models.
+- Search installed and available dictionaries by language or name. Automatic updates are selected by default and require approval of the network notice. Replacing a JMdict edition preserves its priority and enabled state until the new index is ready.
+- Download optional Wanxiang, rime-frost, rime-ice rare characters, Wikipedia, Wiktionary, SCOWL, Sudachi, MLIT railway, mozcdic-ut and multilingual JMnedict vocabulary. KANJIDIC2, Kanjium, Kaikki and Tomoshi add reference layers. English and Japanese input packs and personal entries extend native suggestions. Large conversions use sorted runs on disk.
+- Updated CC-CEDICT to `2026-12-28T09:15:13Z`. Added Apache Commons Compress `1.28.0`, Commons IO `2.22.0` and zstd-jni `1.6.0-3`. The [source inventory](third-party.md) and `build-lock.json` identify the data and hashes.
+- **Checked, unchanged.** librime `1.19.0`, Mozc `3.35.6354`, OpenCC `1.4.2`, HeliBoard `4.2`, LevelDB `1.23`, marisa-trie `0.3.1`, yaml-cpp `0.9.0`, Boost `1.93.0`, Bazelisk `1.31.0`, Gradle `9.9.4`, AGP `9.5.3`, Kotlin `2.5.0`, NDK `30.0.16248370`, SDK `37.2` (target `37`), Compose BOM `2026.12.00`, AndroidX and ML Kit versions in `gradle/libs.versions.toml`, JMdict `3.6.2+20261221203755`, Unicode/Unihan/Emoji `18.0`, CLDR `49.1.0`, Rime schemas and data, rime-ice `2026.06.30`, rime-frost `1.0.6`, zhwiki `0.3.1`, THUOCL, SudachiDict `20261015`, NEologd, mozcdic-ut `2026-12-16`, SCOWLv2 `2026.02.25`, Noto Emoji `2026-09-24`, Twemoji `17.0.3`, AOSP dicttool and the Leipzig/AOSP word list.
+
 ## 0.3.2 (2026-12-27)
 
 - Fixed a native engine crash when Android recreates the keyboard while switching between a phone and a virtual display. Repeated service bindings also share one background dictionary deployment.
