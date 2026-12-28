@@ -373,7 +373,7 @@ class ClipboardHistory internal constructor(
     ): Copied? {
         if (clip == null || clip.itemCount == 0) return null
         val description = clip.description
-        if (description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true) return null
+        if (sensitive(clip)) return null
         val timestamp = description?.timestamp ?: 0L
         val item = clip.getItemAt(0)
         val uri = item.uri
@@ -878,6 +878,9 @@ class ClipboardHistory internal constructor(
     companion object {
         /** The extra that marks a sensitive clip (`ClipDescription.EXTRA_IS_SENSITIVE`, API 33; apps set it earlier too). */
         private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+
+        /** Checks the sensitivity flag without opening a URI or inspecting any clip item. */
+        internal fun sensitive(clip: ClipData) = clip.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true
         /** Unpinned items kept at most. */
         const val MAX_ITEMS = 200
         /** Unpinned image clips kept at most. */

@@ -207,6 +207,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private lateinit var clipboard: ClipboardManager
     private lateinit var history: ClipboardHistory
     private val quickPaste = QuickPaste()
+    private var clipGeneration = 0L
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { onClip() }
     /** Hides the strip when the offer runs out; one pending at a time. */
     private val quickStripTimeout = Runnable { updateQuickStrip() }
@@ -1022,14 +1023,23 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun onClip() {
         if (!::history.isInitialized) return
+        val clip = clipboard.primaryClip
+        if (clip == null || ClipboardHistory.sensitive(clip)) {
+            // An earlier async image cannot revive quick paste after a sensitive copy or a clear.
+            clipGeneration++
+            quickPaste.done()
+            updateQuickStrip()
+            return
+        }
+        val generationAtCopy = ++clipGeneration
         val allowed = ClipboardHistory.allowedIn(currentInputEditorInfo, settings.copy(incognito = incognito))
         val copied = history.onPrimaryClip(
-            clipboard.primaryClip,
+            clip,
             allowed,
             contentResolver,
             onImage = { offered ->
                 main.post {
-                    if (settings.clipboard.quickPaste && clipboardAllowedHere()) {
+                    if (generationAtCopy == clipGeneration && settings.clipboard.quickPaste && clipboardAllowedHere()) {
                         quickPaste.offer(offered)
                         updateQuickStrip()
                     }

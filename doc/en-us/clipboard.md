@@ -89,4 +89,4 @@ per record:
 ## Privacy
 
 - Copied text and images are never logged, transmitted over the network, included in `.kbak` backups or WebDAV sync, or fed into language-model learning.
-- Sensitive fields, sensitive clips (`EXTRA_IS_SENSITIVE`), per-app exclusions, and incognito mode suppress both disk recording and quick-paste offers.
+- Sensitive fields, sensitive clips (`EXTRA_IS_SENSITIVE`), per-app exclusions, and incognito mode suppress both disk recording and quick-paste offers. Clearing the clipboard or copying a sensitive item dismisses any older offer and prevents a pending image from bringing it back.
