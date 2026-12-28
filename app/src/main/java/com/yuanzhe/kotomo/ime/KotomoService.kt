@@ -1602,7 +1602,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (locked) return null
         val existing = vocabStore
         if (existing != null) return existing
-        val created = VocabStore(File(filesDir, "keyboard/vocab.json"))
+        val created = VocabStore.get(this)
         vocabStore = created
         savedVocabState.value = created.items.value
         vocabWatchJob?.cancel()
@@ -2542,7 +2542,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         vocabWatchJob?.cancel()
         speakerWatchJob?.cancel()
         japaneseSpeaker?.shutdown()
-        vocabStore?.close()
+        vocabStore = null
         unregisterReceiver(deployDone)
         if (locked) unregisterReceiver(unlocked)
         clipboard.removePrimaryClipChangedListener(clipListener)

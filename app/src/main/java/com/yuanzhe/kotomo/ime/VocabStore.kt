@@ -95,6 +95,15 @@ class VocabStore(
     private val file: File,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
+    companion object {
+        @Volatile private var shared: VocabStore? = null
+
+        /** Shares a single writer between Settings and every unlocked keyboard display. */
+        fun get(context: android.content.Context): VocabStore = shared ?: synchronized(this) {
+            shared ?: VocabStore(File(context.applicationContext.filesDir, "keyboard/vocab.json")).also { shared = it }
+        }
+    }
+
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "kotomo-vocab").apply { isDaemon = true }
     }

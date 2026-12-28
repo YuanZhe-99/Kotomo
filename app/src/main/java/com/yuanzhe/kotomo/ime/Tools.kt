@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -124,14 +126,15 @@ fun ToolGrid(tools: List<Tool>, onTool: (Tool) -> Unit) {
 private fun ToolButton(tool: Tool, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(kbColor(R.color.kb_key))
+            .clip(RoundedCornerShape(dimensionResource(R.dimen.settings_preview_radius)))
             .clickable(onClick = onClick)
             .semantics { role = Role.Button }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(painterResource(tool.icon), contentDescription = null, colorFilter = ColorFilter.tint(kbColor(R.color.kb_ink)))
+        Image(painterResource(tool.icon), contentDescription = null, colorFilter = ColorFilter.tint(kbColor(R.color.kb_ink)),
+            modifier = Modifier.clip(CircleShape).background(kbColor(R.color.kb_key))
+                .padding(horizontal = dimensionResource(R.dimen.settings_card_pad), vertical = dimensionResource(R.dimen.settings_group_gap)))
         // Shrinks rather than cuts the label off at large font scales.
         Text(
             stringResource(tool.label), color = kbColor(R.color.kb_ink), textAlign = TextAlign.Center, maxLines = 1,

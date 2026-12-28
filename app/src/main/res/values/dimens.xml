@@ -175,6 +175,8 @@
     <dimen name="settings_preview_emoji">26sp</dimen>
     <dimen name="settings_preview_cell">40dp</dimen>
     <dimen name="settings_segment_inset">3dp</dimen>
+    <dimen name="settings_palette_width">40dp</dimen>
+    <dimen name="settings_palette_height">25dp</dimen>
     <dimen name="settings_card_pad">16dp</dimen>
     <dimen name="settings_card_gap">12dp</dimen>
     <!-- A setup step's text keeps at least this width; past it the button wraps under the text. -->

@@ -292,6 +292,10 @@
     <string name="use_thuocl">中国語の分野別語彙（IT、医学、法律、金融など）</string>
     <string name="use_zhwiki">中国語のネットスラング</string>
     <string name="note_download">求めたときだけ提供元からダウンロードし、この端末で変換します。アプリには含まれていません。</string>
+    <string name="page_vocabulary">単語帳</string>
+    <string name="vocabulary_note">日本語の候補を長押しして星をタップすると、ここに保存されます。</string>
+    <string name="vocabulary_more">さらに表示</string>
+    <string name="settings_search">設定を検索</string>
     <string name="note_thuocl_cite">Han Shiyi, Zhang Yuhui, Ma Yunshan, Tu Cunchao, Guo Zhipeng, Liu Zhiyuan, Sun Maosong. THUOCL: Tsinghua Open Chinese Lexicon. Tsinghua University, 2016.</string>
     <string name="design_madamada">マダマダ（Madamada）</string>
     <string name="design_madamada_desc">中国語ピンインから日本語の漢字、英語からカタカナを直接入力；ピンイン、英語、ローマ字の混在した連続入力；文全体の変換；候補の読み表示；動詞の活用と敬語；分類された日本語辞書；自動単語帳；都市のテーマ</string>

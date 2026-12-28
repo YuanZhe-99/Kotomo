@@ -79,6 +79,8 @@ Long-press any candidate carrying the `中日` badge (or any Chinese/Japanese Ha
 
 ### Japanese Dictionary, Pitch Accent, Forms, and Patterns
 
+Use **Search settings** to find a page by name. Open **Saved words** to search bookmarked Japanese words by spelling, reading or meaning. Tap a saved word's star to remove it. The list and the keyboard share the same local vocabulary book.
+
 Long-pressing a Japanese word or conjugable sentence in Japanese or Mixed mode opens the full-height Japanese inspection panel without shifting keyboard height:
 
 - **Dictionary (`Dict`)**: Shows part of speech, transitivity, multi-reading selector pills (`いく` / `ゆく`), NHK-aligned mora pitch-accent contour diagrams (`⓪`, `①`, `②…`), numbered Chinese and English senses, offline **`ja-JP` audio playback** (speaker icon), a **Bookmark** star (saved locally to your vocabulary book), a **Base / Form** query toggle, and — when Writing Help is enabled — an **AI Explain** button.

@@ -43,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -121,6 +122,7 @@ internal enum class Page(@StringRes val title: Int) {
     THEMES(R.string.page_themes),
     LANGUAGE(R.string.page_language),
     DICTIONARIES(R.string.page_dictionaries),
+    VOCABULARY(R.string.page_vocabulary),
     BACKUP(R.string.page_backup),
     AI(R.string.page_ai),
     PRIVACY(R.string.page_privacy),
@@ -224,6 +226,7 @@ private fun PageContent(page: Page, settings: Settings, store: SettingsStore, op
         Page.THEMES -> ThemesPage(settings, store)
         Page.LANGUAGE -> LanguagePage()
         Page.DICTIONARIES -> DictionariesPage()
+        Page.VOCABULARY -> VocabularyPage()
         Page.BACKUP -> BackupPage()
         Page.AI -> AiPage(settings, store)
         Page.PRIVACY -> PrivacyPage(settings, store, open)
@@ -252,7 +255,10 @@ private fun NavList(current: Page, select: (Page) -> Unit) {
             Modifier.padding(horizontal = dimensionResource(R.dimen.settings_row_pad)).padding(bottom = dimensionResource(R.dimen.settings_gutter)),
             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
         )
+        var query by remember { mutableStateOf("") }
+        SettingsSearch(query) { query = it }
         Page.entries.filter { it.root == it }.forEach { page ->
+            if (!stringResource(page.title).contains(query.trim(), ignoreCase = true)) return@forEach
             val on = page == current
             Row(
                 Modifier.fillMaxWidth().heightIn(min = dimensionResource(R.dimen.settings_nav_item))
@@ -284,6 +290,16 @@ private fun HomePage(settings: Settings, store: SettingsStore, open: (Page) -> U
         Modifier.padding(top = dimensionResource(R.dimen.settings_home_top), start = dimensionResource(R.dimen.settings_group_title_pad)),
         style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
     )
+    var query by remember { mutableStateOf("") }
+    SettingsSearch(query) { query = it }
+    if (query.isNotBlank()) {
+        Group(null) {
+            Page.entries.filter { it.root == it }.forEach { page ->
+                if (stringResource(page.title).contains(query.trim(), ignoreCase = true)) LinkRow(R.drawable.ic_key_search, page, null, open)
+            }
+        }
+        return
+    }
     SetupCard()
     Group(stringResource(R.string.section_input)) {
         LinkRow(R.drawable.ic_page_modes, Page.MODES, stringResource(R.string.page_modes_desc), open)
@@ -301,6 +317,7 @@ private fun HomePage(settings: Settings, store: SettingsStore, open: (Page) -> U
     }
     Group(stringResource(R.string.section_data)) {
         LinkRow(R.drawable.ic_page_dictionaries, Page.DICTIONARIES, stringResource(R.string.page_dictionaries_desc), open)
+        LinkRow(R.drawable.ic_dict_bookmark_outline, Page.VOCABULARY, stringResource(R.string.vocabulary_note), open)
         LinkRow(R.drawable.ic_page_backup, Page.BACKUP, stringResource(R.string.page_backup_desc), open)
         LinkRow(R.drawable.ic_page_ai, Page.AI, stringResource(if (settings.ai.enabled) R.string.page_ai_desc_on else R.string.page_ai_desc_off), open)
         LinkRow(R.drawable.ic_page_diagnostics, Page.DIAGNOSTICS, stringResource(R.string.page_diagnostics_desc), open, last = true)
@@ -312,6 +329,46 @@ private fun HomePage(settings: Settings, store: SettingsStore, open: (Page) -> U
     }
     Group(null) {
         LinkRow(R.drawable.ic_page_about, Page.ABOUT, null, open, last = true)
+    }
+}
+
+/** Matches the localized page titles without saving search terms. */
+@Composable
+private fun SettingsSearch(query: String, change: (String) -> Unit) {
+    OutlinedTextField(query, change, Modifier.fillMaxWidth().padding(bottom = dimensionResource(R.dimen.settings_group_gap)),
+        singleLine = true, shape = MaterialTheme.shapes.large, placeholder = { Text(stringResource(R.string.settings_search)) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_key_search), null) },
+        trailingIcon = if (query.isEmpty()) null else {{ IconButton(onClick = { change("") }) {
+            Icon(painterResource(R.drawable.ic_clip_close), stringResource(R.string.diag_clear))
+        } }})
+}
+
+/** Shows the same saved readings and glosses as the star in the Japanese inspector. */
+@Composable
+private fun VocabularyPage() {
+    val context = LocalContext.current
+    val store = remember { com.yuanzhe.kotomo.ime.VocabStore.get(context) }
+    val saved by store.items.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf("") }
+    var limit by remember(query) { mutableStateOf(50) }
+    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.dict_search)) })
+    val matches = remember(saved, query) { saved.filter { it.lemma.contains(query) || it.reading.contains(query) || it.zhSummary.contains(query, true) } }
+    Section(null) {
+        if (matches.isEmpty()) Inset { Note(stringResource(R.string.vocabulary_note)) }
+        matches.take(limit).forEachIndexed { index, item ->
+            if (index > 0) RowDivider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = dimensionResource(R.dimen.settings_card_pad), vertical = dimensionResource(R.dimen.settings_group_gap)),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.lemma, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Note(listOf(item.reading, item.pos, item.zhSummary).filter(String::isNotBlank).joinToString(" · "))
+                }
+                IconButton(onClick = { store.remove(item.lemma, item.reading) }) {
+                    Icon(painterResource(R.drawable.ic_dict_bookmark), stringResource(R.string.jp_dict_bookmark_remove), tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        if (matches.size > limit) androidx.compose.material3.TextButton(onClick = { limit += 50 }) { Text(stringResource(R.string.vocabulary_more)) }
     }
 }
 

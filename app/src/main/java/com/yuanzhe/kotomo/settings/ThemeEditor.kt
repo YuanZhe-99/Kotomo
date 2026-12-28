@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -143,7 +144,7 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
                             selected = theme.looksLike(p.theme.copy(keyRadiusDp = theme.keyRadiusDp, image = theme.image, imageOpacity = theme.imageOpacity, pressHighlight = theme.pressHighlight)),
                             onClick = { change { it.copy(base = p.theme.base, colors = p.theme.colors, name = p.theme.name) } },
                             label = { Text(presetName(p)) },
-                            leadingIcon = { Swatch(KeyboardColors.palette(context, p.theme).getValue(R.color.kb_accent), Modifier.size(16.dp)) },
+                            leadingIcon = { PaletteKeys(p.theme) },
                         )
                     }
                 }
@@ -284,6 +285,33 @@ private fun ModeTheme(mode: Mode, lib: ThemeLibraryData, pick: (String?) -> Unit
             DropdownMenuItem(text = { Text(stringResource(R.string.theme_per_mode_same)) }, onClick = { open = false; pick(null) })
             ThemePresets.all.forEach { p -> DropdownMenuItem(text = { Text(presetName(p)) }, onClick = { open = false; pick(p.id) }) }
             lib.saved.forEach { s -> DropdownMenuItem(text = { Text(s.theme.name.ifEmpty { stringResource(R.string.theme_unnamed) }) }, onClick = { open = false; pick(s.id) }) }
+        }
+    }
+}
+
+/** Samples all key roles in each theme chip, including the contrasting Enter key. */
+@Composable
+private fun PaletteKeys(theme: Theme) {
+    val context = LocalContext.current
+    val night = androidx.compose.foundation.isSystemInDarkTheme()
+    val colors = remember(theme, night) { KeyboardColors.palette(context, theme) }
+    val width = dimensionResource(R.dimen.settings_palette_width)
+    val height = dimensionResource(R.dimen.settings_palette_height)
+    Canvas(Modifier.size(width, height)) {
+        val gap = size.width / 22f
+        val radius = androidx.compose.ui.geometry.CornerRadius(gap)
+        val unit = (size.width - gap) / 5f
+        val row = (size.height - gap) / 3f
+        drawRoundRect(Color(colors.getValue(R.color.kb_background)), cornerRadius = androidx.compose.ui.geometry.CornerRadius(gap * 2))
+        for (y in 0..2) for (x in 0..4) {
+            if (y == 2 && x in 2..3) continue
+            val role = when {
+                y == 2 && x == 4 -> R.color.kb_accent
+                y > 0 && (x == 0 || x == 4) -> R.color.kb_key_function
+                else -> R.color.kb_key
+            }
+            drawRoundRect(Color(colors.getValue(role)), androidx.compose.ui.geometry.Offset(gap + unit * x, gap + row * y),
+                androidx.compose.ui.geometry.Size(unit * (if (y == 2 && x == 1) 3 else 1) - gap, row - gap), radius)
         }
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -84,18 +85,26 @@ internal fun KeyboardPreview(page: Page, settings: Settings, store: SettingsStor
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (open) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                if (page == Page.EMOJI) FilterChip(emoji, { emoji = true }, { Text(stringResource(R.string.theme_preview_emoji)) })
                 for (m in Mode.entries.filter { it != Mode.PC }) {
-                    FilterChip(selected = !emoji && mode == m, onClick = { mode = m; emoji = false }, label = { Text(stringResource(m.label)) })
+                    val label = when (m) {
+                        Mode.CHINESE -> R.string.theme_preview_chinese
+                        Mode.JAPANESE -> R.string.theme_preview_japanese
+                        Mode.ENGLISH -> R.string.theme_preview_english
+                        else -> m.label
+                    }
+                    FilterChip(selected = !emoji && mode == m, onClick = { mode = m; emoji = false }, label = { Text(stringResource(label)) })
                 }
-                FilterChip(emoji, { emoji = true }, { Text(stringResource(R.string.theme_preview_emoji)) })
+                if (page != Page.EMOJI) FilterChip(emoji, { emoji = true }, { Text(stringResource(R.string.theme_preview_emoji)) })
                 FilterChip(landscape, { landscape = !landscape; emoji = false }, { Text(stringResource(R.string.theme_preview_landscape)) })
             }
             IconButton(onClick = { open = false }) { Icon(painterResource(R.drawable.ic_bar_collapse), stringResource(R.string.preview_hide)) }
         } else TextButton(onClick = { open = true }) { Text(stringResource(R.string.preview_show)) }
     }
     if (!open) return
-    val image by produceState<android.graphics.Bitmap?>(null, theme.image, library) {
-        value = withContext(Dispatchers.IO) { library.image(theme.image)?.let { KeyboardColors.decode(it, context.resources.displayMetrics.widthPixels) } }
+    val width = LocalWindowInfo.current.containerSize.width
+    val image by produceState<android.graphics.Bitmap?>(null, theme.image, library, width) {
+        value = withContext(Dispatchers.IO) { library.image(theme.image)?.let { KeyboardColors.decode(it, width.coerceAtLeast(1)) } }
     }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(dimensionResource(R.dimen.settings_card_radius)))
         .background(Color(palette.getValue(R.color.kb_background)))) {
@@ -121,7 +130,7 @@ internal fun KeyboardPreview(page: Page, settings: Settings, store: SettingsStor
             val split = !settings.floating && when (settings.split) {
                 SplitLayout.ALWAYS -> true
                 SplitLayout.NEVER -> false
-                SplitLayout.AUTO -> landscape || config.screenWidthDp >= 600
+                SplitLayout.AUTO -> landscape || with(LocalDensity.current) { width.toDp().value >= androidx.window.core.layout.WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND }
             }
             val maxHeight = with(LocalDensity.current) { limit.roundToPx() }
             AndroidView(
@@ -134,6 +143,7 @@ internal fun KeyboardPreview(page: Page, settings: Settings, store: SettingsStor
 }
 
 /** Routes simulated taps exclusively to an in-memory draft, without an editor or a learning session. */
+@android.annotation.SuppressLint("ViewConstructor")
 private class PreviewBoard(context: Context, private val mode: Mode, private val changeMode: (Mode) -> Unit, private val emoji: () -> Unit) : FrameLayout(context) {
     private val popups = PopupLayer(context)
     private val keyboard = KeyboardView(context, popups) { action, _, _ -> tap(action) }
