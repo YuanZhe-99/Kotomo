@@ -55,6 +55,7 @@
 | `layout.height_percent`, `layout.space_percent` | int `80..120`, `60..140` | `100`, `100` | 键盘整体高度比例与空格键宽度比例 |
 | `layout.number_row`, `layout.mirrored`, `layout.floating` | boolean | `false`, `false`, `false` | 顶部独立数字行、功能键左右镜像、可自由拖动的悬浮键盘 |
 | `keys.gap_dp`, `keys.text_percent` | int `2..12`, `80..140` | `6`, `100` | 按键间距（`dp`）与按键字符字号比例 |
+| `theme.expressive`, `keys.preview` | boolean, boolean | `true`, `true` | Expressive 设置与键帽样式，以及按下按键时的字符气泡。外观预览复用实际键位布局，配色相互独立。 |
 | `keys.long_press_symbols`, `keys.corner_hints`, `keys.long_press_custom` | boolean, boolean, string | `true`, `true`, `""` | 长按输入次级符号、按键角标提示及自定义 `字母=符号串` 映射 |
 | `keys.shift_separator` | boolean | `true` | 小写拼音组合期间将 Shift 键临时切换为音节分隔符 `'`（`分词`） |
 | `keys.backspace_restores_commit` | boolean | `false` | 混合模式整句上屏后紧接着按退格键可撤回上屏并恢复带分段锁定的组合串 |

@@ -6,7 +6,13 @@
     <string name="theme_preview_english">English</string>
     <string name="theme_preview_emoji">Emoji</string>
     <string name="theme_preview_landscape">橫向</string>
-    <string name="theme_preview_note">這是鍵盤的示意圖；選擇或修改後，鍵盤本身立即改變。</string>
+    <string name="theme_preview_note">可以試按上方鍵盤。預覽使用範例候選字，不會學習輸入內容。</string>
+    <string name="theme_interface_style">介面風格</string>
+    <string name="keys_preview">按鍵預覽</string>
+    <string name="keys_preview_desc">按下按鍵時，在鍵帽上方顯示字元</string>
+    <string name="preview_reset">重設鍵盤預覽</string>
+    <string name="preview_hide">收合預覽</string>
+    <string name="preview_show">展開預覽</string>
     <string name="theme_preview_desc">此主題下鍵盤的預覽</string>
     <string name="theme_builtin">內建主題</string>
     <string name="theme_group_basic">基本</string>

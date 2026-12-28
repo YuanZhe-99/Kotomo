@@ -9,6 +9,24 @@ import org.junit.Test
 
 /** Covers the keyboard geometry (S1, PLAN §8.10): placement, split halves, hit testing, pages. */
 class LayoutTest {
+    /** T14: forcing split on a wide display must not stretch the keypad's space row. */
+    @Test
+    fun keypadColumnsStayAlignedOnWideAndNarrowDisplays() {
+        for (mirrored in listOf(false, true)) {
+            val style = KeyStyle(mirrored = mirrored)
+            for (layout in listOf(Layout.nineKey(style), Layout.flick(style))) {
+                for (half in listOf(0f, 320f)) {
+                    val rows = layout.place(1080f, 108f, 12f, 9f, half).chunked(5)
+                    assertEquals(4, rows.size)
+                    for (row in rows) {
+                        assertEquals(rows.first().map { it.left to it.right }, row.map { it.left to it.right })
+                        assertEquals(1080f, row.last().right, .01f)
+                    }
+                }
+            }
+        }
+    }
+
     private val width = 1080f
     private val keyHeight = 150f
     private val rowGap = 20f

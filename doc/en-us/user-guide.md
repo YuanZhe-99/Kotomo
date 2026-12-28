@@ -104,6 +104,8 @@ Long-pressing a Japanese word or conjugable sentence in Japanese or Mixed mode o
 
 ## 5. Layouts, Gestures, Themes, and Multimodal Input
 
+In **Layout and size**, **Keys and gestures**, **Themes** and **Emoji**, try the preview while adjusting settings. Choose a language or the landscape view to check the layout. On short screens the preview scrolls with the controls. Preview taps stay inside Settings and never teach the keyboard new words. Use the setup page to try real conversion. In **Themes**, switch between Expressive and Material 3. Pressing an Expressive key changes its shape without moving its touch target. Chinese nine-key and Japanese flick rows share fixed columns, including on wide screens.
+
 - **Split, Foldable, One-Handed & Floating**:
   - Wide screens and unfolded foldables split the letter rows automatically into left and right thumb zones (`Auto`, `Always`, or `Never` in **Settings › Layout and size**); half-folded tabletop posture places keys cleanly below the hinge.
   - Toggle **One-handed** mode (left or right, with draggable width remembered per screen and orientation) from the **More** panel, or undock the keyboard with the **Floating** tool.

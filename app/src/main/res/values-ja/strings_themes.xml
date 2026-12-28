@@ -6,7 +6,13 @@
     <string name="theme_preview_english">English</string>
     <string name="theme_preview_emoji">絵文字</string>
     <string name="theme_preview_landscape">横向き</string>
-    <string name="theme_preview_note">キーボードの見本です。選んだり変更したりすると、キーボード自体もすぐに変わります。</string>
+    <string name="theme_preview_note">上のキーを試せます。候補は表示例で、入力内容は学習されません。</string>
+    <string name="theme_interface_style">画面のスタイル</string>
+    <string name="keys_preview">キープレビュー</string>
+    <string name="keys_preview_desc">キーを押すと、その上に文字を表示します</string>
+    <string name="preview_reset">プレビューをリセット</string>
+    <string name="preview_hide">プレビューを閉じる</string>
+    <string name="preview_show">プレビューを表示</string>
     <string name="theme_preview_desc">このテーマのキーボードのプレビュー</string>
     <string name="theme_builtin">内蔵テーマ</string>
     <string name="theme_group_basic">基本</string>

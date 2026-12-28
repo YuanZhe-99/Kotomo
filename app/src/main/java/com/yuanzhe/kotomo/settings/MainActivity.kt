@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +34,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Shapes
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -82,7 +86,11 @@ class MainActivity : ComponentActivity() {
         com.yuanzhe.kotomo.backup.Sync.schedule(this)
         // The keyboard's Dictionaries and Themes tools open their page (PLAN §10.10).
         val start = intent.getStringExtra(EXTRA_PAGE)?.let { name -> Page.entries.firstOrNull { it.name == name && it.root == it } }
-        setContent { KotomoTheme { SettingsApp(store, start) } }
+        setContent {
+            val settings by store.flow.collectAsStateWithLifecycle()
+            val pages = remember { androidx.compose.runtime.movableContentOf<Settings> { SettingsApp(store, start, it) } }
+            KotomoTheme(settings.expressive) { pages(settings) }
+        }
     }
 
     companion object {
@@ -132,8 +140,7 @@ internal enum class Page(@StringRes val title: Int) {
  * Side effects: system back pops the page stack before leaving the app.
  */
 @Composable
-private fun SettingsApp(store: SettingsStore, start: Page?) {
-    val settings by store.flow.collectAsStateWithLifecycle()
+private fun SettingsApp(store: SettingsStore, start: Page?, settings: Settings) {
     val stack = rememberSaveable(saver = listSaver(save = { it.map(Page::name) }, restore = { it.map(Page::valueOf).toMutableStateList() })) {
         mutableStateListOf<Page>().apply { if (start != null) add(start) }
     }
@@ -147,30 +154,46 @@ private fun SettingsApp(store: SettingsStore, start: Page?) {
             Row(Modifier.fillMaxSize()) {
                 NavList(page.root) { stack.clear(); if (it != Page.SETUP) stack.add(it) }
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .padding(horizontal = dimensionResource(R.dimen.settings_detail_pad), vertical = dimensionResource(R.dimen.settings_nav_pad)),
-                    verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_section_gap)),
-                ) {
-                    // A sub-page (a licenses list) keeps its back button; a top-level page has none.
-                    PageHeader(page.title, if (page.root != page) back else null)
-                    PageContent(page, settings, store, open)
-                }
+                DetailPane(page, settings, store, open, if (page.root != page) back else null, Modifier.weight(1f), wide = true)
             }
         } else {
             val page = stack.lastOrNull()
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(horizontal = dimensionResource(R.dimen.settings_gutter))
-                    .padding(bottom = dimensionResource(R.dimen.settings_nav_pad)),
-                verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_section_gap)),
-            ) {
-                if (page == null) {
+            val homeScroll = rememberScrollState()
+            if (page == null) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(homeScroll)
+                        .padding(horizontal = dimensionResource(R.dimen.settings_gutter))
+                        .padding(bottom = dimensionResource(R.dimen.settings_nav_pad)),
+                    verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_section_gap)),
+                ) {
                     HomePage(settings, store, open)
-                } else {
-                    Spacer(Modifier)
+                }
+            } else DetailPane(page, settings, store, open, back, Modifier, wide = false)
+        }
+    }
+}
+
+/** Keeps the keyboard visible while controls scroll, allowing the whole page to scroll in short windows. */
+@Composable
+private fun DetailPane(page: Page, settings: Settings, store: SettingsStore, open: (Page) -> Unit, back: (() -> Unit)?, modifier: Modifier, wide: Boolean) {
+    val gutter = dimensionResource(if (wide) R.dimen.settings_detail_pad else R.dimen.settings_gutter)
+    val gap = dimensionResource(R.dimen.settings_card_pad)
+    val preview = page == Page.LAYOUT || page == Page.KEYS || page == Page.THEMES || page == Page.EMOJI
+    key(page) {
+        val adjustments = remember { PreviewAdjustments() }
+        CompositionLocalProvider(LocalPreviewAdjustments provides adjustments) {
+            BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = gutter)) {
+                val pin = preview && maxHeight >= dimensionResource(R.dimen.settings_preview_min_window) &&
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.6f
+                val scroll = rememberScrollState()
+                val limit = minOf(dimensionResource(R.dimen.settings_preview_max_height), maxHeight * .42f)
+                Column(Modifier.fillMaxSize().then(if (pin) Modifier else Modifier.verticalScroll(scroll)).padding(top = gap / 2)) {
                     PageHeader(page.title, back)
-                    PageContent(page, settings, store, open)
+                    if (preview) KeyboardPreview(page, settings, store, adjustments, limit)
+                    Column(
+                        Modifier.fillMaxWidth().then(if (pin) Modifier.weight(1f).verticalScroll(scroll) else Modifier).padding(vertical = gap),
+                        verticalArrangement = Arrangement.spacedBy(gap),
+                    ) { PageContent(page, settings, store, open) }
                 }
             }
         }
@@ -221,7 +244,7 @@ private fun PageContent(page: Page, settings: Settings, store: SettingsStore, op
 @Composable
 private fun NavList(current: Page, select: (Page) -> Unit) {
     Column(
-        Modifier.width(dimensionResource(R.dimen.settings_nav_width)).fillMaxHeight().verticalScroll(rememberScrollState())
+        Modifier.width(dimensionResource(R.dimen.settings_nav_width)).fillMaxHeight().background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState())
             .padding(horizontal = dimensionResource(R.dimen.settings_gutter), vertical = dimensionResource(R.dimen.settings_nav_pad)),
     ) {
         Text(
@@ -234,7 +257,7 @@ private fun NavList(current: Page, select: (Page) -> Unit) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = dimensionResource(R.dimen.settings_nav_item))
                     .clip(CircleShape)
-                    .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
+                    .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
                     .clickable { select(page) }
                     .padding(horizontal = dimensionResource(R.dimen.settings_gutter)),
                 verticalAlignment = Alignment.CenterVertically,
@@ -243,7 +266,7 @@ private fun NavList(current: Page, select: (Page) -> Unit) {
                     stringResource(page.title),
                     color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                 )
             }
         }
@@ -440,7 +463,8 @@ private fun LinkRow(page: Page, desc: String?, open: (Page) -> Unit, last: Boole
  * settings surfaces.
  */
 @Composable
-internal fun KotomoTheme(content: @Composable () -> Unit) {
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+internal fun KotomoTheme(expressive: Boolean = true, content: @Composable () -> Unit) {
     val accent = colorResource(R.color.kb_accent)
     val onAccent = colorResource(R.color.kb_on_accent)
     val container = colorResource(R.color.kb_accent_container)
@@ -466,7 +490,15 @@ internal fun KotomoTheme(content: @Composable () -> Unit) {
             surfaceVariant = badge, onSurfaceVariant = inkSecondary, outlineVariant = divider,
         )
     }
-    MaterialTheme(colorScheme = scheme) {
+    val body: @Composable () -> Unit = {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
     }
+    if (expressive) {
+        val shapes = Shapes(
+            medium = RoundedCornerShape(dimensionResource(R.dimen.settings_field_radius)),
+            large = RoundedCornerShape(dimensionResource(R.dimen.settings_card_radius)),
+            extraLarge = RoundedCornerShape(dimensionResource(R.dimen.settings_dialog_radius)),
+        )
+        MaterialExpressiveTheme(colorScheme = scheme, shapes = shapes, content = body)
+    } else MaterialTheme(colorScheme = scheme, content = body)
 }

@@ -55,6 +55,7 @@ User preferences edited in Kotomo's Settings app live in a single Preferences Da
 | `layout.height_percent`, `layout.space_percent` | int `80..120`, `60..140` | `100`, `100` | Keyboard height and space-bar width percentages |
 | `layout.number_row`, `layout.mirrored`, `layout.floating` | boolean | `false`, `false`, `false` | Dedicated top digit row, mirrored function keys, and draggable floating keyboard mode |
 | `keys.gap_dp`, `keys.text_percent` | int `2..12`, `80..140` | `6`, `100` | Inter-key gap in `dp` and key label font scale percentage |
+| `theme.expressive`, `keys.preview` | boolean, boolean | `true`, `true` | Expressive settings and key shapes, and the transient character bubble on press. The appearance preview uses the same key layout and an isolated palette. |
 | `keys.long_press_symbols`, `keys.corner_hints`, `keys.long_press_custom` | boolean, boolean, string | `true`, `true`, `""` | Long-press secondary symbols, corner hint glyphs, and custom `letter=symbols` overrides |
 | `keys.shift_separator` | boolean | `true` | Repurpose Shift as the pinyin syllable separator `'` (`分词`) during active lowercase pinyin compositions |
 | `keys.backspace_restores_commit` | boolean | `false` | Let immediate Backspace after a Mixed-mode commit undo the commit and reopen the segmented composition |

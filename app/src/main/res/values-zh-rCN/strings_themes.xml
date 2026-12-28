@@ -6,7 +6,13 @@
     <string name="theme_preview_english">English</string>
     <string name="theme_preview_emoji">Emoji</string>
     <string name="theme_preview_landscape">横屏</string>
-    <string name="theme_preview_note">这是键盘的示意图；选择或修改后，键盘本身立即改变。</string>
+    <string name="theme_preview_note">可以试按上方键盘。预览使用示例候选，不会学习输入内容。</string>
+    <string name="theme_interface_style">界面风格</string>
+    <string name="keys_preview">按键预览</string>
+    <string name="keys_preview_desc">按下按键时，在键帽上方显示字符</string>
+    <string name="preview_reset">还原键盘预览</string>
+    <string name="preview_hide">收起预览</string>
+    <string name="preview_show">展开预览</string>
     <string name="theme_preview_desc">此主题下键盘的预览</string>
     <string name="theme_builtin">内置主题</string>
     <string name="theme_group_basic">基本</string>

@@ -234,6 +234,8 @@ data class Settings(
      */
     val backspaceRestores: Boolean = false,
     val keyHints: Boolean = true,
+    val keyPreview: Boolean = true,
+    val expressive: Boolean = true,
     val haptics: Boolean = true,
     /** Vibrates briefly when tapping a candidate (Issue #5; `keys.candidate_haptics`). */
     val candidateHaptics: Boolean = true,
@@ -415,6 +417,8 @@ internal object SettingsFormat {
     private val shiftSeparator = booleanPreferencesKey("keys.shift_separator")
     private val backspaceRestores = booleanPreferencesKey("keys.backspace_restores_commit")
     private val keyHints = booleanPreferencesKey("keys.corner_hints")
+    private val keyPreview = booleanPreferencesKey("keys.preview")
+    private val expressive = booleanPreferencesKey("theme.expressive")
     private val haptics = booleanPreferencesKey("keys.haptics")
     private val candidateHaptics = booleanPreferencesKey("keys.candidate_haptics")
     private val keySound = booleanPreferencesKey("keys.sound")
@@ -502,6 +506,8 @@ internal object SettingsFormat {
             shiftSeparator = p[shiftSeparator] ?: d.shiftSeparator,
             backspaceRestores = p[backspaceRestores] ?: d.backspaceRestores,
             keyHints = p[keyHints] ?: d.keyHints,
+            keyPreview = p[keyPreview] ?: d.keyPreview,
+            expressive = p[expressive] ?: d.expressive,
             haptics = p[haptics] ?: d.haptics,
             candidateHaptics = p[candidateHaptics] ?: d.candidateHaptics,
             keySound = p[keySound] ?: d.keySound,
@@ -597,6 +603,8 @@ internal object SettingsFormat {
         p.put(shiftSeparator, old.shiftSeparator, new.shiftSeparator)
         p.put(backspaceRestores, old.backspaceRestores, new.backspaceRestores)
         p.put(keyHints, old.keyHints, new.keyHints)
+        p.put(keyPreview, old.keyPreview, new.keyPreview)
+        p.put(expressive, old.expressive, new.expressive)
         p.put(haptics, old.haptics, new.haptics)
         p.put(candidateHaptics, old.candidateHaptics, new.candidateHaptics)
         p.put(keySound, old.keySound, new.keySound)
@@ -746,7 +754,7 @@ internal object SettingsFormat {
             urlEnglish.name, mixedEmojiEager.name, mixedLanguageTags.name, mixedAbbreviation.name,
             chineseKeyCorrection.name, englishSuggestions.name, englishAutoCapitalize.name,
             tabletop.name, longPress.name, shiftSeparator.name, backspaceRestores.name,
-            keyHints.name, haptics.name, candidateHaptics.name, keySound.name,
+            keyHints.name, keyPreview.name, expressive.name, haptics.name, candidateHaptics.name, keySound.name,
             spaceCursor.name, deleteSwipe.name, doubleSpace.name, spaceLanguage.name, smartSpace.name,
             smartQuotes.name, autoPair.name, incognito.name, learnedEncrypted.name,
             clipHistory.name, clipQuickPaste.name, aiEnabled.name, pcEnabled.name,

@@ -76,6 +76,8 @@ class SettingsStoreTest {
         oneHanded = OneHanded.LEFT,
         heightPercent = 85,
         keyHints = false,
+        keyPreview = false,
+        expressive = false,
         candidateHaptics = false,
         keySound = true,
         gestures = Gestures(spaceCursor = false, deleteSwipe = false, doubleSpacePeriod = false, spaceLanguage = false, smartSpace = false),

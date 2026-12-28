@@ -242,6 +242,19 @@ class KeyboardView(
     /** Long press on a letter offers its symbol and accents. */
     var longPressSymbols = true
 
+    /** Changes the drawn outline only. Hit testing always uses the full placed key. */
+    var expressive = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** Controls momentary character previews independently of long-press alternatives. */
+    var keyPreview = true
+    private val mediumFace = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val pressedRadius = context.resources.getDimension(R.dimen.kb_pressed_radius)
+
     /** The system's key click on each press (off by default). */
     var sound = false
 
@@ -613,8 +626,16 @@ class KeyboardView(
             val isPressed = k === pressed
             val modifier = ((k.key.action as? KeyAction.Pc)?.key as? PcKey.Modifier)?.modifier?.let(modifierState)
             val enter = k.key.action == KeyAction.Enter || modifier != null
-            box.set(k.left, k.top + shadow, k.right, k.bottom + shadow)
-            canvas.drawRoundRect(box, radius, radius, shadowPaint)
+            val cornerRadius = when {
+                !expressive || radius == 0f -> radius
+                isPressed -> minOf(radius, pressedRadius)
+                k.key.function || k.key.action == KeyAction.Space -> minOf(radius * 2f, keyHeight / 2)
+                else -> radius
+            }
+            if (!isPressed) {
+                box.set(k.left, k.top + shadow, k.right, k.bottom + shadow)
+                canvas.drawRoundRect(box, cornerRadius, cornerRadius, shadowPaint)
+            }
             keyPaint.color = when {
                 isPressed -> pressedColor
                 enter -> accentColor
@@ -622,7 +643,8 @@ class KeyboardView(
                 else -> keyColor
             }
             box.set(k.left, k.top, k.right, k.bottom)
-            canvas.drawRoundRect(box, radius, radius, keyPaint)
+            if (expressive && isPressed) box.inset(shadow, shadow)
+            canvas.drawRoundRect(box, cornerRadius, cornerRadius, keyPaint)
             val ink = if (enter && !isPressed) onAccentColor else inkColor
             val icon: Drawable? = when (k.key.action) {
                 KeyAction.Shift -> when (shift) {
@@ -656,12 +678,12 @@ class KeyboardView(
                     k.key.function -> functionText
                     else -> keyText
                 } * textScale
-                labelPaint.typeface = Typeface.DEFAULT
+                labelPaint.typeface = if (expressive) mediumFace else Typeface.DEFAULT
                 // A key with a corner hint leaves the hint's corner to it.
                 val hinted = k.key.hint != null && hints
                 fitLabel(labelPaint, label, (k.right - k.left) * if (hinted) HINTED_LABEL_WIDTH else 1f, k.bottom - k.top)
                 val baseline = k.centerY - (labelPaint.descent() + labelPaint.ascent()) / 2
-                canvas.drawText(label, k.centerX, baseline, labelPaint)
+                canvas.drawText(label, k.centerX, baseline + if (hinted && expressive) hintTop / 2 else 0f, labelPaint)
             }
             val corner = if (k.key.action == KeyAction.Emoji) badges.getValue(mode) else k.key.hint?.takeIf { hints }
             if (corner != null) {
@@ -782,7 +804,7 @@ class KeyboardView(
                 buzz(HapticFeedbackConstants.KEYBOARD_TAP)
                 click(key.key.action)
                 postDelayed(longPress, longPressTimeout)
-                if (key.key.action is KeyAction.Text && !key.key.function) showPreview(key)
+                if (keyPreview && key.key.action is KeyAction.Text && !key.key.function) showPreview(key)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {

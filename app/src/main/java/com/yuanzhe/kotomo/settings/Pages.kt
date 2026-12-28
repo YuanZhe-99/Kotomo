@@ -31,9 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -526,6 +528,7 @@ internal fun LayoutPage(settings: Settings, store: SettingsStore) {
             SliderRow(
                 stringResource(R.string.thumb_title), settings.thumbZoneDp, Settings.THUMB_RANGE, THUMB_STEP,
                 label = { stringResource(R.string.value_dp, it) }, note = stringResource(R.string.thumb_note),
+                preview = PreviewValue.THUMB,
             ) { v -> store.set { it.copy(thumbZoneDp = v) } }
         }
         SwitchRow(R.string.tabletop_title, R.string.tabletop_desc, settings.tabletopLowerHalf) { on -> store.set { it.copy(tabletopLowerHalf = on) } }
@@ -546,9 +549,11 @@ internal fun LayoutPage(settings: Settings, store: SettingsStore) {
             SliderRow(
                 stringResource(R.string.one_handed_width), hand.widthPercent, OneHandedMemory.WIDTH_RANGE, ONE_HANDED_STEP,
                 label = { stringResource(R.string.value_percent, it) }, note = stringResource(R.string.one_handed_note),
+                preview = PreviewValue.HAND,
             ) { v -> changeHand { it.copy(widthPercent = v) } }
             SliderRow(
                 stringResource(R.string.height_title), settings.heightPercent, Settings.HEIGHT_RANGE, HEIGHT_STEP,
+                preview = PreviewValue.HEIGHT,
                 label = { stringResource(R.string.value_percent, it) },
             ) { v -> store.set { it.copy(heightPercent = v) } }
         }
@@ -611,6 +616,7 @@ internal fun KeysPage(settings: Settings, store: SettingsStore) {
     Section(null) {
         SwitchRow(R.string.keys_long_press, R.string.keys_long_press_desc, settings.longPressSymbols) { on -> store.set { it.copy(longPressSymbols = on) } }
         SwitchRow(R.string.keys_hints, R.string.keys_hints_desc, settings.keyHints) { on -> store.set { it.copy(keyHints = on) } }
+        SwitchRow(R.string.keys_preview, R.string.keys_preview_desc, settings.keyPreview) { on -> store.set { it.copy(keyPreview = on) } }
         SwitchRow(R.string.keys_haptics, R.string.keys_haptics_desc, settings.haptics) { on -> store.set { it.copy(haptics = on) } }
         SwitchRow(R.string.keys_candidate_haptics, R.string.keys_candidate_haptics_desc, settings.candidateHaptics) { on ->
             store.set { it.copy(candidateHaptics = on) }
@@ -645,13 +651,13 @@ internal fun KeysPage(settings: Settings, store: SettingsStore) {
 private fun KeyStyleSection(style: KeyStyle, floating: Boolean, setFloating: (Boolean) -> Unit, change: ((KeyStyle) -> KeyStyle) -> Unit) {
     Section(stringResource(R.string.keystyle_section)) {
         Inset {
-            SliderRow(stringResource(R.string.keystyle_gap), style.gapDp, KeyStyle.GAP_RANGE, 1, label = { stringResource(R.string.value_dp, it) }) { v ->
+            SliderRow(stringResource(R.string.keystyle_gap), style.gapDp, KeyStyle.GAP_RANGE, 1, label = { stringResource(R.string.value_dp, it) }, preview = PreviewValue.GAP) { v ->
                 change { it.copy(gapDp = v) }
             }
-            SliderRow(stringResource(R.string.keystyle_text), style.textPercent, KeyStyle.TEXT_RANGE, 10, label = { stringResource(R.string.value_percent, it) }) { v ->
+            SliderRow(stringResource(R.string.keystyle_text), style.textPercent, KeyStyle.TEXT_RANGE, 10, label = { stringResource(R.string.value_percent, it) }, preview = PreviewValue.TEXT) { v ->
                 change { it.copy(textPercent = v) }
             }
-            SliderRow(stringResource(R.string.keystyle_space), style.spacePercent, KeyStyle.SPACE_RANGE, 10, label = { stringResource(R.string.value_percent, it) }) { v ->
+            SliderRow(stringResource(R.string.keystyle_space), style.spacePercent, KeyStyle.SPACE_RANGE, 10, label = { stringResource(R.string.value_percent, it) }, preview = PreviewValue.SPACE) { v ->
                 change { it.copy(spacePercent = v) }
             }
         }
@@ -865,7 +871,7 @@ internal fun Section(title: String?, modifier: Modifier = Modifier, content: @Co
         if (title != null) {
             Text(
                 title, Modifier.padding(horizontal = pad, vertical = pad / 2),
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             )
         }
         content()
@@ -982,8 +988,7 @@ internal fun LanguagePage() {
 /**
  * Draws a single-choice control over [labels]: a segmented row when every label fits its segment
  * on one line, otherwise chips that wrap as whole words (Microsoft, Ziranma, larger fonts).
- * Notes: the fit is measured with the label style at the current font scale, leaving room in
- * each segment for the selected one's check mark; more than three labels use the smaller style.
+ * Notes: the fit is measured at the current font scale. A press rounds the segment less without moving it.
  */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -995,12 +1000,23 @@ internal fun Choice(labels: List<String>, selected: Int, select: (Int) -> Unit) 
         val room = with(LocalDensity.current) { (maxWidth / labels.size - inner).roundToPx() }
         val fits = room > 0 && labels.all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room }
         if (fits) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val inset = dimensionResource(R.dimen.settings_segment_inset)
+            val height = dimensionResource(R.dimen.settings_touch)
+            Row(Modifier.fillMaxWidth().selectableGroup().clip(CircleShape).background(MaterialTheme.colorScheme.background).padding(inset)) {
                 labels.forEachIndexed { i, label ->
-                    SegmentedButton(
-                        selected = i == selected, onClick = { select(i) },
-                        shape = SegmentedButtonDefaults.itemShape(i, labels.size), label = { Text(label, maxLines = 1, style = style) },
-                    )
+                    val active = i == selected
+                    val interaction = remember { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val radius by animateDpAsState(if (pressed) dimensionResource(R.dimen.kb_pressed_radius) else height / 2, tween(200))
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.weight(1f).heightIn(min = height).clip(RoundedCornerShape(radius))
+                            .background(if (active) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .selectable(active, interaction, ripple(), role = Role.RadioButton) { select(i) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, maxLines = 1, style = style, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         } else {
@@ -1024,19 +1040,20 @@ internal fun Choice(labels: List<String>, selected: Int, select: (Int) -> Unit) 
 @Composable
 internal fun SliderRow(
     title: String, value: Int, range: IntRange, step: Int,
-    label: @Composable (Int) -> String = { it.toString() }, note: String? = null, commit: (Int) -> Unit,
+    label: @Composable (Int) -> String = { it.toString() }, note: String? = null, preview: PreviewValue? = null, commit: (Int) -> Unit,
 ) {
     var dragged by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    val adjustments = LocalPreviewAdjustments.current
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Text(label(dragged.roundToInt()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Slider(
-            dragged, { dragged = it },
+            dragged, { dragged = it; if (preview != null) adjustments?.drag = preview to it.roundToInt() },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = (range.last - range.first) / step - 1,
-            onValueChangeFinished = { commit(dragged.roundToInt()) },
+            onValueChangeFinished = { if (preview != null) adjustments?.drag = null; commit(dragged.roundToInt()) },
         )
         if (note != null) Note(note)
     }

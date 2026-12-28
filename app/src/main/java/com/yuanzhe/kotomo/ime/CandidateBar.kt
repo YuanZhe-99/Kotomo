@@ -71,6 +71,26 @@ open class CandidateBar(
     }
     private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = KeyboardColors.color(context, R.color.kb_accent_container) }
     private val inkColor = KeyboardColors.color(context, R.color.kb_ink)
+    private val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = hintPaint.color
+        alpha = 48
+        strokeWidth = res.getDimension(R.dimen.bar_divider_width)
+    }
+    private val morePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = KeyboardColors.color(context, R.color.kb_key_function) }
+    private val readingPaint = android.text.TextPaint(hintPaint).apply {
+        textSize = minOf(res.getDimension(R.dimen.bar_reading_text), pillHeight * .30f)
+    }
+    private val firstReading = Paint(readingPaint).apply { color = firstPaint.color }
+    private val stackReading get() = expressive && textPaint.fontSpacing + readingPaint.fontSpacing <= pillHeight
+
+    /** Stacks readings only when both lines fit the current system font scale. */
+    var expressive = true
+        set(value) {
+            if (field == value) return
+            field = value
+            measure()
+            invalidate()
+        }
 
     private fun icon(id: Int) = ResourcesCompat.getDrawable(context.resources, id, context.theme)!!.mutate().apply { setTint(inkColor) }
     private val expandIcon = icon(R.drawable.ic_bar_expand)
@@ -216,6 +236,8 @@ open class CandidateBar(
         val texts = ArrayList<CharSequence>(candidates.size)
         val shownNotes = ArrayList<CharSequence>(candidates.size)
         val shownTags = ArrayList<String>(candidates.size)
+        val stacked = stackReading
+        val notePaint = if (stacked) readingPaint else hintPaint
         bounds = FloatArray(candidates.size + 1)
         bounds[0] = padStart + searchWidth()
         candidates.forEachIndexed { i, text ->
@@ -228,19 +250,21 @@ open class CandidateBar(
             val textWidth = textPaint.measureText(text)
             val note = notes.getOrNull(i).orEmpty()
             // The reading gives way first, then the end of the text; the language badge keeps its slot.
-            val noteRoom = textRoom - textWidth - pad / 2
+            val noteRoom = if (stacked) textRoom else textRoom - textWidth - pad / 2
             val shownNote: CharSequence = when {
                 note.isEmpty() -> ""
-                hintPaint.measureText(note) <= noteRoom -> note
-                noteRoom >= hintPaint.measureText(MIN_NOTE) -> android.text.TextUtils.ellipsize(note, hintPaint, noteRoom, android.text.TextUtils.TruncateAt.END)
+                notePaint.measureText(note) <= noteRoom -> note
+                noteRoom >= notePaint.measureText(MIN_NOTE) -> android.text.TextUtils.ellipsize(note, notePaint, noteRoom, android.text.TextUtils.TruncateAt.END)
                 else -> ""
             }
             val shown: CharSequence = if (textWidth <= textRoom) text else android.text.TextUtils.ellipsize(text, textPaint, textRoom, android.text.TextUtils.TruncateAt.END)
             texts += shown
             shownNotes += shownNote
             shownTags += keptTag
-            val noteWidth = if (shownNote.isEmpty()) 0f else pad / 2 + hintPaint.measureText(shownNote, 0, shownNote.length)
-            bounds[i + 1] = bounds[i] + textPaint.measureText(shown, 0, shown.length) + noteWidth + usedTag + (if (i == 0) padFirst else pad) * 2
+            val noteWidth = if (shownNote.isEmpty()) 0f else notePaint.measureText(shownNote, 0, shownNote.length)
+            val wordWidth = textPaint.measureText(shown, 0, shown.length)
+            val content = if (stacked) maxOf(wordWidth, noteWidth) else wordWidth + if (noteWidth > 0) noteWidth + pad / 2 else 0f
+            bounds[i + 1] = bounds[i] + content + usedTag + (if (i == 0) padFirst else pad) * 2
         }
         shownText = texts
         shownNote = shownNotes
@@ -298,33 +322,37 @@ open class CandidateBar(
 
     private fun drawCandidates(canvas: Canvas) {
         val baseline = height / 2 - (textPaint.descent() + textPaint.ascent()) / 2
+        val stacked = stackReading
+        val selected = chosen ?: 0
         // While searching, scrolled results stay clear of the query.
         canvas.withClip(if (search != null) bounds[0] - pad else 0f, 0f, listEnd, height.toFloat()) {
             shownText.forEachIndexed { i, text ->
                 val x = bounds[i] - scroll
                 if (x > listEnd || bounds[i + 1] - scroll < 0) return@forEachIndexed
                 val inset = if (i == 0) padFirst else pad
-                if (i == (chosen ?: 0)) {
+                if (i == selected) {
                     val top = (height - pillHeight) / 2
                     box.set(x, top, bounds[i + 1] - scroll, top + pillHeight)
                     drawRoundRect(box, pillHeight / 2, pillHeight / 2, pillPaint)
-                    drawText(text, 0, text.length, x + inset, baseline, firstPaint)
-                } else {
-                    drawText(text, 0, text.length, x + inset, baseline, textPaint)
+                } else if (expressive && i > 0 && i - 1 != selected) {
+                    drawLine(x, height * .35f, x, height * .65f, divider)
                 }
                 val textAdvance = textPaint.measureText(text, 0, text.length)
                 val note = shownNote.getOrNull(i) ?: ""
-                val noteX = x + inset + textAdvance + pad / 2
-                if (note.isNotEmpty()) {
-                    drawText(note, 0, note.length, noteX, baseline, hintPaint)
-                }
+                val paint = if (i == selected) firstPaint else textPaint
+                val stackedHere = stacked && note.isNotEmpty()
+                val notePaint = if (!stackedHere) hintPaint else if (i == selected) firstReading else readingPaint
+                val noteWidth = if (note.isEmpty()) 0f else notePaint.measureText(note, 0, note.length)
+                val contentWidth = if (stackedHere) maxOf(textAdvance, noteWidth) else textAdvance + if (noteWidth > 0) pad / 2 + noteWidth else 0f
+                val start = x + inset
+                val wordX = if (stackedHere) start + (contentWidth - textAdvance) / 2 else start
+                drawText(text, 0, text.length, wordX, if (stackedHere) baseline - readingPaint.fontSpacing / 2 else baseline, paint)
+                if (note.isNotEmpty()) drawText(note, 0, note.length,
+                    if (stackedHere) start + (contentWidth - noteWidth) / 2 else start + textAdvance + pad / 2,
+                    if (stackedHere) height / 2f + (textPaint.fontSpacing - notePaint.ascent() - notePaint.descent()) / 2 else baseline, notePaint)
                 val tag = shownTag.getOrNull(i) ?: ""
                 if (tag.isNotEmpty()) {
-                    val tagX = if (note.isNotEmpty()) {
-                        noteX + hintPaint.measureText(note, 0, note.length) + tagGap
-                    } else {
-                        x + inset + textAdvance + tagGap
-                    }
+                    val tagX = start + contentWidth + tagGap
                     drawText(tag, tagX, baseline, if (i == (chosen ?: 0)) firstTagPaint else tagPaint)
                 }
             }
@@ -343,7 +371,15 @@ open class CandidateBar(
         val shown = shownTools
         val centers = toolCenters(shown.size + slotsBefore)
         if (autofillWaiting) drawIcon(canvas, autofillIcon, centers[0])
-        shown.forEachIndexed { i, tool -> drawIcon(canvas, toolIcons.getOrPut(tool) { icon(tool.icon) }, centers[i + slotsBefore]) }
+        shown.forEachIndexed { i, tool ->
+            val x = centers[i + slotsBefore]
+            if (expressive && tool == Tool.MORE) {
+                val r = pillHeight / 2
+                box.set(x - r, height / 2f - r, x + r, height / 2f + r)
+                canvas.drawRoundRect(box, padFirst, padFirst, morePaint)
+            }
+            drawIcon(canvas, toolIcons.getOrPut(tool) { icon(tool.icon) }, x)
+        }
     }
 
     private fun drawIcon(canvas: Canvas, icon: android.graphics.drawable.Drawable, centerX: Float) {

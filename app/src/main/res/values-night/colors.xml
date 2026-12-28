@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Keyboard theme tokens (dark). -->
 <resources>
-    <color name="kb_background">#17191D</color>
-    <color name="kb_key">#2C2F36</color>
-    <color name="kb_key_function">#40444D</color>
-    <color name="kb_key_pressed">#555A65</color>
-    <color name="kb_ink">#ECEEF2</color>
-    <color name="kb_ink_secondary">#A4AAB8</color>
-    <color name="kb_accent">#9FB1FF</color>
-    <color name="kb_on_accent">#0B1A5C</color>
-    <color name="kb_accent_container">#2A3570</color>
-    <color name="kb_on_accent_container">#DDE3FF</color>
+    <color name="kb_background">#191E2C</color>
+    <color name="kb_key">#2C3346</color>
+    <color name="kb_key_function">#404E70</color>
+    <color name="kb_key_pressed">#506693</color>
+    <color name="kb_ink">#F0F3FF</color>
+    <color name="kb_ink_secondary">#B8C4DF</color>
+    <color name="kb_accent">#A9BFFF</color>
+    <color name="kb_on_accent">#102558</color>
+    <color name="kb_accent_container">#394E82</color>
+    <color name="kb_on_accent_container">#E6EDFF</color>
     <color name="kb_key_shadow">#66000000</color>
     <color name="clip_tag_neutral">#40444D</color>
     <color name="clip_on_tag_neutral">#D5D9E0</color>
@@ -19,8 +19,8 @@
     <color name="seg_tag_en">#18422B</color>
     <color name="seg_on_tag_en">#B8EBD0</color>
     <!-- Settings app surfaces (dark). -->
-    <color name="settings_background">#101215</color>
-    <color name="settings_card">#1C1F24</color>
-    <color name="settings_badge">#2C2F36</color>
-    <color name="settings_divider">#2C2F36</color>
+    <color name="settings_background">#11141C</color>
+    <color name="settings_card">#1D222D</color>
+    <color name="settings_badge">#293965</color>
+    <color name="settings_divider">#303644</color>
 </resources>

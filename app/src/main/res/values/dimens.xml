@@ -10,6 +10,7 @@
     <dimen name="kb_pad_bottom">8dp</dimen>
     <dimen name="kb_side">4dp</dimen>
     <dimen name="kb_key_radius">12dp</dimen>
+    <dimen name="kb_pressed_radius">8dp</dimen>
     <dimen name="kb_key_shadow">1dp</dimen>
     <dimen name="kb_key_text">21sp</dimen>
     <dimen name="kb_function_text">15sp</dimen>
@@ -53,6 +54,8 @@
     <dimen name="bar_pill_pad">12dp</dimen>
     <dimen name="bar_text">18sp</dimen>
     <dimen name="bar_hint_text">14sp</dimen>
+    <dimen name="bar_reading_text">11sp</dimen>
+    <dimen name="bar_divider_width">1dp</dimen>
     <dimen name="bar_lang_text">9dp</dimen>
     <dimen name="bar_lang_gap">2dp</dimen>
     <dimen name="bar_expand">44dp</dimen>
@@ -165,7 +168,13 @@
     <dimen name="settings_section_gap">20dp</dimen>
     <dimen name="settings_group_gap">8dp</dimen>
     <dimen name="settings_group_title_pad">8dp</dimen>
-    <dimen name="settings_card_radius">24dp</dimen>
+    <dimen name="settings_card_radius">20dp</dimen>
+    <dimen name="settings_dialog_radius">32dp</dimen>
+    <dimen name="settings_preview_min_window">540dp</dimen>
+    <dimen name="settings_preview_max_height">300dp</dimen>
+    <dimen name="settings_preview_emoji">26sp</dimen>
+    <dimen name="settings_preview_cell">40dp</dimen>
+    <dimen name="settings_segment_inset">3dp</dimen>
     <dimen name="settings_card_pad">16dp</dimen>
     <dimen name="settings_card_gap">12dp</dimen>
     <!-- A setup step's text keeps at least this width; past it the button wraps under the text. -->

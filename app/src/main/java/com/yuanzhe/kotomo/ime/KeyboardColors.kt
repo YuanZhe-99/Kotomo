@@ -146,7 +146,10 @@ object KeyboardColors {
     }
 
     /** Returns color [id] in the current theme (views). */
-    fun color(context: Context, id: Int): Int = palette[id] ?: context.getColor(id)
+    fun color(context: Context, id: Int): Int = ((context as? PreviewContext)?.colors ?: palette)[id] ?: context.getColor(id)
+
+    /** Gives preview views their own palette without replacing the service's current colors. */
+    class PreviewContext(base: Context, val colors: Map<Int, Int>) : android.content.ContextWrapper(base)
 }
 
 /**

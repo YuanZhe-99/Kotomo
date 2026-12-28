@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -64,15 +63,6 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
-/** What the theme preview shows (PLAN §11.4: the keyboard, Chinese and Japanese candidates, English, emoji, landscape). */
-private enum class PreviewTab(val label: Int) {
-    CHINESE(R.string.theme_preview_chinese),
-    JAPANESE(R.string.theme_preview_japanese),
-    ENGLISH(R.string.theme_preview_english),
-    EMOJI(R.string.theme_preview_emoji),
-    LANDSCAPE(R.string.theme_preview_landscape),
-}
-
 /**
  * Draws the Themes page, the theme editor (PLAN §11.4): a live preview, the built-in themes by
  * group, the base colors, the person's own colors, a background picture with its opacity, the key
@@ -92,7 +82,6 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
     val stored by store.themeFlow.collectAsState()
     val lib by library.state.collectAsState()
     val theme = stored ?: Theme(base = settings.theme, keyRadiusDp = settings.keyRadiusDp)
-    var tab by remember { mutableStateOf(PreviewTab.CHINESE) }
     var editing by remember { mutableStateOf<ColorRole?>(null) }
     var naming by remember { mutableStateOf(false) }
     var imported by remember { mutableStateOf<Pair<Theme, ByteArray?>?>(null) }
@@ -135,10 +124,10 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
 
     Section(null) {
         Inset {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                PreviewTab.entries.forEach { t -> FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(stringResource(t.label)) }) }
+            Label(stringResource(R.string.theme_interface_style))
+            Choice(listOf(stringResource(R.string.theme_material), stringResource(R.string.theme_expressive)), if (settings.expressive) 1 else 0) { index ->
+                store.set { it.copy(expressive = index == 1) }
             }
-            ThemePreview(theme, library.image(theme.image), tab)
             Note(stringResource(R.string.theme_preview_note))
         }
     }
@@ -195,11 +184,13 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
             if (theme.image != null) {
                 SliderRow(
                     stringResource(R.string.theme_image_opacity), theme.imageOpacity, Theme.OPACITY_RANGE, OPACITY_STEP,
+                    preview = PreviewValue.OPACITY,
                     label = { stringResource(R.string.value_percent, it) },
                 ) { v -> change { it.copy(imageOpacity = v) } }
             }
             SliderRow(
                 stringResource(R.string.theme_radius), theme.keyRadiusDp, Settings.RADIUS_RANGE, RADIUS_STEP,
+                preview = PreviewValue.RADIUS,
                 label = { stringResource(R.string.value_dp, it) },
             ) { v -> change { it.copy(keyRadiusDp = v) } }
         }
@@ -259,7 +250,7 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                     Text(stringResource(R.string.theme_import_preview))
-                    ThemePreview(t, null, PreviewTab.CHINESE, picture = image)
+                    ImportPreview(t, image)
                 }
             },
             confirmButton = {
@@ -297,32 +288,18 @@ private fun ModeTheme(mode: Mode, lib: ThemeLibraryData, pick: (String?) -> Unit
     }
 }
 
-/**
- * Draws a small keyboard in [theme]'s colors: the background (with [image] or an already decoded
- * [picture]), the candidate bar of [tab]'s language and the keys (emoji on the Emoji tab; a wide,
- * low keyboard on the Landscape tab).
- * Notes: a drawing, not the keyboard itself, so editing never repaints the keyboard in use until
- * the change is saved.
- */
+/** Shows an untrusted theme in the import confirmation before it becomes active. */
 @Composable
-private fun ThemePreview(theme: Theme, image: java.io.File?, tab: PreviewTab, picture: Bitmap? = null) {
+private fun ImportPreview(theme: Theme, bitmap: Bitmap?) {
     val context = LocalContext.current
     val palette = remember(theme) { KeyboardColors.palette(context, theme) }
     fun c(id: Int) = Color(palette.getValue(id))
-    val bitmap by produceState(picture, image) { if (picture == null && image != null) value = withContext(Dispatchers.IO) { KeyboardColors.decode(image, PREVIEW_PX) } }
     val radius = theme.keyRadiusDp.dp / 2
-    val candidates = stringResource(
-        when (tab) {
-            PreviewTab.CHINESE -> R.string.theme_sample_chinese
-            PreviewTab.JAPANESE -> R.string.theme_sample_japanese
-            PreviewTab.ENGLISH, PreviewTab.LANDSCAPE -> R.string.theme_sample_english
-            PreviewTab.EMOJI -> R.string.theme_sample_emoji
-        },
-    ).split(' ')
-    val rows = if (tab == PreviewTab.EMOJI) EMOJI_ROWS else LETTER_ROWS
+    val candidates = stringResource(R.string.theme_sample_chinese).split(' ')
+    val rows = LETTER_ROWS
     val description = stringResource(R.string.theme_preview_desc)
     Box(
-        Modifier.fillMaxWidth().aspectRatio(if (tab == PreviewTab.LANDSCAPE) 3.2f else 1.6f).clip(RoundedCornerShape(12.dp)).background(c(R.color.kb_background))
+        Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(12.dp)).background(c(R.color.kb_background))
             .semantics { contentDescription = description },
     ) {
         bitmap?.let {
@@ -341,7 +318,7 @@ private fun ThemePreview(theme: Theme, image: java.io.File?, tab: PreviewTab, pi
             rows.forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     row.forEachIndexed { k, key ->
-                        val function = tab != PreviewTab.EMOJI && (r == rows.lastIndex && (k == 0 || k == row.lastIndex))
+                        val function = r == rows.lastIndex && (k == 0 || k == row.lastIndex)
                         val pressed = r == 1 && k == 2
                         val bg = when {
                             pressed -> c(R.color.kb_key_pressed)
@@ -502,7 +479,6 @@ internal fun readCapped(input: java.io.InputStream, max: Long): ByteArray? {
 
 private const val OPACITY_STEP = 5
 private const val RADIUS_STEP = 2
-private const val PREVIEW_PX = 800
 private const val PICTURE_PX = 2048
 private const val PICTURE_MAX = 20L shl 20
 private const val BUFFER = 64 * 1024
@@ -512,7 +488,7 @@ private const val EXPORT_NAME = "kotomo-theme.json"
 private val LETTER_ROWS = listOf("qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫").map { row -> row.map { it.toString() } }
 
 /** The preview's emoji rows. */
-private val EMOJI_ROWS = listOf("😀😂🥰😎🤔😴🥳😭", "👍👏🙏💪🎉❤️🔥✨", "🍣🍜🍙☕🌸🗼🚃⛩️").map { row ->
+internal val EMOJI_ROWS = listOf("😀😂🥰😎🤔😴🥳😭", "👍👏🙏💪🎉❤️🔥✨", "🍣🍜🍙☕🌸🗼🚃⛩️").map { row ->
     Regex("\\X").findAll(row).map { it.value }.toList()
 }
 

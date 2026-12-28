@@ -97,6 +97,7 @@ data class Layout(val rows: List<Row>) {
      */
     fun place(width: Float, keyHeight: Float, rowGap: Float, gap: Float, half: Float = 0f): List<PlacedKey> {
         val out = mutableListOf<PlacedKey>()
+        val splitRows = half > 0f && rows.any { it.splitAt >= 0 }
         rows.forEachIndexed { index, row ->
             val top = index * (keyHeight + rowGap)
             fun segment(keys: List<Key>, from: Float, to: Float, lead: Float, trail: Float) {
@@ -110,7 +111,8 @@ data class Layout(val rows: List<Row>) {
                 }
             }
             when {
-                half <= 0f -> segment(row.keys, 0f, width, row.lead, row.trail)
+                // A keypad has no split point. Stretching just the Space row would offset its columns.
+                !splitRows -> segment(row.keys, 0f, width, row.lead, row.trail)
                 row.splitAt >= 0 -> {
                     segment(row.keys.subList(0, row.splitAt), 0f, half, row.lead, 0f)
                     segment(row.keys.subList(row.splitAt, row.keys.size), width - half, width, 0f, row.trail)

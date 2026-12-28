@@ -1,7 +1,6 @@
 package com.yuanzhe.kotomo.ime
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -291,16 +290,20 @@ fun FormsPanel(
     val accentFg = kbColor(R.color.kb_on_accent_container)
     val accentSolid = kbColor(R.color.kb_accent)
 
-    val showFloatingToggle = conjugable != null &&
-        conjugable.hasPatterns &&
-        activeTab != PanelTab.DICTIONARY &&
-        selectedPattern == null
-
-    Box(
+    Column(
         Modifier
             .fillMaxSize()
             .background(bgColor),
     ) {
+        if (conjugable != null && selectedPattern == null) {
+            StudyTabs(activeTab, conjugable.hasPatterns, fnColor, keyColor, inkColor, accentFg) { tab ->
+                if (tab != activeTab) {
+                    dictReturnTab = if (tab == PanelTab.DICTIONARY) activeTab else null
+                    onClearSpeakerNotice()
+                    activeTab = tab
+                }
+            }
+        }
         when (activeTab) {
             PanelTab.CONJUGATION, PanelTab.PATTERNS -> {
                 if (conjugable != null) {
@@ -313,10 +316,6 @@ fun FormsPanel(
                                 fnColor = fnColor,
                                 accentBg = accentBg,
                                 accentFg = accentFg,
-                                onOpenDict = {
-                                    dictReturnTab = activeTab
-                                    activeTab = PanelTab.DICTIONARY
-                                },
                                 onSwitchChinese = onSwitchChinese,
                                 onClose = onBack,
                             )
@@ -331,13 +330,11 @@ fun FormsPanel(
                                 onSelectForm = { selectedForm = it },
                                 selectedRegister = selectedRegister,
                                 onSelectRegister = { selectedRegister = it },
-                                hasFloatingToggle = showFloatingToggle,
                                 bgColor = bgColor,
                                 keyColor = keyColor,
                                 fnColor = fnColor,
                                 inkColor = inkColor,
                                 secondaryColor = secondaryColor,
-                                accentBg = accentBg,
                                 accentFg = accentFg,
                                 accentSolid = accentSolid,
                                 onPick = onPick,
@@ -404,23 +401,6 @@ fun FormsPanel(
             }
         }
 
-        if (showFloatingToggle) {
-            FloatingModeToggle(
-                activeTab = activeTab,
-                fnColor = fnColor,
-                inkColor = inkColor,
-                secondaryColor = secondaryColor,
-                accentBg = accentBg,
-                accentFg = accentFg,
-                onSelect = { tab ->
-                    selectedPattern = null
-                    activeTab = tab
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 10.dp, bottom = 8.dp),
-            )
-        }
     }
 }
 
@@ -432,7 +412,6 @@ private fun SharedWordHeader(
     fnColor: Color,
     accentBg: Color,
     accentFg: Color,
-    onOpenDict: () -> Unit,
     onSwitchChinese: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -488,21 +467,6 @@ private fun SharedWordHeader(
                     }
                 }
             }
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(fnColor)
-                    .clickable(onClick = onOpenDict)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.jp_btn_dict),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = inkColor,
-                    maxLines = 1,
-                )
-            }
             CircleIconButton(
                 size = closeSize,
                 bgColor = fnColor,
@@ -552,13 +516,11 @@ private fun ConjugationBody(
     onSelectForm: (ConjugationForm) -> Unit,
     selectedRegister: Register,
     onSelectRegister: (Register) -> Unit,
-    hasFloatingToggle: Boolean,
     bgColor: Color,
     keyColor: Color,
     fnColor: Color,
     inkColor: Color,
     secondaryColor: Color,
-    accentBg: Color,
     accentFg: Color,
     accentSolid: Color,
     onPick: (String, String) -> Unit,
@@ -607,7 +569,7 @@ private fun ConjugationBody(
             modifier = Modifier
                 .width(railWidth)
                 .fillMaxHeight()
-                .background(fnColor.copy(alpha = 0.45f)),
+                .background(bgColor),
             contentPadding = PaddingValues(horizontal = 5.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -618,8 +580,8 @@ private fun ConjugationBody(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) accentBg else Color.Transparent)
+                        .clip(CircleShape)
+                        .background(if (isSelected) accentSolid else Color.Transparent)
                         .clickable { onSelectForm(form) }
                         .semantics { selected = isSelected }
                         .padding(horizontal = 6.dp, vertical = 4.dp),
@@ -627,7 +589,7 @@ private fun ConjugationBody(
                 ) {
                     Text(
                         text = label,
-                        color = if (isSelected) accentFg else inkColor,
+                        color = if (isSelected) kbColor(R.color.kb_on_accent) else inkColor,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
@@ -635,8 +597,6 @@ private fun ConjugationBody(
                 }
             }
         }
-
-        VerticalHairline(secondaryColor)
 
         // Right 4-register tabs + swipeable conjugation card region.
         Column(
@@ -659,7 +619,7 @@ private fun ConjugationBody(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(CircleShape)
                     .background(fnColor)
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -672,8 +632,8 @@ private fun ConjugationBody(
                         Modifier
                             .weight(1f)
                             .heightIn(min = 36.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(if (isSelected) accentBg else Color.Transparent)
+                            .clip(CircleShape)
+                            .background(if (isSelected) keyColor else Color.Transparent)
                             .clickable(role = Role.Tab) { onSelectRegister(reg) }
                             .semantics { selected = isSelected }
                             .padding(horizontal = 3.dp, vertical = 3.dp),
@@ -731,7 +691,7 @@ private fun ConjugationBody(
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(rightScroll)
-                        .padding(bottom = if (hasFloatingToggle) 44.dp else 6.dp),
+                        .padding(bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -774,12 +734,11 @@ private fun ConjugationBody(
                         val fullPrimaryReading = if (target.prefix.isEmpty()) primary.reading + target.suffix else primary.reading
                         Surface(
                             color = keyColor,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, secondaryColor.copy(alpha = 0.16f)),
+                            shape = RoundedCornerShape(dimensionResource(R.dimen.settings_preview_radius)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 62.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(dimensionResource(R.dimen.settings_preview_radius)))
                                 .clickable { onPick(fullPrimaryText, fullPrimaryReading) },
                         ) {
                             Column(
@@ -811,9 +770,7 @@ private fun ConjugationBody(
 
                         if (cell.alternatives.isNotEmpty()) {
                             FlowRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(end = if (hasFloatingToggle) 168.dp else 0.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -841,9 +798,7 @@ private fun ConjugationBody(
 
                         if (scriptVariants.isNotEmpty()) {
                             FlowRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(end = if (hasFloatingToggle) 168.dp else 0.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.Start),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
@@ -1565,7 +1520,8 @@ private fun DictionaryDetailView(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(dimensionResource(R.dimen.settings_preview_radius))).background(keyColor),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -1588,10 +1544,11 @@ private fun DictionaryDetailView(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = "${idx + 1}.",
-                                fontSize = 14.sp,
+                                text = (idx + 1).toString(),
+                                modifier = Modifier.clip(CircleShape).background(accentBg).padding(horizontal = 7.dp, vertical = 2.dp),
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = secondaryColor,
+                                color = accentFg,
                             )
                             Column(
                                 Modifier.weight(1f),
@@ -1624,62 +1581,33 @@ private fun DictionaryDetailView(
     }
 }
 
+/** Keeps every available word view reachable without covering the last row of forms or patterns. */
 @Composable
-private fun FloatingModeToggle(
+private fun StudyTabs(
     activeTab: PanelTab,
+    hasPatterns: Boolean,
     fnColor: Color,
+    keyColor: Color,
     inkColor: Color,
-    secondaryColor: Color,
-    accentBg: Color,
     accentFg: Color,
     onSelect: (PanelTab) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val toggleHeight = dimensionResource(R.dimen.jp_floating_toggle_height)
-    val betaLabel = stringResource(R.string.jp_beta_badge)
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = fnColor,
-        shadowElevation = 3.dp,
-        border = BorderStroke(1.dp, secondaryColor.copy(alpha = 0.25f)),
-        modifier = modifier.height(toggleHeight),
-    ) {
-        Row(
-            Modifier.padding(3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            listOf(
-                PanelTab.CONJUGATION to stringResource(R.string.jp_tab_conjugation),
-                PanelTab.PATTERNS to stringResource(R.string.jp_tab_patterns),
-            ).forEach { (tab, label) ->
-                val isSelected = activeTab == tab
-                Row(
-                    Modifier
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (isSelected) accentBg else Color.Transparent)
-                        .clickable(role = Role.Tab) { onSelect(tab) }
-                        .semantics { selected = isSelected }
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) accentFg else inkColor,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = betaLabel,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isSelected) accentFg.copy(alpha = 0.85f) else secondaryColor,
-                        maxLines = 1,
-                    )
-                }
+    val tabs = buildList {
+        add(PanelTab.DICTIONARY to R.string.jp_btn_dict)
+        add(PanelTab.CONJUGATION to R.string.jp_tab_conjugation)
+        if (hasPatterns) add(PanelTab.PATTERNS to R.string.jp_tab_patterns)
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = dimensionResource(R.dimen.settings_group_gap))
+        .height(dimensionResource(R.dimen.jp_floating_toggle_height)).clip(CircleShape).background(fnColor)
+        .padding(dimensionResource(R.dimen.settings_segment_inset))) {
+        for ((tab, label) in tabs) {
+            val active = activeTab == tab
+            Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
+                .background(if (active) keyColor else Color.Transparent)
+                .clickable(role = Role.Tab) { onSelect(tab) }.semantics { selected = active }, contentAlignment = Alignment.Center) {
+                Text(stringResource(label), maxLines = 1, color = if (active) accentFg else inkColor,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp))
             }
         }
     }

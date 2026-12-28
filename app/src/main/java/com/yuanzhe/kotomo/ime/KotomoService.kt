@@ -3359,6 +3359,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         keyboard.oneHandedShare = hand.widthPercent / 100f
         quickOneHanded.value = hand.side
         keyboard.hints = s.keyHints
+        keyboard.keyPreview = s.keyPreview
+        keyboard.expressive = s.expressive
+        candidateBar.expressive = s.expressive
         keyboard.haptics = s.haptics
         if (::candidateBar.isInitialized) candidateBar.candidateHaptics = s.candidateHaptics
         keyboard.longPressSymbols = s.longPressSymbols

@@ -6,7 +6,17 @@
     <string name="theme_preview_english">English</string>
     <string name="theme_preview_emoji">Emoji</string>
     <string name="theme_preview_landscape">Landscape</string>
-    <string name="theme_preview_note">A drawing of the keyboard; the keyboard itself changes as soon as you pick or edit.</string>
+    <string name="theme_preview_note">Try the keys above. The preview uses sample suggestions and never learns what you type.</string>
+    <string name="theme_interface_style">Interface style</string>
+    <string name="theme_material" translatable="false">Material 3</string>
+    <string name="theme_expressive" translatable="false">Expressive</string>
+    <string name="theme_sample_mixed" translatable="false">东京 東京 动静 东经 Tokyo</string>
+    <string name="theme_sample_reading" translatable="false">とうきょう</string>
+    <string name="keys_preview">Key pop-up</string>
+    <string name="keys_preview_desc">Show the character above the key as you press it</string>
+    <string name="preview_reset">Reset keyboard preview</string>
+    <string name="preview_hide">Hide preview</string>
+    <string name="preview_show">Show preview</string>
     <string name="theme_preview_desc">Preview of the keyboard in this theme</string>
     <string name="theme_builtin">Built-in themes</string>
     <string name="theme_group_basic">Basic</string>

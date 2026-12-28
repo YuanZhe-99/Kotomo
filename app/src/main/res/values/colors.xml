@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Keyboard theme tokens from the design canvas (light). -->
 <resources>
-    <color name="kb_background">#EEF0F3</color>
+    <color name="kb_background">#E5EAFA</color>
     <color name="kb_key">#FFFFFF</color>
-    <color name="kb_key_function">#DCE0E6</color>
-    <color name="kb_key_pressed">#C9CED8</color>
-    <color name="kb_ink">#16181C</color>
-    <color name="kb_ink_secondary">#5A6070</color>
-    <color name="kb_accent">#3451C7</color>
+    <color name="kb_key_function">#CBD6FA</color>
+    <color name="kb_key_pressed">#BAC8F9</color>
+    <color name="kb_ink">#19213A</color>
+    <color name="kb_ink_secondary">#56637F</color>
+    <color name="kb_accent">#3C59D6</color>
     <color name="kb_on_accent">#FFFFFF</color>
-    <color name="kb_accent_container">#E3E8FF</color>
-    <color name="kb_on_accent_container">#1F3596</color>
-    <color name="kb_key_shadow">#2416181C</color>
+    <color name="kb_accent_container">#C7D5FF</color>
+    <color name="kb_on_accent_container">#193B9D</color>
+    <color name="kb_key_shadow">#110B2146</color>
     <!-- Clipboard tags (PhoneClipboard): addresses, links and phone numbers; quick phrases. -->
     <color name="clip_tag_neutral">#E4E6EA</color>
     <color name="clip_on_tag_neutral">#3A3F4A</color>
@@ -21,10 +21,10 @@
     <color name="seg_tag_en">#D6F0E0</color>
     <color name="seg_on_tag_en">#135D36</color>
     <!-- Settings app surfaces (SettingsHome, SettingsMixed, SettingsTablet). -->
-    <color name="settings_background">#F6F7F9</color>
+    <color name="settings_background">#F5F6FA</color>
     <color name="settings_card">#FFFFFF</color>
-    <color name="settings_badge">#EEF0F3</color>
-    <color name="settings_divider">#EEF0F3</color>
+    <color name="settings_badge">#E9EEFF</color>
+    <color name="settings_divider">#E8EAF1</color>
     <!-- The launcher icon keeps the light accent in both themes. -->
     <color name="icon_background">#3451C7</color>
 </resources>
