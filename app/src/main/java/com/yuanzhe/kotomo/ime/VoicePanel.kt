@@ -63,7 +63,9 @@ fun VoicePanel(start: VoiceLang, chinese: VoiceLang, onAskPermission: () -> Unit
         Voice(context, onState = { state = it; if (it != VoiceState.LISTENING) heard = "" }, onPartial = { heard = it }, onFinal = { heard = ""; onText(it) })
     }
     DisposableEffect(voice) { onDispose { voice.close() } }
-    LaunchedEffect(lang, state == VoiceState.NO_PERMISSION) { if (state != null) model = Voice.model(context, lang) }
+    LaunchedEffect(lang, state == VoiceState.NO_PERMISSION) {
+        if (state != null && state != VoiceState.NO_PERMISSION) model = Voice.model(context, lang)
+    }
 
     val needsModel = state == VoiceState.NEEDS_MODEL || model == VoiceModel.DOWNLOADABLE || model == VoiceModel.DOWNLOADING
     val message = when {
@@ -82,8 +84,8 @@ fun VoicePanel(start: VoiceLang, chinese: VoiceLang, onAskPermission: () -> Unit
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(message, Modifier.padding(horizontal = 16.dp), fontSize = 15.sp, textAlign = TextAlign.Center, color = kbColor(if (state == VoiceState.LISTENING && heard.isNotEmpty()) R.color.kb_ink else R.color.kb_ink_secondary))
                 when {
-                    state == null || model == VoiceModel.UNSUPPORTED || model == VoiceModel.DOWNLOADING -> Unit
                     state == VoiceState.NO_PERMISSION -> Action(stringResource(R.string.voice_allow), onAskPermission)
+                    state == null || model == VoiceModel.UNSUPPORTED || model == VoiceModel.DOWNLOADING -> Unit
                     needsModel -> Action(stringResource(R.string.ai_download)) {
                         voice.download(lang)
                         model = VoiceModel.DOWNLOADING
