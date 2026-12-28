@@ -381,6 +381,10 @@ androidComponents {
 }
 
 dependencies {
+    // Only the streaming bzip2 reader and its Commons IO dependency are used.
+    implementation(libs.apache.compress) { isTransitive = false }
+    implementation(libs.apache.io)
+    implementation("${libs.zstd.get()}@aar")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)

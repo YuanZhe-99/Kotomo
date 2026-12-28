@@ -59,6 +59,7 @@
     <string name="dict_rollback">前のバージョンに戻す</string>
     <string name="dict_rollback_desc">単語への最後の変更を取り消します。もう一度押すとやり直します。</string>
     <string name="dict_read_only">ユーザー辞書は新しいバージョンの Kotomo で保存されています。表示のみで、変更はしません。</string>
+    <string name="packs_codecs">ダウンロードした辞書の展開</string>
     <string name="dict_online">辞書を入手</string>
     <string name="dict_title_language">ja</string>
     <string name="dict_pack_details">バージョン %1$s・%2$d 語・%3$s・%4$s</string>

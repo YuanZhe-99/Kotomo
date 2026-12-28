@@ -26,6 +26,9 @@
     }
   },
   "upstreams": {
+    "commons-compress": { "version": "1.28.0", "sha256": "e1522945218456f3649a39bc4afd70ce4bd466221519dba7d378f2141a4642ca" },
+    "commons-io": { "version": "2.22.0", "sha256": "2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758" },
+    "zstd-jni": { "version": "1.6.0-3", "sha256": "2b3ee731151cac9a5d5d606851ece3228838a8344635c7d479a277f88b1660a0" },
     "heliboard": {
       "url": "https://github.com/HeliBorg/HeliBoard.git",
       "tag": "v4.2",

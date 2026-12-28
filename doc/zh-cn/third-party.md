@@ -4,6 +4,8 @@ Kotomo 采用 [GPL-3.0](../../LICENSE) 许可证发布。本清单列出构建�
 
 ## 内置与构建期组件清单
 
+词库转换器使用 Apache Commons Compress `1.28.0` 和 Commons IO `2.22.0`（Apache-2.0）解压 bzip2，使用 zstd-jni `1.6.0-3`（BSD-2-Clause）和 Zstandard `1.6.0`（BSD-3-Clause）解压 Zstandard。APK 的 `assets/notices/` 目录随附许可证和版权声明。
+
 | 组件 | 仓库与版本 | 在 Kotomo 中的用途 | 许可证 | 修改情况 | 合规义务 |
 |---|---|---|---|---|---|
 | `librime`（含内置 `darts-clone` 与 `utf8-cpp` 头文件） | `rime/librime` `1.19.0`（`49c36d6d`） | 中文转换引擎（`libkotomo_rime.so`） | BSD-3-Clause（`darts-clone` 为 BSD-2-Clause，`utf8-cpp` 为 BSL-1.0） | 子模块零修改；关闭插件与日志构建（`librime_compat.cc` 补齐一处 C++17 类外常量定义） | 保留版权与许可声明 |

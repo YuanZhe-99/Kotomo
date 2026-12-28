@@ -4,6 +4,8 @@ Kotomo is licensed under [GPL-3.0](../../LICENSE). This inventory documents ever
 
 ## Inventory
 
+Dictionary converters use Apache Commons Compress `1.28.0` and Commons IO `2.22.0` (Apache-2.0) for bzip2, and zstd-jni `1.6.0-3` (BSD-2-Clause) with Zstandard `1.6.0` (BSD-3-Clause). The APK carries their licenses and notices in `assets/notices/`.
+
 | Component | Repository and Version | Role in Kotomo | License | Modifications | Obligations |
 |---|---|---|---|---|---|
 | `librime` (with bundled `darts-clone` and `utf8-cpp` headers) | `rime/librime` `1.19.0` (`49c36d6d`) | Chinese conversion engine (`libkotomo_rime.so`) | BSD-3-Clause (`darts-clone` BSD-2-Clause, `utf8-cpp` BSL-1.0) | Unmodified submodule; built without plugins or logging (`librime_compat.cc` supplies one out-of-line C++17 constant) | Preserve copyright and license notices |

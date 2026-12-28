@@ -18,8 +18,14 @@ mlkitGenai = "1.0.0-beta1"
 mlkitGenaiPrompt = "1.0.0"
 mlkitTranslate = "17.0.3"
 mlkitDigitalInk = "19.0.0"
+compress = "1.28.0"
+commonsIo = "2.22.0"
+zstd = "1.6.0-3"
 
 [libraries]
+apache-compress = { module = "org.apache.commons:commons-compress", version.ref = "compress" }
+apache-io = { module = "commons-io:commons-io", version.ref = "commonsIo" }
+zstd = { module = "com.github.luben:zstd-jni", version.ref = "zstd" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }

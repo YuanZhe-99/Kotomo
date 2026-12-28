@@ -9,6 +9,8 @@ each upstream's repository (the submodules under `third_party/` and the pinned s
 
 ## Code in the APK
 
+Dictionary conversion uses Apache Commons Compress 1.28.0 and Commons IO 2.22.0 (Apache-2.0), Zstandard 1.6.0 (BSD-3-Clause, Meta Platforms, Inc. and affiliates) and zstd-jni 1.6.0-3 (BSD-2-Clause, Luben Karavelov). The [distributed notices and full license texts](app/src/main/assets/notices/) are also packaged in the APK.
+
 | Component | Notice | License |
 |---|---|---|
 | librime | Copyright (c) 2014, RIME Developers | BSD-3-Clause |

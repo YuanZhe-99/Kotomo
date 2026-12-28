@@ -44,6 +44,8 @@ internal data class Credit(
 
 /** Lists the code Kotomo is built from, as in `doc/en-us/third-party.md`. */
 internal val CODE = listOf(
+    Credit("Apache Commons Compress / IO", "1.28.0 / 2.22.0", "Apache-2.0", R.string.packs_codecs, "https://commons.apache.org/", "https://www.apache.org/licenses/LICENSE-2.0", holder = "Apache Software Foundation"),
+    Credit("Zstandard / zstd-jni", "1.6.0 / 1.6.0-3", "BSD-3-Clause / BSD-2-Clause", R.string.packs_codecs, "https://github.com/luben/zstd-jni", "https://github.com/luben/zstd-jni/blob/v1.6.0-3/LICENSE", holder = "Meta Platforms, Inc. and affiliates / Luben Karavelov"),
     Credit("librime", "1.19.0", "BSD-3-Clause (darts-clone BSD-2-Clause, utf8-cpp BSL-1.0)", R.string.use_librime, "https://github.com/rime/librime"),
     Credit("LevelDB", "1.23", "BSD-3-Clause", R.string.use_leveldb, "https://github.com/google/leveldb"),
     Credit("marisa-trie", "0.3.1", "BSD-2-Clause", R.string.use_marisa, "https://github.com/s-yata/marisa-trie"),
