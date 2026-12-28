@@ -89,9 +89,9 @@ public final class CrossLexicon {
                     new Remote(OPENCC_RAW + "JPShinjitaiPhrases.txt", "JPShinjitaiPhrases.txt", "799c9d69d78fcf96b35110693866bd34a070e4f50e6be55a4ecf8080cd2832d6"))),
             new Source("unihan", "18.0.0", "Unicode-3.0", "https://www.unicode.org/Public/18.0.0/ucd/", List.of(
                     new Remote("https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip", "Unihan.zip", "4c93ea9c1f636451729a840978f1667a53886af37ba854fdcce109721c63d43e"))),
-            new Source("cc-cedict", "2026-12-27T03:30:34Z", "CC-BY-SA-4.0",
+            new Source("cc-cedict", "2026-12-28T09:15:13Z", "CC-BY-SA-4.0",
                     "https://www.mdbg.net/chinese/dictionary?page=cc-cedict", List.of(
-                    new Remote("https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip", "cedict_1_0_ts_utf-8_mdbg.zip", "7fd720028f5cee56d8c891a2abc466c00b45e2d1b9839bee06542f7f932b6266"))),
+                    new Remote("https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip", "cedict_1_0_ts_utf-8_mdbg.zip", "9d2d076eacdb4e28a250b43e031ef04d664db3991c6a7edfae4eda4ad26743e4"))),
             new Source("jmdict", "jmdict-simplified 3.6.2+20261221203755 (JMdict 2026-12-21)", "CC-BY-SA-4.0 (EDRDG licence)",
                     "https://github.com/scriptin/jmdict-simplified/releases/tag/3.6.2%2B20261221203755", List.of(
                     new Remote("https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261221203755/jmdict-eng-3.6.2%2B20261221203755.json.zip",
