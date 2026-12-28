@@ -59,6 +59,8 @@
     <string name="dict_rollback">恢复上一个版本</string>
     <string name="dict_rollback_desc">撤销对你的词语的最后一次修改；再点一次可重做。</string>
     <string name="dict_read_only">你的词库由更新版本的 Kotomo 保存，这里只显示、不修改。</string>
+    <string name="packs_tomoshi">请预留 1.4 GB 临时空间。部分释义由机器翻译。</string>
+    <string name="packs_credits">可选输入词库与查词词典</string>
     <string name="packs_codecs">解压下载的词库</string>
     <string name="dict_online">获取词库</string>
     <string name="dict_title_language">zh-CN</string>

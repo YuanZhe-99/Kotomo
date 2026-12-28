@@ -306,12 +306,11 @@
     <string name="note_build_input">Used when building Kotomo\'s cross-language dictionary.</string>
     <string name="use_rime_ice">Modern Chinese vocabulary (compiled into the built-in dictionary and downloadable as updates), technical English, and THUOCL character readings</string>
     <string name="use_thuocl">Chinese domain word lists (IT, medicine, law, finance and more)</string>
-    <string name="use_zhwiki">Chinese web slang</string>
-    <string name="note_download">Downloaded from its source only when you ask, and converted on this phone; not included in the app.</string>
     <string name="page_vocabulary">Saved words</string>
     <string name="vocabulary_note">Long-press a Japanese candidate and tap the star to save it here.</string>
     <string name="vocabulary_more">Show more</string>
     <string name="settings_search">Search settings</string>
+    <string name="note_download">Downloaded and updated from the publisher with your approval and converted on this device.</string>
     <string name="note_thuocl_cite">Han Shiyi, Zhang Yuhui, Ma Yunshan, Tu Cunchao, Guo Zhipeng, Liu Zhiyuan, Sun Maosong. THUOCL: Tsinghua Open Chinese Lexicon. Tsinghua University, 2016.</string>
     <string name="design_madamada">Madamada (玛嗒玛嗒)</string>
     <string name="design_madamada_desc">Japanese kanji from Chinese pinyin and katakana from English; mixed continuous typing of pinyin, English and romaji; whole-sentence conversion; readings on candidates; verb conjugation and keigo; categorized Japanese dictionaries; the vocabulary book; city themes</string>

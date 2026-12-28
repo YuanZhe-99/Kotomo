@@ -39,13 +39,19 @@ Generated APK binary assets inherit the licenses of their inputs:
 
 ## Downloaded on request
 
-These datasets and fonts are **not** bundled in the APK. Kotomo fetches them over HTTPS directly from upstream repositories only after the user accepts an in-app disclosure and taps **Download** ([dictionaries.md](dictionaries.md)):
+Users can download these optional dictionaries and fonts directly from their publishers over HTTPS after accepting the in-app disclosure. [Automatic updates](dictionaries.md) apply to installed online dictionaries with the user's approval.
 
 | Component | Upstream Source | Role | License | On-Device Processing | Obligations |
 |---|---|---|---|---|---|
 | `rime-ice` (`base`, `ext`, `en_ext`, `8105`) | `iDvel/rime-ice` latest release (host tests pin `2026.06.30`) | Compiled Chinese packs `zh-ice-base` & `zh-ice-ext`, English pack `en-ice-tech`, and character readings for THUOCL | GPL-3.0 | Readings normalized, weights log-scaled, compiled via `:deploy` into `kotomo_packs_bin.table.bin` | GPL-3.0 attribution in `pack.json` and Data sources page |
 | `THUOCL` (11 domain word lists) | `thunlp/THUOCL` (`a30ce79d`) | Domain Chinese packs `zh-thuocl-*` (IT, idioms, medicine, law, finance, places, etc.) | MIT (with academic citation request) | Paired with unambiguous `rime-ice` `8105` pinyin readings (derived pack GPL-3.0) | Preserve MIT notice and cite *THUOCL: Tsinghua Open Chinese Lexicon* (2016) |
-| `fcitx5-pinyin-zhwiki` (`web-slang`) | `felixonmars/fcitx5-pinyin-zhwiki` latest release (host tests pin `0.3.1`) | Chinese web-slang pack `zh-web-slang` | CC BY-SA 4.0 (Wikipedia contributors; converter Unlicense) | Spelled-out Latin letter tokens filtered out | Credit Wikipedia contributors and link CC BY-SA 4.0 |
+| `fcitx5-pinyin-zhwiki` | `felixonmars/fcitx5-pinyin-zhwiki` `0.3.1` | Chinese Wikipedia, Wiktionary and web slang | CC BY-SA 4.0 | Filtered and indexed titles | Credit Wikimedia contributors and Felix Yan |
+| Wanxiang | `amzxyz/RIME-LMDG` dictionary release | Seven Chinese domains and English | CC BY 4.0 | Normalized readings and frequencies | Credit the authors and describe changes. The license scope excludes the project's tools. |
+| rime-frost and rime-ice | `gaboolic/rime-frost` and `iDvel/rime-ice` | Base, extension and rare characters | GPL-3.0 | Compiled Chinese readings | Link sources and retain attribution |
+| JMnedict, KANJIDIC2 | EDRDG via `scriptin/jmdict-simplified` | Multilingual names and kanji | CC BY-SA 4.0 | Kana, English spellings, kanji meanings, extra unambiguous pinyin from rime-ice | EDRDG attribution and license, GPL-3.0 for combined pinyin data |
+| Kanjium, Kaikki and Tomoshi | `mifunetoshiro/kanjium`, Chinese Wiktionary via Wiktextract, `tomoshi-app/tomoshi-dict-data` | Japanese pitch accents and bilingual reference | CC BY-SA 4.0 | Extracted accents and glosses, including machine translations in Tomoshi's JMdict-derived entries | Credit each source, EDRDG and Wiktionary contributors, preserve share-alike |
+| SudachiDict, MLIT and mozcdic-ut | Works Applications, Japan MLIT N02-25 and utuhiro78 | Japanese spellings, railway stations, personal names, places and Wikipedia titles | Apache-2.0, BSD-3-Clause, CC BY 4.0, public domain and CC BY-SA 4.0 by source | Filtered kana and surface pairs, station names joined to Sudachi readings | Retain UniDic `LEGAL`, credit MLIT, Japan Post, authors and Wikipedia contributors |
+| ESDB / SCOWL | `en-wl/wordlist` US Hunspell release | English headwords | SCOWL size 60 terms | Affix flags removed | Ship the upstream copyright and permission notices |
 | JMdict (`jmdict-eng-common`, `jmdict-eng`) | `scriptin/jmdict-simplified` latest release (host tests pin `3.6.2+20261221203755`) | Layered Japanese reference dictionaries `jp-ref-jmdict-common` and `jp-ref-jmdict-full` | CC BY-SA 4.0 (EDRDG licence) | Stream-compiled on device into `"KJPD"` `.kdic` binary indexes | Credit EDRDG on Data sources screen and link EDRDG licence |
 | Noto Color Emoji (`NotoColorEmoji.ttf`) | `googlefonts/noto-emoji` `v2026-09-24-unicode18_0` (SHA-256 verified in `EmojiStyles.kt`) | Optional downloadable emoji-panel font style | SIL OFL-1.1 (`region-flags` public domain / exempt) | Used unmodified as a font file | Include/link SIL OFL-1.1; never sell font standalone |
 
@@ -59,9 +65,9 @@ Summary of upstream license compatibility audits for bundled and candidate datas
 | Unicode Unihan, Emoji & CLDR | Unicode-3.0 | **Usable** (shipped) | Unicode copyright and license notice included in `THIRD_PARTY_NOTICES.md` |
 | `THUOCL`, `rime-ice`, `fcitx5-pinyin-zhwiki` | MIT, GPL-3.0, CC BY-SA 4.0 | **Usable** (offered) | Licenses, attributions, and THUOCL citation embedded in `About.kt` and `pack.json` |
 | Noto Color Emoji font | SIL OFL-1.1 | **Usable** (offered as download) | Font files (`2D/fonts/`) are SIL OFL-1.1 and region flags are public domain |
-| SudachiDict (`small_lex`, `core_lex`) | Apache-2.0 + UniDic BSD-3-Clause (`LEGAL`) | **Conditional** | Usable once Japanese user-dictionary tables are wired, provided `LEGAL` and UniDic notices ship alongside |
+| SudachiDict (`small_lex`, `core_lex`) | Apache-2.0 + UniDic BSD-3-Clause (`LEGAL`) | **Usable** | The APK includes `LEGAL` and the UniDic notices. The raw files contain complementary vocabulary. |
 | Twemoji (`jdecked/twemoji` `v17.0.3`) | Graphics CC BY 4.0, code MIT | **Conditional** | Upstream publishes SVG/PNG assets rather than an Android color font; requires an audited font build before offering as a style pack |
-| MLIT Japan Railway Station data (`N02-24`) & Wikidata labels | CC BY 4.0 (`N02-20+`) / CC0 (Wikidata structured labels) | **Conditional** | Station names usable with attribution and Mozc/Sudachi readings; Wikidata main/lexeme labels are CC0 |
+| MLIT Japan railway data `N02-25` | CC BY 4.0 | **Usable** | MLIT attribution and the processing statement accompany station names with Sudachi readings. |
 | Apple Color Emoji; unverified third-party emoji bitmaps; Tanos unversioned `"CC BY"` JLPT lists; GPL-2.0-only dictionaries (`alt-cannadic`) | Proprietary / unstated / GPL-2.0-only | **Not usable** | Permanently excluded |
 
 ## Planned components
@@ -70,9 +76,8 @@ Datasets pinned in `build-lock.json` for reproducibility or future evaluation th
 
 | Component | License | Reason Not Currently Offered |
 |---|---|---|
-| SudachiDict (`20261015`), `mozcdic-ut` (`2026-12-16`), `mecab-ipadic-neologd` (`20200910`) | Apache-2.0 / UniDic BSD-3-Clause / Public Domain / CC BY-SA 4.0 | Await Japanese user-dictionary integration in Mozc (and `.bz2` / `.xz` decompression support on Android) |
-| SCOWLv2 (`rel-2026.02.25`) | MIT-like (size `≤ 60`) | Release tarball requires Python + SQLite build steps and awaits English user-dictionary integration |
-| `rime-frost` (`1.0.6`) & full `fcitx5-pinyin-zhwiki` (`57.7 MB`) | GPL-3.0; CC BY-SA 4.0 | `rime-frost` overlaps `rime-ice`; full `zhwiki` (1.7M entries) is too large for on-device conversion; `rime-ice` `tencent.dict.yaml` is excluded pending upstream vocabulary license clarity |
+| `mecab-ipadic-neologd` (`20200910`) | Apache-2.0 | The seed requires an XZ reader and additional source acknowledgements. |
+| `rime-ice` `tencent.dict.yaml` | Unresolved | The original embedding vocabulary's distribution terms require clarification. |
 
 ## Never shipped
 

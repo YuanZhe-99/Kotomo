@@ -94,6 +94,23 @@
     }
   },
   "dataSources": {
+    "catalog": {
+      "version": "2026-12-28",
+      "sha256": {
+        "dicts.zip": "bf3d930084092dc45502abebe1a6576258fd03bfd8dc0a697c5d12e972cc7e5d",
+        "cn_dicts.zip": "c67a7a99ca0f257ea79e03b795b4632fd4234b3c28c7262d2b246aaa785ca430",
+        "rime-frost-schemas.zip": "ef588b6ed789e07125869cc6612961de849b1947dc352e6a8364e91d67ce0a4a",
+        "zhwiktionary-20261018.dict.yaml": "c4df44a7e132e2964ca12a40cb2182b57373a5caaf1c494535a7fcfbb01d2f3d",
+        "hunspell-en_US-2026.02.25.zip": "ac8e73310e951d88c52c2cf2ba54ceaca34f8486a81630ac8a75dc5f931179f9",
+        "N02-25_GML.zip": "aaf76af133b2e771e538fabc4646d2e443dc1d5a67b221382a28d744e706cc9f",
+        "jmnedict-all-3.6.2+20261221203755.json.zip": "3848696e44f67e2b1156432397494435a14f17a319cf27ec566eefdb0e3bee5b",
+        "kanjidic2-en-3.6.2+20261221203755.json.zip": "5017ea93c0f911ad5b7b4b143d3415973aad5b87eb3af09700a78d43197e2c9c",
+        "accents.txt": "8bd0dd127dab32ceec94cb03ab1ba6b68858ea73421dfa1731af2f373deb4f20",
+        "kaikki-sc.jsonl": "9330d9c8027d11f9bfa8be3b6a788e29317643be27d02acfbb97e0af9206a6ed",
+        "kaikki-tc.jsonl": "e47873e3a86273cf449d8bd272d22ba65173f84039840ac533cd7a64620fd5df",
+        "tomoshi-dict-open.db.zst": "793d26a8963bff8b4dc39e83190d6f1608449f25aa5a8b5f9163c44e8c39b684"
+      }
+    },
     "mozc-dictionary-oss": {
       "version": "3.35.6354",
       "commit": "0136c35782536cb43d710575c311cd4185982738",

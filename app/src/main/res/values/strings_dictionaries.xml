@@ -59,6 +59,8 @@
     <string name="dict_rollback">Restore the previous version</string>
     <string name="dict_rollback_desc">Undoes the last change to your words; tap again to redo it.</string>
     <string name="dict_read_only">Your dictionary was saved by a newer version of Kotomo. It is shown here but not changed.</string>
+    <string name="packs_tomoshi">Allow 1.4 GB of temporary space. Some definitions are machine translated.</string>
+    <string name="packs_credits">Optional input or reference dictionaries</string>
     <string name="packs_codecs">Decompress downloaded dictionaries</string>
     <string name="dict_online">Get dictionaries</string>
     <string name="dict_title_language">en</string>

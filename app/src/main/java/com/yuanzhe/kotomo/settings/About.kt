@@ -66,6 +66,16 @@ internal val CODE = listOf(
 
 /** Lists the dictionary data Kotomo uses and its authors, as in `doc/en-us/third-party.md`. */
 internal val DATA = listOf(
+    Credit("Wanxiang / RIME-LMDG", "dict-nightly", "CC BY 4.0", R.string.packs_credits, "https://github.com/amzxyz/RIME-LMDG", "https://creativecommons.org/licenses/by/4.0/", "amzxyz and contributors · normalized words, readings and frequencies"),
+    Credit("rime-frost", "1.0.6", "GPL-3.0", R.string.packs_credits, "https://github.com/gaboolic/rime-frost", "https://www.gnu.org/licenses/gpl-3.0.html", "gaboolic and contributors"),
+    Credit("JMnedict / KANJIDIC2", "jmdict-simplified", "CC BY-SA 4.0", R.string.packs_credits, "https://www.edrdg.org/", "https://www.edrdg.org/edrdg/licence.html", "EDRDG via scriptin · indexed names, readings and meanings"),
+    Credit("Kanjium", "9ebca458", "CC BY-SA 4.0", R.string.packs_credits, "https://github.com/mifunetoshiro/kanjium", "https://creativecommons.org/licenses/by-sa/4.0/", "mifunetoshiro · extracted pitch accents"),
+    Credit("SudachiDict", "20261015", "Apache-2.0 / BSD-3-Clause", R.string.packs_credits, "https://github.com/WorksApplications/SudachiDict", "https://github.com/WorksApplications/SudachiDict/blob/830bf9e1313f6f75235ba87ee041e144dbcad8c1/LEGAL", "Works Applications / The UniDic Consortium"),
+    Credit("MLIT N02-25", "2025", "CC BY 4.0", R.string.packs_credits, "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html", "https://creativecommons.org/licenses/by/4.0/", "国土数値情報（鉄道データ）（国土交通省）を加工し、SudachiDict の読みを付与"),
+    Credit("mozcdic-ut", "2026-12-16", "Public domain / Apache-2.0 / CC BY-SA 4.0", R.string.packs_credits, "https://github.com/utuhiro78", "https://github.com/utuhiro78/mozcdic-ut-jawiki#license", "utuhiro78, Japan Post, Japanese Wikipedia contributors · extracted names and readings"),
+    Credit("Kaikki / Wiktextract", "zhwiktionary", "CC BY-SA 4.0", R.string.packs_credits, "https://kaikki.org/zhwiktionary/", "https://creativecommons.org/licenses/by-sa/4.0/", "Chinese Wiktionary contributors · extracted Japanese words and Chinese glosses"),
+    Credit("Tomoshi Open Data", "entries", "CC BY-SA 4.0", R.string.packs_credits, "https://github.com/tomoshi-app/tomoshi-dict-data", "https://creativecommons.org/licenses/by-sa/4.0/", "Tomoshi, derived from EDRDG JMdict · indexed bilingual definitions", listOf(R.string.packs_tomoshi)),
+    Credit("ESDB / SCOWL", "2026.02.25", "SCOWL size 60", R.string.packs_credits, "https://wordlist.aspell.net/", "https://github.com/en-wl/wordlist/blob/rel-2026.02.25/Copyright", "Kevin Atkinson and contributors · US English headwords"),
     Credit(
         "Noto Color Emoji", "v2026-09-24-unicode18_0", "SIL OFL-1.1", R.string.use_noto_emoji,
         "https://github.com/googlefonts/noto-emoji", "https://openfontlicense.org/", holder = "© 2013 Google LLC",
@@ -112,9 +122,9 @@ internal val DATA = listOf(
         "https://github.com/thunlp/THUOCL/blob/master/LICENSE", holder = "THUNLP", notes = listOf(R.string.note_download, R.string.note_thuocl_cite),
     ),
     Credit(
-        "fcitx5-pinyin-zhwiki (web slang from Chinese Wikipedia)", "latest release", "CC BY-SA 4.0", R.string.use_zhwiki,
+        "fcitx5-pinyin-zhwiki (Wikipedia / Wiktionary)", "latest release", "CC BY-SA 4.0", R.string.packs_credits,
         "https://github.com/felixonmars/fcitx5-pinyin-zhwiki", "https://creativecommons.org/licenses/by-sa/4.0/",
-        holder = "Wikipedia contributors; converted by Felix Yan", notes = listOf(R.string.note_download),
+        holder = "Chinese Wikipedia and Wiktionary contributors · converted by Felix Yan, filtered by Kotomo", notes = listOf(R.string.note_download),
     ),
 )
 

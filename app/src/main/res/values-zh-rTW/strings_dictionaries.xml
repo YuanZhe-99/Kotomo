@@ -59,6 +59,8 @@
     <string name="dict_rollback">還原上一個版本</string>
     <string name="dict_rollback_desc">復原對你的詞語的最後一次修改；再點一次可重做。</string>
     <string name="dict_read_only">你的詞庫由更新版本的 Kotomo 儲存，這裡只顯示、不修改。</string>
+    <string name="packs_tomoshi">請預留 1.4 GB 暫存空間。部分釋義由機器翻譯。</string>
+    <string name="packs_credits">選用的輸入詞庫與查詞詞典</string>
     <string name="packs_codecs">解壓縮下載的詞庫</string>
     <string name="dict_online">取得詞庫</string>
     <string name="dict_title_language">zh-TW</string>

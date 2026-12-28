@@ -39,13 +39,19 @@ Kotomo 采用 [GPL-3.0](../../LICENSE) 许可证发布。本清单列出构建�
 
 ## 按需下载资源
 
-以下词库与字体**不包含**在 APK 内，仅在用户确认应用内联网告知并手动点击**下载**后，直接从上游作者发布仓库经 HTTPS 获取并在本地转换（[dictionaries.md](dictionaries.md)）：
+用户确认应用内联网说明后，可以通过 HTTPS 直接从发布方下载以下可选词库与字体。经用户同意，已安装的在线词库可以[自动更新](dictionaries.md)。
 
 | 组件 | 上游来源 | 用途 | 许可证 | 设备端处理方式 | 合规义务 |
 |---|---|---|---|---|---|
 | `rime-ice`（`base`、`ext`、`en_ext`、`8105`） | `iDvel/rime-ice` 最新发行版（主机测试锁定 `2026.06.30`） | 编译型中文大词包 `zh-ice-base` 与 `zh-ice-ext`、英文词包 `en-ice-tech` 及 THUOCL 拼音推导字表 | GPL-3.0 | 归一化读音、对数缩放权重，并在 `:deploy` 中编译为 `kotomo_packs_bin.table.bin` | 在 `pack.json` 与数据来源页保留 GPL-3.0 署名 |
 | `THUOCL`（11 个专业领域词表） | `thunlp/THUOCL`（`a30ce79d`） | 11 个专业中文词包 `zh-thuocl-*`（IT、成语、医学、法律、财经、地名等） | MIT（附学术引用要求） | 结合 `rime-ice` `8105` 单一优势读音补齐拼音（派生词包适用 GPL-3.0） | 保留 MIT 声明并引用 *THUOCL: Tsinghua Open Chinese Lexicon* (2016) |
-| `fcitx5-pinyin-zhwiki`（`web-slang`） | `felixonmars/fcitx5-pinyin-zhwiki` 最新发行版（主机测试锁定 `0.3.1`） | 中文网络流行语词包 `zh-web-slang` | CC BY-SA 4.0（维基百科贡献者；转换脚本 Unlicense） | 过滤纯拉丁字母拼读行 | 署名中文维基百科贡献者并链接 CC BY-SA 4.0 |
+| `fcitx5-pinyin-zhwiki` | `felixonmars/fcitx5-pinyin-zhwiki` `0.3.1` | 中文维基百科、维基词典与网络用语 | CC BY-SA 4.0 | 筛选标题并建立索引 | 署名维基媒体贡献者与 Felix Yan |
+| 万象 | `amzxyz/RIME-LMDG` 词库发布包 | 七个中文领域和英语 | CC BY 4.0 | 归一化读音与词频 | 署名作者并说明修改。数据许可不涵盖该项目的工具代码。 |
+| 白霜与雾凇 | `gaboolic/rime-frost` 和 `iDvel/rime-ice` | 基础、扩展与生僻字 | GPL-3.0 | 编译中文读音 | 链接源码并保留署名 |
+| JMnedict、KANJIDIC2 | EDRDG 经 `scriptin/jmdict-simplified` 发布 | 跨语言专名与汉字 | CC BY-SA 4.0 | 提取假名、英语拼写、汉字释义，并用雾凇补充无歧义拼音 | 署名 EDRDG 并链接许可证，拼音合并数据适用 GPL-3.0 |
+| Kanjium、Kaikki 与 Tomoshi | `mifunetoshiro/kanjium`、经 Wiktextract 提取的中文维基词典和 `tomoshi-app/tomoshi-dict-data` | 日语声调与双语释义 | CC BY-SA 4.0 | 提取声调和释义，Tomoshi 的 JMdict 衍生数据包含机器翻译 | 署名各来源、EDRDG 和维基词典贡献者，保留相同方式共享条款 |
+| SudachiDict、日本国土交通省及 mozcdic-ut | Works Applications、日本国土交通省 N02-25 与 utuhiro78 | 日语词汇、铁路车站、人名、地名和维基百科标题 | 按来源分别适用 Apache-2.0、BSD-3-Clause、CC BY 4.0、公有领域和 CC BY-SA 4.0 | 筛选假名与词面，按站名匹配 Sudachi 读音 | 随附 UniDic 的 `LEGAL`，署名国土交通省、日本邮政、作者与维基百科贡献者 |
+| ESDB / SCOWL | `en-wl/wordlist` 美式英语 Hunspell 发布包 | 英语词头 | SCOWL 60 级条款 | 移除词缀标志 | 随附上游版权与授权声明 |
 | JMdict（`jmdict-eng-common`、`jmdict-eng`） | `scriptin/jmdict-simplified` 最新发行版（主机测试锁定 `3.6.2+20261221203755`） | 分层日语参考词典 `jp-ref-jmdict-common` 与 `jp-ref-jmdict-full` | CC BY-SA 4.0（EDRDG 许可） | 在手机端流式编译为 `"KJPD"` `.kdic` 二进制索引 | 在数据来源页为 EDRDG 署名并链接许可证 |
 | Noto Color Emoji（`NotoColorEmoji.ttf`） | `googlefonts/noto-emoji` `v2026-09-24-unicode18_0`（在 `EmojiStyles.kt` 中校验 SHA-256） | 可选下载的 Emoji 面板彩色字体包 | SIL OFL-1.1（旗帜资源来自公有领域 `region-flags`） | 原样作为字体文件加载 | 随附或链接 SIL OFL-1.1，绝不单独售卖字体 |
 
@@ -59,9 +65,9 @@ Kotomo 采用 [GPL-3.0](../../LICENSE) 许可证发布。本清单列出构建�
 | Unicode Unihan、Emoji 与 CLDR | Unicode-3.0 | **可用**（已内置） | 在 `THIRD_PARTY_NOTICES.md` 中完整随附 Unicode 版权与许可声明 |
 | `THUOCL`、`rime-ice`、`fcitx5-pinyin-zhwiki` | MIT、GPL-3.0、CC BY-SA 4.0 | **可用**（已提供按需下载） | 许可证、作者署名与 THUOCL 文献引用均写入 `About.kt` 与 `pack.json` |
 | Noto Color Emoji 字体 | SIL OFL-1.1 | **可用**（已提供按需下载） | 字体目录 `2D/fonts/` 明确适用 SIL OFL-1.1，地区旗帜属于公有领域 |
-| SudachiDict（`small_lex`、`core_lex`） | Apache-2.0 + UniDic BSD-3-Clause（`LEGAL`） | **有条件可用** | 待日文用户词表接入后可用，须随附 `LEGAL` 与 UniDic 版权免责声明 |
+| SudachiDict（`small_lex`、`core_lex`） | Apache-2.0 + UniDic BSD-3-Clause（`LEGAL`） | **可用** | APK 随附 `LEGAL` 与 UniDic 声明，两份原始词表内容互补。 |
 | Twemoji（`jdecked/twemoji` `v17.0.3`） | 图形 CC BY 4.0，代码 MIT | **有条件可用** | 上游仅发布 SVG/PNG 图形而无 Android 彩色字体文件，若引入第三方字体打包需另行审计 |
-| 日本国土数值情报铁道站名（`N02-24`）与 Wikidata 标签 | CC BY 4.0（`N02-20` 起）/ CC0（Wikidata 结构化标签） | **有条件可用** | 站名配合 Mozc/Sudachi 读音并注明出处与加工说明即可使用；Wikidata 主命名空间标签为 CC0 |
+| 日本国土数值信息铁路数据 `N02-25` | CC BY 4.0 | **可用** | 站名配合 Sudachi 读音，注明国土交通省出处与加工说明。 |
 | Apple Emoji 贴图；来源不明的第三方贴图；未标明版本号的 Tanos `"CC BY"` JLPT 词表；仅限 GPL-2.0 的词典（如 `alt-cannadic`） | 专有闭源 / 版本不明 / 仅 GPL-2.0 | **不可用** | 永久排除，绝不收录 |
 
 ## 预留评估组件
@@ -70,9 +76,8 @@ Kotomo 采用 [GPL-3.0](../../LICENSE) 许可证发布。本清单列出构建�
 
 | 组件 | 许可证 | 当前未提供下载的原因 |
 |---|---|---|
-| SudachiDict（`20261015`）、`mozcdic-ut`（`2026-12-16`）、`mecab-ipadic-neologd`（`20200910`） | Apache-2.0 / UniDic BSD-3-Clause / 公有领域 / CC BY-SA 4.0 | 有待 Mozc 运行时日文用户词表接入（且 `.bz2` / `.xz` 压缩格式在 Android 上无原生解码器） |
-| SCOWLv2（`rel-2026.02.25`） | 类 MIT（规模 `≤ 60`） | 发布包为需经 Python + SQLite 构建的源码表，且有待英文运行时用户词表接入 |
-| `rime-frost`（`1.0.6`）与完整版 `fcitx5-pinyin-zhwiki`（`57.7 MB`） | GPL-3.0；CC BY-SA 4.0 | `rime-frost` 与 `rime-ice` 重合；完整 `zhwiki`（170 万行）超出手机端转换体积预算；`rime-ice` 中的 `tencent.dict.yaml` 因上游词源许可未明暂不使用 |
+| `mecab-ipadic-neologd`（`20200910`） | Apache-2.0 | 种子数据需要 XZ 解码器和额外的来源声明。 |
+| `rime-ice` 的 `tencent.dict.yaml` | 待核实 | 原始词向量表的再分发条款尚待澄清。 |
 
 ## 严禁收录的内容
 

@@ -40,12 +40,20 @@ Dictionary conversion uses Apache Commons Compress 1.28.0 and Commons IO 2.22.0 
 
 ## Dictionaries downloaded on request
 
-Not in the APK: the settings download them from their sources when the person asks
-(`doc/en-us/dictionaries.md`).
+Users select these packs in Settings. With approval, installed packs may also receive automatic updates. [Dictionary processing](doc/en-us/dictionaries.md) describes the local changes.
 
 | Data | Notice | License |
 |---|---|---|
-| rime-ice (`base`, `ext`, `en_ext`, `8105`) | iDvel and the rime-ice contributors | GPL-3.0 |
+| rime-ice (`base`, `ext`, `en_ext`, `8105`, `41448`) and rime-frost (`base`, `ext`) | iDvel, gaboolic and contributors, normalized readings and weights | GPL-3.0 |
+| [Wanxiang](https://github.com/amzxyz/RIME-LMDG) | amzxyz and contributors, normalized data only | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [JMdict, JMnedict, KANJIDIC2](https://www.edrdg.org/edrdg/licence.html) | Electronic Dictionary Research and Development Group via scriptin. Indexed spellings, names, glosses and readings. Pinyin aliases additionally use rime-ice. | CC BY-SA 4.0, GPL-3.0 for combined pinyin data |
+| [Kanjium](https://github.com/mifunetoshiro/kanjium) | mifunetoshiro, extracted pitch accent records | CC BY-SA 4.0 |
+| [Tomoshi Open Data](https://github.com/tomoshi-app/tomoshi-dict-data) | Tomoshi and EDRDG contributors, bilingual glosses extracted from JMdict-derived entries, including machine translations | CC BY-SA 4.0 |
+| [Kaikki](https://kaikki.org/zhwiktionary/) | Chinese Wiktionary contributors via Wiktextract, extracted Japanese headwords and Chinese glosses | CC BY-SA 4.0 |
+| SudachiDict | Works Applications and The UniDic Consortium, extracted spellings and readings. [Notices](app/src/main/assets/notices/sudachi.txt) | Apache-2.0 and BSD-3-Clause |
+| [MLIT N02-25](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html) | 国土数値情報（鉄道データ）（国土交通省）を加工し、SudachiDict の読みを付与 | CC BY 4.0 and SudachiDict terms |
+| [mozcdic-ut](https://github.com/utuhiro78) | Japan Post place names, utuhiro78 personal names and Japanese Wikipedia contributors, filtered word and reading pairs | Public domain, Apache-2.0 and CC BY-SA 4.0 respectively |
+| ESDB / SCOWL | Kevin Atkinson and contributors. US English size 60 headwords only. [Full notices](app/src/main/assets/notices/scowl.txt) | SCOWL permissive terms |
 | THUOCL | Copyright (c) 2018 THUNLP. Cite: Han Shiyi, Zhang Yuhui, Ma Yunshan, Tu Cunchao, Guo Zhipeng, Liu Zhiyuan, Sun Maosong. THUOCL: Tsinghua Open Chinese Lexicon. Tsinghua University, 2016. | MIT |
 | Noto Color Emoji (emoji style, downloaded on request) | Copyright 2013 Google LLC; flags from region-flags, public domain or exempt | SIL Open Font License 1.1 |
-| fcitx5-pinyin-zhwiki web slang | Chinese Wikipedia contributors; converted by Felix Yan | CC BY-SA 4.0 (converter Unlicense) |
+| fcitx5-pinyin-zhwiki web slang, article titles and Wiktionary | Chinese Wikipedia and Wiktionary contributors, converted by Felix Yan, filtered and indexed by Kotomo | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (converter Unlicense) |
