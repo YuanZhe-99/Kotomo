@@ -164,8 +164,12 @@ class DictionaryPacksTest {
         else -> s.inputs.mapIndexed { i, input ->
             val (file, member) = when (input) {
                 is Input.Release -> {
-                    val name = root.resolve(".deps/catalog").listFiles().orEmpty().single { input.asset.matches(it.name) }.name
-                    pinned(root, if (s.id == "zh-wiki") "zhwiki" else "catalog", name) to input.member
+                    // T17-packs: a warm cache may contain multiple JMnedict releases.
+                    val source = if (s.id == "zh-wiki") "zhwiki" else "catalog"
+                    val lock = Json.parse(root.resolve("build-lock.json").readText()) as Map<*, *>
+                    val data = (lock["dataSources"] as Map<*, *>)[source] as Map<*, *>
+                    val name = (data["sha256"] as Map<*, *>).keys.filterIsInstance<String>().single { input.asset.matches(it) }
+                    pinned(root, source, name) to input.member
                 }
                 is Input.Plain -> {
                     val name = input.url.substringAfterLast('/')

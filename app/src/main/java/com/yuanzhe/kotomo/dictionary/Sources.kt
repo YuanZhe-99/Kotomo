@@ -302,7 +302,7 @@ data class DictionarySource(
             "ja-sudachi-small" -> 13_642_443
             "ja-sudachi-core" -> 21_652_004
             "ja-rail" -> 14_903_774 + 21_652_004 + 13_642_443L
-            "ja-names" -> 13_453_856 + 114_150L
+            "ja-names" -> 13_454_105 + 114_150L
             "ja-ut-place-names" -> 1_744_338
             "ja-ut-personal-names" -> 738_073
             "ja-ut-jawiki" -> 12_285_449

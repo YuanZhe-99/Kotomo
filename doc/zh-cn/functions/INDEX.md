@@ -22,7 +22,7 @@
 | `core/mixed/host` | 主机独立引擎绑定与命令行运行器（`kotomo_mixed_corpus`），用于转换语料评估、留出集隔离校验与主机性能基准测试 | `host_engines.h`, `mozc_client.h`, `corpus_main.cc` |
 | `core/mixed/tools` | 主机命令行二进制编译器（`kotomo_lexicon_compile`），将跨语言 TSV 词表编译为 `cross.klx`（`KOLX` v2） | `compile_lexicon.cc` |
 | `core/mixed/tests` | 基于模拟引擎的主机 C++ 单元测试可执行程序集，验证编解码器、网格缓存、提议器、日语模糊假名、束搜索解码与协调层不变量 | `fake_engines.h`, `coordinator_test.cc`, `decode_test.cc`, `session_test.cc`, `cross_lexicon_test.cc` |
-| `lexicon` | 离线 Java 生成与校验工具，生成跨语言 TSV 映射表、含 CLDR 注解和 CC-CEDICT 读音的三语 `emoji.tsv` 及内置日语词典 `jp_dict.kdic`，并校验正反样本 | `CrossLexicon.main`, `CheckSamples.main`, `EmojiData.main`, `BuildJpDict.main` |
+| `lexicon` | 离线 Java 生成与校验工具，根据固定版本的 JMdict 等数据生成跨语言 TSV 映射表，生成含 CLDR 注解和 CC-CEDICT 读音的三语 `emoji.tsv` 及内置日语词典 `jp_dict.kdic`，并校验正反样本 | `CrossLexicon.main`, `CheckSamples.main`, `EmojiData.main`, `BuildJpDict.main` |
 | `tool` | 独立 Java 工具，负责双语文档镜像检查、LatinIME 英文词典构建、`rime-ice` 词表合并，以及结合词频和关联强度编译静态搭配索引 | `CheckDocs.main`, `BuildEnglishDict.main`, `BuildRimeDict.main`, `BuildCollocations.main` |
 | `scripts` | 主机 Shell 脚本，负责获取哈希校验的 Boost 头文件、预编译 `librime` 方案数据以及构建或拉取 `libkotomo_mozc.so` 与 `mozc.data` | `fetch-boost.sh`, `prebuild-rime.sh`, `build-mozc.sh`, `fetch-mozc.sh` |
 | `tests/conversion` | 主机转换语料、前文对照样例、校准集与冻结留出集、L2 正则化校准拟合器及真实引擎多步序列回放测试 | `run.sh`, `context.tsv`, `calibrate.sh`, `fit_calibration.py`, `ConversionCorpusTest`, `CorpusEvaluator`, `SequenceReplayTest` |

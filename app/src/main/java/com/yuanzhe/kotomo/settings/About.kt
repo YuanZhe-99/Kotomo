@@ -103,7 +103,7 @@ internal val DATA = listOf(
         "https://www.apache.org/licenses/LICENSE-2.0", notes = listOf(R.string.note_build_input),
     ),
     Credit(
-        "JMdict (through jmdict-simplified 3.6.2)", "2026-12-21", "CC BY-SA 4.0 (EDRDG licence)", R.string.use_jmdict,
+        "JMdict (through jmdict-simplified 3.6.2)", "2026-12-28", "CC BY-SA 4.0 (EDRDG licence)", R.string.use_jmdict,
         "https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project", "https://www.edrdg.org/edrdg/licence.html",
         holder = "© Electronic Dictionary Research and Development Group", notes = listOf(R.string.note_build_input, R.string.note_download),
     ),

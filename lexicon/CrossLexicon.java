@@ -92,10 +92,10 @@ public final class CrossLexicon {
             new Source("cc-cedict", "2026-12-28T09:15:13Z", "CC-BY-SA-4.0",
                     "https://www.mdbg.net/chinese/dictionary?page=cc-cedict", List.of(
                     new Remote("https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip", "cedict_1_0_ts_utf-8_mdbg.zip", "9d2d076eacdb4e28a250b43e031ef04d664db3991c6a7edfae4eda4ad26743e4"))),
-            new Source("jmdict", "jmdict-simplified 3.6.2+20261221203755 (JMdict 2026-12-21)", "CC-BY-SA-4.0 (EDRDG licence)",
-                    "https://github.com/scriptin/jmdict-simplified/releases/tag/3.6.2%2B20261221203755", List.of(
-                    new Remote("https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261221203755/jmdict-eng-3.6.2%2B20261221203755.json.zip",
-                            "jmdict-eng-3.6.2+20261221203755.json.zip", "7bfab59b86b0cc4a7ee3a81a137a10addd60119046ba916ec1eb34ce55f2c842"))));
+            new Source("jmdict", "jmdict-simplified 3.6.2+20261228215504 (JMdict 2026-12-28)", "CC-BY-SA-4.0 (EDRDG licence)",
+                    "https://github.com/scriptin/jmdict-simplified/releases/tag/3.6.2%2B20261228215504", List.of(
+                    new Remote("https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261228215504/jmdict-eng-3.6.2%2B20261228215504.json.zip",
+                            "jmdict-eng-3.6.2+20261228215504.json.zip", "774e75019d483ae92bd1eb8b1065c33b862566bb12c7bc336fec05560dd3f4e4"))));
 
     // Pinyin derivation penalties, added to the Mozc word cost.
     /** Reading built character by character from Unihan instead of a CC-CEDICT word. */
@@ -283,7 +283,7 @@ public final class CrossLexicon {
 
         List<EnRaw> enRaw = new ArrayList<>();
         Set<String> wanted = new HashSet<>();
-        readJmdict(DEPS.resolve("jmdict/jmdict-eng-3.6.2+20261221203755.json.zip"), enRaw, wanted);
+        readJmdict(DEPS.resolve("jmdict/jmdict-eng-3.6.2+20261228215504.json.zip"), enRaw, wanted);
 
         List<Row> pinyin = new ArrayList<>();
         Map<String, MozcWord> mozc = new HashMap<>();

@@ -103,8 +103,8 @@
         "zhwiktionary-20261018.dict.yaml": "c4df44a7e132e2964ca12a40cb2182b57373a5caaf1c494535a7fcfbb01d2f3d",
         "hunspell-en_US-2026.02.25.zip": "ac8e73310e951d88c52c2cf2ba54ceaca34f8486a81630ac8a75dc5f931179f9",
         "N02-25_GML.zip": "aaf76af133b2e771e538fabc4646d2e443dc1d5a67b221382a28d744e706cc9f",
-        "jmnedict-all-3.6.2+20261221203755.json.zip": "3848696e44f67e2b1156432397494435a14f17a319cf27ec566eefdb0e3bee5b",
-        "kanjidic2-en-3.6.2+20261221203755.json.zip": "5017ea93c0f911ad5b7b4b143d3415973aad5b87eb3af09700a78d43197e2c9c",
+        "jmnedict-all-3.6.2+20261228215504.json.zip": "3448db86540154455e8f456ecc93fa74f9396f5064362ecb57983f5199ec9769",
+        "kanjidic2-en-3.6.2+20261228215504.json.zip": "4bf670c32c3a7575857853f70f6c97de4289c53c5d444d45de3d3a4440b601ec",
         "accents.txt": "8bd0dd127dab32ceec94cb03ab1ba6b68858ea73421dfa1731af2f373deb4f20",
         "kaikki-sc.jsonl": "9330d9c8027d11f9bfa8be3b6a788e29317643be27d02acfbb97e0af9206a6ed",
         "kaikki-tc.jsonl": "e47873e3a86273cf449d8bd272d22ba65173f84039840ac533cd7a64620fd5df",
@@ -172,9 +172,9 @@
       "sha256": "9d2d076eacdb4e28a250b43e031ef04d664db3991c6a7edfae4eda4ad26743e4"
     },
     "jmdict-eng": {
-      "version": "jmdict-simplified 3.6.2+20261221203755 (JMdict 2026-12-21)",
-      "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261221203755/jmdict-eng-3.6.2%2B20261221203755.json.zip",
-      "sha256": "7bfab59b86b0cc4a7ee3a81a137a10addd60119046ba916ec1eb34ce55f2c842"
+      "version": "jmdict-simplified 3.6.2+20261228215504 (JMdict 2026-12-28)",
+      "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261228215504/jmdict-eng-3.6.2%2B20261228215504.json.zip",
+      "sha256": "774e75019d483ae92bd1eb8b1065c33b862566bb12c7bc336fec05560dd3f4e4"
     },
     "english-wordlist": {
       "url": "https://codeberg.org/Helium314/aosp-dictionaries/raw/commit/ff0cd52be8d9530200fefe8b296c53d4f662091e/wordlists/main_en_US__experimental.combined",

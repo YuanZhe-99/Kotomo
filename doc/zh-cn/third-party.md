@@ -25,7 +25,7 @@ Kotomo 采用 [GPL-3.0](../../LICENSE) 许可证发布。本清单列出构建�
 | Unihan 与 Unicode Emoji（`emoji-test.txt`） | Unicode `18.0.0` | `cross.klx` 汉字普通话读音与新旧字形映射；Emoji 目录顺序与肤色变体（`emoji.tsv`） | Unicode-3.0（Unicode License v3） | `emoji.tsv` 中省略纯色块 `Component` 分组 | 随附 Unicode 版权与许可声明 |
 | CLDR 注解（`cldr-json`） | `unicode-org/cldr-json` `49.1.0`（`72ac8030`） | `emoji.tsv` 中的多语言 Emoji 名称与搜索关键词（`en`、`zh`、`zh-Hant`、`ja`） | Unicode-3.0 | 检索键经 NFKC 与小写归一化 | 随附 Unicode 版权与许可声明 |
 | CC-CEDICT | MDBG 导出版本 `2026-12-28T09:15:13Z` | `cross.klx` 与 `emoji.tsv` 的词级普通话拼音读音 | CC BY-SA 4.0（MDBG / Paul Andrew Denisowski） | 归一化编入 `cross.klx` 与 `emoji.tsv` | 署名 MDBG/CEDICT 并链接 CC BY-SA 4.0 |
-| JMdict（英文版，经 `jmdict-simplified`） | `scriptin/jmdict-simplified` `3.6.2+20261221203755`（JMdict `2026-12-21`） | `cross.klx` 英文 → 日语释义、常用度与外来语语源元数据 | CC BY-SA 4.0（EDRDG 许可） | 编译进 `cross.klx`（`KOLX` v2） | 在独立数据来源页为 EDRDG 署名、链接许可证与项目主页并随版本更新 |
+| JMdict（英文版，经 `jmdict-simplified`） | `scriptin/jmdict-simplified` `3.6.2+20261228215504`（JMdict `2026-12-28`） | `cross.klx` 英文 → 日语释义、常用度与外来语语源元数据 | CC BY-SA 4.0（EDRDG 许可） | 编译进 `cross.klx`（`KOLX` v2） | 在独立数据来源页为 EDRDG 署名、链接许可证与项目主页并随版本更新 |
 | Google ML Kit（`genai-proofreading`、`genai-rewriting`、`genai-prompt`、`translate`、`digital-ink-recognition`） | Google Maven `1.0.0-beta1`（校对/改写）、`1.0.0`（Prompt）、`17.0.3`（翻译）、`19.0.0`（手写识别） | 可选前台 Gemini Nano 写作助手与日语词义解析、设备端离线翻译及手写识别 | ML Kit 服务条款（闭源 SDK） | 未修改的 Maven 依赖 | 在许可证页致谢，并在 `PRIVACY_POLICY.md` 中披露 ML Kit SDK 诊断数据收集说明 |
 | AndroidX、Jetpack Compose、Material 3、Kotlin 标准库、`kotlinx.coroutines`、`okio` | Google Maven 与 Maven Central（`Compose BOM 2026.12.00`、`Activity Compose 1.13.1`、`DataStore 1.3.0`、`Kotlin 2.5.0`） | 设置应用、键盘 Compose 面板、配置持久化与内联自动填充样式 | Apache-2.0 | 未修改 | 随附 Apache-2.0 许可文本 |
 | Material Icons（12 个 Outlined 矢量图标） | `google/material-design-icons` | 设置首页分类入口图标（`res/drawable/ic_page_*.xml`） | Apache-2.0 | 改由主题色令牌动态着色 | 随附 Apache-2.0 许可文本 |
@@ -52,7 +52,7 @@ Kotomo 采用 [GPL-3.0](../../LICENSE) 许可证发布。本清单列出构建�
 | Kanjium、Kaikki 与 Tomoshi | `mifunetoshiro/kanjium`、经 Wiktextract 提取的中文维基词典和 `tomoshi-app/tomoshi-dict-data` | 日语声调与双语释义 | CC BY-SA 4.0 | 提取声调和释义，Tomoshi 的 JMdict 衍生数据包含机器翻译 | 署名各来源、EDRDG 和维基词典贡献者，保留相同方式共享条款 |
 | SudachiDict、日本国土交通省及 mozcdic-ut | Works Applications、日本国土交通省 N02-25 与 utuhiro78 | 日语词汇、铁路车站、人名、地名和维基百科标题 | 按来源分别适用 Apache-2.0、BSD-3-Clause、CC BY 4.0、公有领域和 CC BY-SA 4.0 | 筛选假名与词面，按站名匹配 Sudachi 读音 | 随附 UniDic 的 `LEGAL`，署名国土交通省、日本邮政、作者与维基百科贡献者 |
 | ESDB / SCOWL | `en-wl/wordlist` 美式英语 Hunspell 发布包 | 英语词头 | SCOWL 60 级条款 | 移除词缀标志 | 随附上游版权与授权声明 |
-| JMdict（`jmdict-eng-common`、`jmdict-eng`） | `scriptin/jmdict-simplified` 最新发行版（主机测试锁定 `3.6.2+20261221203755`） | 分层日语参考词典 `jp-ref-jmdict-common` 与 `jp-ref-jmdict-full` | CC BY-SA 4.0（EDRDG 许可） | 在手机端流式编译为 `"KJPD"` `.kdic` 二进制索引 | 在数据来源页为 EDRDG 署名并链接许可证 |
+| JMdict（`jmdict-eng-common`、`jmdict-eng`） | `scriptin/jmdict-simplified` 最新发行版（主机测试锁定 `3.6.2+20261228215504`） | 分层日语参考词典 `jp-ref-jmdict-common` 与 `jp-ref-jmdict-full` | CC BY-SA 4.0（EDRDG 许可） | 在手机端流式编译为 `"KJPD"` `.kdic` 二进制索引 | 在数据来源页为 EDRDG 署名并链接许可证 |
 | Noto Color Emoji（`NotoColorEmoji.ttf`） | `googlefonts/noto-emoji` `v2026-09-24-unicode18_0`（在 `EmojiStyles.kt` 中校验 SHA-256） | 可选下载的 Emoji 面板彩色字体包 | SIL OFL-1.1（旗帜资源来自公有领域 `region-flags`） | 原样作为字体文件加载 | 随附或链接 SIL OFL-1.1，绝不单独售卖字体 |
 
 ## 来源合规审查

@@ -47,12 +47,19 @@ class JpRefDictTest {
     @Test
     fun verifiedReferenceArchives() = runBlocking {
         org.junit.Assume.assumeTrue(System.getProperty("kotomo.packs") == "1")
-        val dir = File(System.getProperty("kotomo.corpus.root"), ".deps/catalog")
+        val root = File(System.getProperty("kotomo.corpus.root"))
+        val dir = root.resolve(".deps/catalog")
+        val lock = Json.parse(root.resolve("build-lock.json").readText()) as Map<*, *>
+        val catalog = (lock["dataSources"] as Map<*, *>)["catalog"] as Map<*, *>
+        val hashes = catalog["sha256"] as Map<*, *>
         val cases = mapOf(JpRefSources.KANJI to "kanjidic2-en-", JpRefSources.ACCENTS to "accents.txt",
             "jp-ref-kaikki-sc" to "kaikki-sc.jsonl", "jp-ref-kaikki-tc" to "kaikki-tc.jsonl")
         for ((id, prefix) in cases) {
             val work = temp.newFolder(id)
-            val raw = dir.listFiles()!!.single { it.name.startsWith(prefix) }
+            val raw = dir.resolve(hashes.keys.filterIsInstance<String>().single { it.startsWith(prefix) })
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            raw.inputStream().use { java.security.DigestInputStream(it, digest).copyTo(java.io.OutputStream.nullOutputStream()) }
+            assertEquals(hashes[raw.name], digest.digest().joinToString("") { "%02x".format(it) })
             val output = work.resolve("reference.kdic")
             val result = ReferenceSources.compile(JpRefSources.of(id)!!, raw, output, work, id)
             println("reference: $id entries=${result.entryCount}")
