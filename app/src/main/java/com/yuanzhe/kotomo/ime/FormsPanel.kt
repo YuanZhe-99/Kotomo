@@ -1259,7 +1259,8 @@ private fun DictionaryDetailView(
     val senseSections = remember(activeHits, activeKana) {
         activeHits.mapNotNull { hit ->
             val filtered = hit.entry.sensesFor(activeKana).filter { it.zh.isNotEmpty() || it.en.isNotEmpty() }
-            if (filtered.isEmpty()) null else hit to filtered
+            // A reading-specific sense should stay visible even in a short inspection panel.
+            if (filtered.isEmpty()) null else hit to filtered.sortedBy { it.readings.isEmpty() }
         }
     }
 
@@ -1602,12 +1603,18 @@ private fun StudyTabs(
         .padding(dimensionResource(R.dimen.settings_segment_inset))) {
         for ((tab, label) in tabs) {
             val active = activeTab == tab
-            Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
+            Row(Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
                 .background(if (active) keyColor else Color.Transparent)
-                .clickable(role = Role.Tab) { onSelect(tab) }.semantics { selected = active }, contentAlignment = Alignment.Center) {
-                Text(stringResource(label), maxLines = 1, color = if (active) accentFg else inkColor,
+                .clickable(role = Role.Tab) { onSelect(tab) }.semantics { selected = active }
+                .padding(horizontal = dimensionResource(R.dimen.settings_segment_inset)),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Text(stringResource(label), modifier = Modifier.weight(1f, fill = false), maxLines = 1, color = if (active) accentFg else inkColor,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp))
+                if (tab != PanelTab.DICTIONARY) Text(stringResource(R.string.jp_beta_badge),
+                    modifier = Modifier.padding(start = dimensionResource(R.dimen.settings_segment_inset)),
+                    fontSize = with(LocalDensity.current) { dimensionResource(R.dimen.bar_lang_text).toSp() },
+                    fontWeight = FontWeight.SemiBold, color = if (active) accentFg else inkColor, maxLines = 1)
             }
         }
     }

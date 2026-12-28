@@ -719,7 +719,10 @@ class FieldTypingTest {
                     checkNotNull(device.wait(Until.findObject(By.desc("Remove bookmark")), WAIT_MS)) { "bookmark did not toggle on" }
                 }
                 checkNotNull(device.findObject(By.desc("Back"))).click()
+                // The tab strip stays in place across views. Wait for the actual form content.
+                check(device.wait(Until.hasObject(By.desc("Close candidate details")), WAIT_MS))
                 checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
+                check(device.wait(Until.hasObject(By.desc("Pronounce reading")), WAIT_MS))
                 checkNotNull(device.wait(Until.findObject(By.text("ゆく")), WAIT_MS)).click()
                 checkNotNull(device.wait(Until.findObject(By.desc("Remove bookmark")), WAIT_MS)) { "bookmark did not persist" }.click()
                 checkNotNull(device.wait(Until.findObject(By.desc("Save word")), WAIT_MS)) { "bookmark did not toggle off" }
@@ -754,6 +757,7 @@ class FieldTypingTest {
                 checkNotNull(device.wait(Until.findObject(By.text("勉強")), WAIT_MS)) { "Dictionary header did not preserve 勉強" }
                 checkNotNull(device.wait(Until.findObject(By.textContains("study")), WAIT_MS)) { "Built-in definition for 勉強 missing" }
                 checkNotNull(device.findObject(By.desc("Back"))).click()
+                check(device.wait(Until.hasObject(By.text("勉強する")), WAIT_MS))
                 checkNotNull(device.wait(Until.findObject(By.text("Beta")), WAIT_MS))
                 device.findObjects(By.text("勉強")).last().click()
                 assertEquals("勉強", read(scenario))
