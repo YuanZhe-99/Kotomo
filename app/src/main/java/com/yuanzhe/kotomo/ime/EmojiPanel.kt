@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
@@ -55,7 +56,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.integerResource
 import androidx.compose.ui.res.painterResource
@@ -143,6 +143,7 @@ fun EmojiPanel(
     onSearch: () -> Unit = {},
     lists: EmojiLists = EmojiLists(),
     onFavorite: (String) -> Unit = {},
+    large: Boolean = false,
 ) {
     val context = LocalContext.current
     val data by produceState<PanelData?>(null) {
@@ -154,7 +155,7 @@ fun EmojiPanel(
     }
     val grid = rememberLazyGridState()
     val scope = rememberCoroutineScope()
-    var picker by remember { mutableStateOf<Picker?>(null) }
+    var picker by remember(large) { mutableStateOf<Picker?>(null) }
     val loaded = data
     val cells = remember(loaded, lists) { loaded?.let { cells(it, lists) }.orEmpty() }
     val tabs = remember(cells) { cells.filterIsInstance<Cell.Title>().filter { it.tab } }
@@ -168,7 +169,7 @@ fun EmojiPanel(
     }
     Column(Modifier.fillMaxSize().background(kbColor(R.color.kb_background))) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            EmojiGrid(cells, grid, send) { i, cell ->
+            EmojiGrid(cells, grid, large, send) { i, cell ->
                 val info = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i } ?: return@EmojiGrid
                 val variants = loaded?.index?.variants(cell.text).orEmpty()
                 picker = Picker(
@@ -252,7 +253,7 @@ private const val KAOMOJI_PER_ROW = 3
 private fun Dp.asText(): TextUnit = with(LocalDensity.current) { toSp() }
 
 /**
- * Draws the scrolling grid of emoji with full-width group titles.
+ * Draws the scrolling grid with full-width titles, using the same large cells as the preview.
  * Inputs: [onLongPress] receives the cell's index and emoji, for the tone picker.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -260,11 +261,12 @@ private fun Dp.asText(): TextUnit = with(LocalDensity.current) { toSp() }
 private fun EmojiGrid(
     cells: List<Cell>,
     grid: LazyGridState,
+    large: Boolean,
     onEmoji: (String) -> Unit,
     onLongPress: (Int, Cell.Emoji) -> Unit,
 ) {
-    val cell = dimensionResource(R.dimen.emoji_cell)
-    val glyph = dimensionResource(R.dimen.emoji_glyph).asText()
+    val cell = dimensionResource(if (large) R.dimen.preview_emoji_large_cell else R.dimen.emoji_cell)
+    val glyph = dimensionResource(if (large) R.dimen.preview_emoji_large else R.dimen.emoji_glyph).asText()
     val radius = dimensionResource(R.dimen.emoji_radius)
     val mark = dimensionResource(R.dimen.emoji_tone_mark)
     val markColor = kbColor(R.color.kb_ink_secondary)
@@ -299,6 +301,7 @@ private fun EmojiGrid(
                 is Cell.Title -> Text(
                     stringResource(c.label),
                     fontSize = titleSize,
+                    fontWeight = FontWeight.SemiBold,
                     color = titleColor,
                     modifier = Modifier.padding(horizontal = titlePad, vertical = titlePad / 2),
                 )
@@ -394,7 +397,7 @@ private fun TonePicker(p: Picker, favorite: Boolean, modifier: Modifier, onFavor
                 Modifier
                     .size(cell)
                     .clip(RoundedCornerShape(dimensionResource(R.dimen.emoji_radius)))
-                    .background(colorResource(if (favorite) R.color.kb_accent_container else android.R.color.transparent))
+                    .background(if (favorite) kbColor(R.color.kb_accent_container) else Color.Transparent)
                     .clickable(onClick = onFavorite)
                     .semantics { contentDescription = star },
                 contentAlignment = Alignment.Center,
@@ -442,7 +445,7 @@ private fun BottomBar(
         ) {
             Tab(stringResource(R.string.emoji_search), false, tab, onSearch) {
                 Image(
-                    painterResource(R.drawable.ic_key_search),
+                    painterResource(R.drawable.art_search),
                     contentDescription = null,
                     modifier = Modifier.size(dimensionResource(R.dimen.emoji_tab_icon)),
                     colorFilter = ColorFilter.tint(ink),
@@ -465,7 +468,7 @@ private fun BottomBar(
         }
         BarKey(Modifier.width(key), onBackspace) {
             Image(
-                painterResource(R.drawable.ic_key_backspace),
+                painterResource(R.drawable.art_erase),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(ink),
             )
@@ -487,7 +490,7 @@ private fun androidx.compose.foundation.layout.RowScope.Tab(
             Modifier
                 .size(size)
                 .clip(RoundedCornerShape(size / 2))
-                .background(colorResource(if (selected) R.color.kb_accent_container else android.R.color.transparent))
+                .background(if (selected) kbColor(R.color.kb_key_function) else Color.Transparent)
                 .clickable(onClick = onClick)
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
@@ -501,21 +504,36 @@ private fun BarKey(modifier: Modifier, onClick: () -> Unit, content: @Composable
     Box(
         modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(dimensionResource(R.dimen.kb_key_radius)))
+            .clip(CircleShape)
             .background(kbColor(R.color.kb_key_function))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
 
-/** Renders a candidate surface together with an optional tiny language badge (`中` / `EN` / `日`). */
+/** Draws the same tappable, theme-aware suggestion in the full and segment candidate grids. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CandidateLabel(text: String, tag: String, color: Color) {
+private fun CandidateTile(text: String, tag: String, index: Int, onPick: (Int) -> Unit, onLongPick: (Int) -> Unit) {
+    val host = LocalView.current
+    val color = kbColor(if (index == 0) R.color.kb_on_accent_container else R.color.kb_ink)
     val badgeSize = with(LocalDensity.current) { dimensionResource(R.dimen.bar_lang_text).toSp() }
-    Row(horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.bar_lang_gap))) {
-        Text(text, Modifier.alignByBaseline(), fontSize = 18.sp, color = color)
+    val touch = dimensionResource(R.dimen.panel_touch)
+    Row(Modifier.widthIn(min = touch).heightIn(min = touch)
+        .clip(RoundedCornerShape(dimensionResource(R.dimen.panel_candidate_radius)))
+        .background(kbColor(if (index == 0) R.color.kb_accent_container else R.color.kb_key))
+        // Opening a definition detaches this ComposeView. Give one haptic before switching panels.
+        .combinedClickable(hapticFeedbackEnabled = false, onClick = { onPick(index) }, onLongClick = {
+            host.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            onLongPick(index)
+        })
+        .padding(horizontal = dimensionResource(R.dimen.panel_candidate_inset), vertical = dimensionResource(R.dimen.panel_option_pad)),
+        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.bar_lang_gap), Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f, fill = false), fontSize = dimensionResource(R.dimen.panel_candidate_size).asText(),
+            fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Medium, color = color)
         if (tag.isNotEmpty()) {
-            Text(tag, Modifier.alignByBaseline(), fontSize = badgeSize, color = color.copy(alpha = 0.72f))
+            Text(tag, fontSize = badgeSize, color = color.copy(alpha = 0.72f))
         }
     }
 }
@@ -536,60 +554,23 @@ fun CandidatesPanel(
     onLongPick: (Int) -> Unit = {},
     tags: androidx.compose.runtime.State<List<String>>? = null,
 ) {
-    val back = stringResource(R.string.candidates_collapse)
-    val view = LocalView.current
     val shownTags = tags?.value.orEmpty()
+    val gap = dimensionResource(R.dimen.panel_grid_gap)
     Column(Modifier.fillMaxSize().background(kbColor(R.color.kb_background))) {
         androidx.compose.foundation.layout.FlowRow(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                .padding(8.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                .padding(gap),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             candidates.value.forEachIndexed { i, text ->
-                Box(
-                    Modifier
-                        .height(androidx.compose.ui.res.dimensionResource(R.dimen.panel_touch))
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colorResource(if (i == 0) R.color.kb_accent_container else R.color.kb_key))
-                        .combinedClickable(
-                            onClick = { onPick(i) },
-                            onLongClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                onLongPick(i)
-                            },
-                        )
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CandidateLabel(
-                        text = text,
-                        tag = shownTags.getOrNull(i).orEmpty(),
-                        color = colorResource(if (i == 0) R.color.kb_on_accent_container else R.color.kb_ink),
-                    )
-                }
+                CandidateTile(text, shownTags.getOrNull(i).orEmpty(), i, onPick, onLongPick)
             }
         }
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(6.dp)) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(kbColor(R.color.kb_key_function))
-                    .clickable(onClick = onBack)
-                    .semantics { contentDescription = back },
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(R.drawable.ic_bar_collapse),
-                    contentDescription = null,
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(kbColor(R.color.kb_ink)),
-                )
-            }
-        }
+        CollapsePanelButton(onBack)
     }
 }
 
@@ -692,33 +673,14 @@ fun SegmentPanel(
             )
         }
         if (v.focus == null) {
+            val gap = dimensionResource(R.dimen.panel_grid_gap)
             androidx.compose.foundation.layout.FlowRow(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll).padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll).padding(gap),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 v.wholeCandidates.forEachIndexed { i, text ->
-                    Box(
-                        Modifier
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(kbColor(if (i == 0) R.color.kb_accent_container else R.color.kb_key))
-                            .combinedClickable(
-                                onClick = { onPick(i) },
-                                onLongClick = {
-                                    host.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                    onLongPick(i)
-                                },
-                            )
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CandidateLabel(
-                            text = text,
-                            tag = v.wholeTags.getOrNull(i).orEmpty(),
-                            color = kbColor(if (i == 0) R.color.kb_on_accent_container else R.color.kb_ink),
-                        )
-                    }
+                    CandidateTile(text, v.wholeTags.getOrNull(i).orEmpty(), i, onPick, onLongPick)
                 }
             }
         } else {
@@ -837,6 +799,7 @@ private fun SegmentCardGrid(
                             .clip(RoundedCornerShape(10.dp))
                             .background(bg)
                             .combinedClickable(
+                                hapticFeedbackEnabled = false,
                                 onClick = { onPick(i) },
                                 onLongClick = {
                                     host.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)

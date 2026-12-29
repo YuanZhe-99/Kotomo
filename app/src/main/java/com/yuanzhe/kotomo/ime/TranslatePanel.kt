@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
+import com.yuanzhe.kotomo.settings.KotomoProgress
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -116,11 +116,11 @@ fun TranslatePanel(text: String, onReplace: (String) -> Unit, onCopy: (String) -
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Block(text, secondary = true)
             when (val s = state) {
-                TranslateState.Checking, TranslateState.Working -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = kbColor(R.color.kb_accent))
+                TranslateState.Checking, TranslateState.Working -> KotomoProgress(color = kbColor(R.color.kb_accent), track = kbColor(R.color.kb_key_function))
                 TranslateState.NeedsDownload -> Note(stringResource(R.string.translate_download_notice))
                 TranslateState.Downloading -> {
                     Note(stringResource(R.string.translate_downloading))
-                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = kbColor(R.color.kb_accent))
+                    KotomoProgress(color = kbColor(R.color.kb_accent), track = kbColor(R.color.kb_key_function))
                 }
                 is TranslateState.Done -> Block(s.text, secondary = false)
                 is TranslateState.Failed -> Note(stringResource(if (s.failure == TranslateFailure.DOWNLOAD) R.string.translate_fail_download else R.string.translate_fail))

@@ -363,7 +363,7 @@ class ClipboardAppTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         const val PREFIX = "Kotomo clipboard test"
         const val WAIT_MS = 5000L
         const val POLL_MS = 200L

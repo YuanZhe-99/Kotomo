@@ -4,9 +4,12 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.res.dimensionResource
@@ -39,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,16 +57,16 @@ import com.yuanzhe.kotomo.R
  * names are stored (`toolbar.order`, `toolbar.hidden`), so renaming one is a format change.
  */
 enum class Tool(val icon: Int, val label: Int) {
-    MORE(R.drawable.ic_tool_more, R.string.tool_more),
-    CLIPBOARD(R.drawable.ic_tool_clipboard, R.string.tool_clipboard),
-    AI(R.drawable.ic_tool_ai, R.string.tool_ai),
-    TRANSLATE(R.drawable.ic_tool_translate, R.string.tool_translate),
-    SETTINGS(R.drawable.ic_tool_settings, R.string.tool_settings),
-    EDIT(R.drawable.ic_tool_edit, R.string.tool_edit),
-    EMOJI(R.drawable.ic_key_emoji, R.string.tool_emoji),
-    LANGUAGE(R.drawable.ic_tool_language, R.string.tool_language),
-    DICTIONARIES(R.drawable.ic_tool_dictionaries, R.string.tool_dictionaries),
-    THEMES(R.drawable.ic_tool_themes, R.string.tool_themes),
+    MORE(R.drawable.art_menu, R.string.tool_more),
+    CLIPBOARD(R.drawable.art_clip, R.string.tool_clipboard),
+    AI(R.drawable.art_spark, R.string.tool_ai),
+    TRANSLATE(R.drawable.art_lang, R.string.tool_translate),
+    SETTINGS(R.drawable.art_gear, R.string.tool_settings),
+    EDIT(R.drawable.art_cursor, R.string.tool_edit),
+    EMOJI(R.drawable.art_emoji, R.string.tool_emoji),
+    LANGUAGE(R.drawable.art_globe, R.string.tool_language),
+    DICTIONARIES(R.drawable.art_book, R.string.tool_dictionaries),
+    THEMES(R.drawable.art_brush, R.string.tool_themes),
     FLOATING(R.drawable.ic_tool_floating, R.string.tool_floating),
     UNDO(R.drawable.ic_tool_undo, R.string.tool_undo),
     REDO(R.drawable.ic_tool_redo, R.string.tool_redo),
@@ -110,10 +116,12 @@ object TextEditing {
 @Composable
 fun ToolGrid(tools: List<Tool>, onTool: (Tool) -> Unit) {
     if (tools.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.tools_more_title), fontSize = 15.sp, color = kbColor(R.color.kb_ink))
+    val gap = dimensionResource(R.dimen.panel_grid_gap)
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        Text(stringResource(R.string.tools_more_title), Modifier.padding(horizontal = gap),
+            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = kbColor(R.color.kb_ink))
         tools.chunked(TOOLS_PER_ROW).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 row.forEach { tool -> ToolButton(tool, Modifier.weight(1f)) { onTool(tool) } }
                 repeat(TOOLS_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -124,22 +132,44 @@ fun ToolGrid(tools: List<Tool>, onTool: (Tool) -> Unit) {
 /** One tool of the grid: its icon over its label. */
 @Composable
 private fun ToolButton(tool: Tool, modifier: Modifier, onClick: () -> Unit) {
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val cap = dimensionResource(R.dimen.panel_tool_badge_height)
+    val radius by animateDpAsState(if (pressed) dimensionResource(R.dimen.kb_pressed_radius) else cap / 2)
+    val gap = dimensionResource(R.dimen.panel_tool_gap)
     Column(
         modifier
-            .clip(RoundedCornerShape(dimensionResource(R.dimen.settings_preview_radius)))
-            .clickable(onClick = onClick)
-            .semantics { role = Role.Button }
-            .padding(vertical = 8.dp),
+            .clip(RoundedCornerShape(dimensionResource(R.dimen.panel_tool_radius)))
+            .clickable(interactionSource = touch, indication = null, role = Role.Button, onClick = onClick)
+            .padding(vertical = gap),
+        verticalArrangement = Arrangement.spacedBy(gap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(painterResource(tool.icon), contentDescription = null, colorFilter = ColorFilter.tint(kbColor(R.color.kb_ink)),
-            modifier = Modifier.clip(CircleShape).background(kbColor(R.color.kb_key))
-                .padding(horizontal = dimensionResource(R.dimen.settings_card_pad), vertical = dimensionResource(R.dimen.settings_group_gap)))
+        Box(Modifier.width(dimensionResource(R.dimen.panel_tool_badge_width)).height(cap)
+            .background(kbColor(if (pressed) R.color.kb_accent else R.color.kb_key), RoundedCornerShape(radius)),
+            contentAlignment = Alignment.Center) {
+            Image(painterResource(tool.icon), contentDescription = null,
+                colorFilter = ColorFilter.tint(kbColor(if (pressed) R.color.kb_on_accent else R.color.kb_ink)),
+                modifier = Modifier.size(dimensionResource(R.dimen.panel_tool_glyph)))
+        }
         // Shrinks rather than cuts the label off at large font scales.
         Text(
-            stringResource(tool.label), color = kbColor(R.color.kb_ink), textAlign = TextAlign.Center, maxLines = 1,
+            stringResource(tool.label), color = kbColor(R.color.kb_ink), fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center, maxLines = 1,
             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 12.sp),
         )
+    }
+}
+
+/** Returns to the keyboard from a panel, keeping the entire bottom row tappable. */
+@Composable
+internal fun CollapsePanelButton(onBack: () -> Unit) {
+    val inset = dimensionResource(R.dimen.panel_collapsed_inset)
+    Box(Modifier.fillMaxWidth().height(dimensionResource(R.dimen.panel_touch))
+        .clickable(role = Role.Button, onClick = onBack).padding(inset)
+        .background(kbColor(R.color.kb_key_function), CircleShape), contentAlignment = Alignment.Center) {
+        Image(painterResource(R.drawable.art_down), contentDescription = stringResource(R.string.candidates_collapse),
+            colorFilter = ColorFilter.tint(kbColor(R.color.kb_ink)))
     }
 }
 
@@ -182,7 +212,7 @@ fun EditPanel(onKey: (keycode: Int, select: Boolean) -> Unit, onAction: (Int) ->
                 }
                 EditRow {
                     EditKey(stringResource(R.string.edit_paste)) { select = false; onAction(android.R.id.paste) }
-                    EditKey(stringResource(R.string.edit_delete), icon = R.drawable.ic_key_backspace) { onKey(KeyEvent.KEYCODE_DEL, false) }
+                    EditKey(stringResource(R.string.edit_delete), icon = R.drawable.art_erase) { onKey(KeyEvent.KEYCODE_DEL, false) }
                 }
                 EditRow {
                     EditKey(stringResource(R.string.tool_undo), icon = R.drawable.ic_tool_undo) { select = false; onAction(android.R.id.undo) }
@@ -190,14 +220,7 @@ fun EditPanel(onKey: (keycode: Int, select: Boolean) -> Unit, onAction: (Int) ->
                 }
             }
         }
-        val back = stringResource(R.string.candidates_collapse)
-        Box(
-            Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(kbColor(R.color.kb_key_function))
-                .clickable(onClick = onBack).semantics { contentDescription = back },
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(painterResource(R.drawable.ic_bar_collapse), contentDescription = null, colorFilter = ColorFilter.tint(kbColor(R.color.kb_ink)))
-        }
+        CollapsePanelButton(onBack)
     }
 }
 
@@ -216,7 +239,7 @@ private fun ColumnScope.EditRow(content: @Composable RowScope.() -> Unit) {
 @Composable
 private fun RowScope.EditKey(label: String, shown: String = label, @DrawableRes icon: Int? = null, on: Boolean? = null, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(dimensionResource(R.dimen.panel_candidate_radius)))
             .background(kbColor(if (on == true) R.color.kb_accent_container else R.color.kb_key))
             .clickable(onClick = onClick)
             .semantics {

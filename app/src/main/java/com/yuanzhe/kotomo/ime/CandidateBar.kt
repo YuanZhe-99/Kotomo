@@ -18,8 +18,8 @@ import com.yuanzhe.kotomo.R
  * status [hint].
  *
  * Notes: main thread. As in the design, the first candidate is a highlighted pill (what space
- * commits), the others plain; the row scrolls sideways when dragged, and the arrow at the end
- * opens every candidate ([onExpand]). No candidate takes more than `bar_candidate_max_percent` of
+ * commits), the others plain. Only the words scroll between More and the expand arrow. Emoji
+ * search replaces More with its query. No candidate takes more than `bar_candidate_max_percent` of
  * the row (A7, device feedback 2026-11-13): a longer one loses its reading first, then the end of
  * its text, so the next candidate always shows beside it. When [show] carries a touch time, the next onDraw records
  * press → candidates drawn in [Probe.candidateDraw].
@@ -45,12 +45,15 @@ open class CandidateBar(
     private val expandWidth = res.getDimension(R.dimen.bar_expand)
     private val toolbarPad = res.getDimension(R.dimen.toolbar_pad)
     private val toolButton = res.getDimension(R.dimen.toolbar_button)
+    private val moreSize = res.getDimension(R.dimen.toolbar_more_size)
+    private val moreRadius = res.getDimension(R.dimen.toolbar_more_radius)
     private val iconSize = res.getDimensionPixelSize(R.dimen.kb_icon)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     private val textPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = res.getDimension(R.dimen.bar_text)
+        textSize = res.getDimension(R.dimen.kb_expressive_bar_text)
         color = KeyboardColors.color(context, R.color.kb_ink)
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
     }
     private val firstPaint = Paint(textPaint).apply {
         color = KeyboardColors.color(context, R.color.kb_on_accent_container)
@@ -77,25 +80,31 @@ open class CandidateBar(
         strokeWidth = res.getDimension(R.dimen.bar_divider_width)
     }
     private val morePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = KeyboardColors.color(context, R.color.kb_key_function) }
+    private val pressedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = KeyboardColors.color(context, R.color.kb_key_pressed) }
+    private val pressedRadius = res.getDimension(R.dimen.kb_key_radius)
     private val readingPaint = android.text.TextPaint(hintPaint).apply {
-        textSize = minOf(res.getDimension(R.dimen.bar_reading_text), pillHeight * .30f)
+        textSize = minOf(res.getDimension(R.dimen.kb_expressive_bar_reading), pillHeight * .30f)
     }
     private val firstReading = Paint(readingPaint).apply { color = firstPaint.color }
-    private val stackReading get() = expressive && textPaint.fontSpacing + readingPaint.fontSpacing <= pillHeight
+    private val stackReading get() = textPaint.fontSpacing + readingPaint.fontSpacing <= pillHeight
 
-    /** Stacks readings only when both lines fit the current system font scale. */
+    /** Applies the More shape and candidate typography without changing the bar's height. */
     var expressive = true
         set(value) {
             if (field == value) return
             field = value
+            textPaint.textSize = res.getDimension(if (value) R.dimen.kb_expressive_bar_text else R.dimen.bar_text)
+            firstPaint.textSize = textPaint.textSize
+            readingPaint.textSize = minOf(res.getDimension(if (value) R.dimen.kb_expressive_bar_reading else R.dimen.bar_reading_text), pillHeight * .30f)
+            firstReading.textSize = readingPaint.textSize
             measure()
             invalidate()
         }
 
     private fun icon(id: Int) = ResourcesCompat.getDrawable(context.resources, id, context.theme)!!.mutate().apply { setTint(inkColor) }
-    private val expandIcon = icon(R.drawable.ic_bar_expand)
-    private val collapseIcon = icon(R.drawable.ic_bar_collapse)
-    private val searchIcon = icon(R.drawable.ic_key_search)
+    private val expandIcon = icon(R.drawable.art_down)
+    private val collapseIcon = icon(R.drawable.art_up)
+    private val searchIcon = icon(R.drawable.art_search)
     private val searchPrompt = res.getString(R.string.emoji_search_prompt)
     private val toolIcons = HashMap<Tool, android.graphics.drawable.Drawable>()
 
@@ -109,9 +118,11 @@ open class CandidateBar(
             invalidate()
         }
 
-    /** The tools the bar has room for: More, then the person's tools while they fit (after the autofill key, if shown). */
+    /** Lists visible tools, so More can offer all the tools displaced by the candidate strip. */
     val shownTools: List<Tool>
         get() {
+            if (search != null) return emptyList()
+            if (candidates.isNotEmpty()) return listOf(Tool.MORE)
             val room = if (width == 0) Int.MAX_VALUE else ((width - toolbarPad * 2) / toolButton).toInt().coerceAtLeast(2)
             return (listOf(Tool.MORE) + tools).take(room - slotsBefore)
         }
@@ -177,15 +188,24 @@ open class CandidateBar(
      */
     var search: String? = null
         set(value) {
+            if (field == value) return
+            cancelTouch()
             field = value
+            if (value == null) shownQuery = ""
             measure()
             invalidate()
         }
 
-    /** The width the search query takes before the candidates, or 0 when not searching. */
-    private fun searchWidth(): Float {
-        val q = search ?: return 0f
-        return iconSize + pad + (if (q.isEmpty()) hintPaint else textPaint).measureText(q.ifEmpty { searchPrompt }) + pad * 2
+    private var shownQuery: CharSequence = ""
+
+    /** Reserves a fixed leading button or a bounded search query so results always have room. */
+    private fun listStart(): Float {
+        val q = search ?: return toolButton
+        val paint = if (q.isEmpty()) hintPaint else textPaint
+        val inset = padStart + iconSize + pad * 2
+        val limit = if (candidates.isEmpty()) width.toFloat() else listEnd / 2
+        shownQuery = android.text.TextUtils.ellipsize(q.ifEmpty { searchPrompt }, paint, (limit - inset).coerceAtLeast(0f), android.text.TextUtils.TruncateAt.END)
+        return inset + paint.measureText(shownQuery, 0, shownQuery.length)
     }
 
     /**
@@ -195,17 +215,22 @@ open class CandidateBar(
     var chosen: Int? = null
         set(value) {
             field = value
-            if (value != null && value < candidates.size && width > 0) {
-                if (bounds[value] - scroll < 0) scroll = bounds[value] - padStart
-                if (bounds[value + 1] - scroll > listEnd) scroll = bounds[value + 1] - listEnd
-            }
+            revealChoice()
             invalidate()
         }
 
+    /** Keeps a choice visible when its bounds change or Space cycles back to the beginning. */
+    private fun revealChoice() {
+        val index = chosen ?: return
+        if (index !in candidates.indices || width <= 0) return
+        if (bounds[index] - scroll < bounds[0]) scroll = bounds[index] - bounds[0]
+        if (bounds[index + 1] - scroll > listEnd) scroll = bounds[index + 1] - listEnd
+    }
+
     /**
-     * Replaces the candidates; [downTime] is the touch that caused it, or 0. [readings] holds, by
-     * Replaces the candidate list and measures widths for [list], optional [readings] (PLAN §9.3),
+     * Replaces candidates and measures widths for [list], optional [readings] (PLAN §9.3),
      * and optional Mixed-mode [languageTags] (`中` / `EN` / `日`).
+     * [downTime] is the touch that caused the update, or 0.
      */
     fun show(
         list: List<String>,
@@ -214,6 +239,8 @@ open class CandidateBar(
         languageTags: List<String> = emptyList(),
     ) {
         if (list != candidates) {
+            if (tapPending && (list.isEmpty() != candidates.isEmpty() ||
+                    list.getOrNull(pressedCandidate) != candidates.getOrNull(pressedCandidate))) cancelTouch()
             scroll = 0f
             chosen = null
             onListChanged?.invoke()
@@ -232,14 +259,15 @@ open class CandidateBar(
      * Notes: before the first layout (no width) nothing is shortened; [onSizeChanged] measures again.
      */
     private fun measure() {
-        val widest = if (width == 0) Float.MAX_VALUE else (listEnd - padStart) * maxPercent / 100f
+        val start = listStart()
+        val widest = if (width == 0) Float.MAX_VALUE else (listEnd - start) * maxPercent / 100f
         val texts = ArrayList<CharSequence>(candidates.size)
         val shownNotes = ArrayList<CharSequence>(candidates.size)
         val shownTags = ArrayList<String>(candidates.size)
         val stacked = stackReading
         val notePaint = if (stacked) readingPaint else hintPaint
         bounds = FloatArray(candidates.size + 1)
-        bounds[0] = padStart + searchWidth()
+        bounds[0] = start
         candidates.forEachIndexed { i, text ->
             val room = widest - (if (i == 0) padFirst else pad) * 2
             val tag = tags.getOrNull(i).orEmpty()
@@ -269,6 +297,8 @@ open class CandidateBar(
         shownText = texts
         shownNote = shownNotes
         shownTag = shownTags
+        scroll = scroll.coerceAtMost(maxScroll)
+        revealChoice()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -281,6 +311,7 @@ open class CandidateBar(
     }
 
     private val listEnd get() = width - expandWidth
+    private val maxScroll get() = (bounds.last() + pad - listEnd).coerceAtLeast(0f)
 
     /** Receives whether the bar shows its toolbar (nothing typed, no hint), each time that changes. */
     var onIdle: ((Boolean) -> Unit)? = null
@@ -314,34 +345,37 @@ open class CandidateBar(
     /** Draws the emoji search's magnifier and query (or its prompt) at the start of the row. */
     private fun drawSearch(canvas: Canvas) {
         val q = search ?: return
-        drawIcon(canvas, searchIcon, padStart + pad + iconSize / 2f)
-        val baseline = height / 2 - (hintPaint.descent() + hintPaint.ascent()) / 2
+        drawIcon(canvas, searchIcon, padStart + iconSize / 2f)
         val paint = if (q.isEmpty()) hintPaint else textPaint
-        canvas.drawText(q.ifEmpty { searchPrompt }, padStart + pad + iconSize + pad, baseline, paint)
+        val baseline = height / 2f - (paint.descent() + paint.ascent()) / 2
+        canvas.drawText(shownQuery, 0, shownQuery.length, padStart + iconSize + pad, baseline, paint)
     }
 
     private fun drawCandidates(canvas: Canvas) {
         val baseline = height / 2 - (textPaint.descent() + textPaint.ascent()) / 2
         val stacked = stackReading
         val selected = chosen ?: 0
-        // While searching, scrolled results stay clear of the query.
-        canvas.withClip(if (search != null) bounds[0] - pad else 0f, 0f, listEnd, height.toFloat()) {
+        if (search == null) drawTool(canvas, Tool.MORE, toolButton / 2)
+        canvas.withClip(bounds[0], 0f, listEnd, height.toFloat()) {
             shownText.forEachIndexed { i, text ->
                 val x = bounds[i] - scroll
-                if (x > listEnd || bounds[i + 1] - scroll < 0) return@forEachIndexed
+                if (x > listEnd || bounds[i + 1] - scroll < bounds[0]) return@forEachIndexed
                 val inset = if (i == 0) padFirst else pad
-                if (i == selected) {
+                val pressed = i == pressedCandidate
+                val highlighted = i == selected && !pressed
+                if (pressed || highlighted) {
                     val top = (height - pillHeight) / 2
                     box.set(x, top, bounds[i + 1] - scroll, top + pillHeight)
-                    drawRoundRect(box, pillHeight / 2, pillHeight / 2, pillPaint)
-                } else if (expressive && i > 0 && i - 1 != selected) {
+                    val radius = if (pressed) pressedRadius else pillHeight / 2
+                    drawRoundRect(box, radius, radius, if (pressed) pressedPaint else pillPaint)
+                } else if (i > 0 && i - 1 != selected && i - 1 != pressedCandidate) {
                     drawLine(x, height * .35f, x, height * .65f, divider)
                 }
                 val textAdvance = textPaint.measureText(text, 0, text.length)
                 val note = shownNote.getOrNull(i) ?: ""
-                val paint = if (i == selected) firstPaint else textPaint
+                val paint = if (highlighted) firstPaint else textPaint
                 val stackedHere = stacked && note.isNotEmpty()
-                val notePaint = if (!stackedHere) hintPaint else if (i == selected) firstReading else readingPaint
+                val notePaint = if (!stackedHere) hintPaint else if (highlighted) firstReading else readingPaint
                 val noteWidth = if (note.isEmpty()) 0f else notePaint.measureText(note, 0, note.length)
                 val contentWidth = if (stackedHere) maxOf(textAdvance, noteWidth) else textAdvance + if (noteWidth > 0) pad / 2 + noteWidth else 0f
                 val start = x + inset
@@ -353,7 +387,7 @@ open class CandidateBar(
                 val tag = shownTag.getOrNull(i) ?: ""
                 if (tag.isNotEmpty()) {
                     val tagX = start + contentWidth + tagGap
-                    drawText(tag, tagX, baseline, if (i == (chosen ?: 0)) firstTagPaint else tagPaint)
+                    drawText(tag, tagX, baseline, if (highlighted) firstTagPaint else tagPaint)
                 }
             }
         }
@@ -371,15 +405,18 @@ open class CandidateBar(
         val shown = shownTools
         val centers = toolCenters(shown.size + slotsBefore)
         if (autofillWaiting) drawIcon(canvas, autofillIcon, centers[0])
-        shown.forEachIndexed { i, tool ->
-            val x = centers[i + slotsBefore]
-            if (expressive && tool == Tool.MORE) {
-                val r = pillHeight / 2
-                box.set(x - r, height / 2f - r, x + r, height / 2f + r)
-                canvas.drawRoundRect(box, padFirst, padFirst, morePaint)
-            }
-            drawIcon(canvas, toolIcons.getOrPut(tool) { icon(tool.icon) }, x)
+        shown.forEachIndexed { i, tool -> drawTool(canvas, tool, centers[i + slotsBefore]) }
+    }
+
+    /** Draws the same leading More control in both states of the strip. */
+    private fun drawTool(canvas: Canvas, tool: Tool, x: Float) {
+        if (tool == Tool.MORE) {
+            val r = moreSize / 2
+            val radius = if (expressive) moreRadius else r
+            box.set(x - r, height / 2f - r, x + r, height / 2f + r)
+            canvas.drawRoundRect(box, radius, radius, morePaint)
         }
+        drawIcon(canvas, toolIcons.getOrPut(tool) { icon(tool.icon) }, x)
     }
 
     private fun drawIcon(canvas: Canvas, icon: android.graphics.drawable.Drawable, centerX: Float) {
@@ -392,14 +429,37 @@ open class CandidateBar(
     private var downX = 0f
     private var lastX = 0f
     private var dragging = false
-    private var longPressed = false
+    private var tapPending = false
+    private var pressedCandidate = -1
+
+    /** Hit-tests only the visible scroll window, even after the first item slides behind More. */
+    private fun candidateAt(x: Float): Int {
+        if (x < bounds[0] || x >= listEnd) return -1
+        val cx = x + scroll
+        return candidates.indices.firstOrNull { cx >= bounds[it] && cx < bounds[it + 1] } ?: -1
+    }
+
+    /** Clears the pressed shape and prevents a late release from activating a different result. */
+    private fun cancelTouch() {
+        tapPending = false
+        if (pressedCandidate < 0) return
+        removeCallbacks(longPress)
+        pressedCandidate = -1
+        invalidate()
+    }
+
     private val longPress = Runnable {
-        if (dragging || candidates.isEmpty() || downX >= listEnd) return@Runnable
-        val cx = downX + scroll
-        val index = candidates.indices.firstOrNull { cx >= bounds[it] && cx < bounds[it + 1] } ?: return@Runnable
-        longPressed = true
+        val index = pressedCandidate
+        if (index < 0 || index != candidateAt(downX)) return@Runnable
+        cancelTouch()
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         onLongPick(index)
+    }
+
+    /** Stops pending inspection when leaving the keyboard or its preview. */
+    override fun onDetachedFromWindow() {
+        cancelTouch()
+        super.onDetachedFromWindow()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -409,40 +469,44 @@ open class CandidateBar(
                 downX = event.x
                 lastX = event.x
                 dragging = false
-                longPressed = false
-                postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+                tapPending = true
+                pressedCandidate = candidateAt(downX)
+                if (pressedCandidate >= 0) {
+                    postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+                    invalidate()
+                }
             }
             MotionEvent.ACTION_MOVE -> if (candidates.isNotEmpty()) {
                 if (!dragging && kotlin.math.abs(event.x - downX) > touchSlop) {
                     dragging = true
-                    removeCallbacks(longPress)
+                    cancelTouch()
                 }
-                if (dragging) {
-                    val max = (bounds.last() + pad - listEnd).coerceAtLeast(0f)
-                    scroll = (scroll - (event.x - lastX)).coerceIn(0f, max)
+                if (dragging && downX >= bounds[0] && downX < listEnd) {
+                    scroll = (scroll - (event.x - lastX)).coerceIn(0f, maxScroll)
                     invalidate()
                 }
                 lastX = event.x
             }
             MotionEvent.ACTION_UP -> {
-                removeCallbacks(longPress)
-                if (!dragging && !longPressed) tap(event.x)
+                val shouldTap = tapPending && pressedCandidate == candidateAt(downX)
+                cancelTouch()
+                if (shouldTap) tap(downX)
             }
-            MotionEvent.ACTION_CANCEL -> removeCallbacks(longPress)
+            MotionEvent.ACTION_CANCEL -> cancelTouch()
         }
         return true
     }
 
     private fun tap(x: Float) {
-        if (search != null && x < padStart + searchWidth()) return onSearchTap()
+        if (search != null && x < bounds[0]) return onSearchTap()
         when {
             search != null && candidates.isEmpty() -> Unit
+            candidates.isNotEmpty() && x < bounds[0] -> onTool(Tool.MORE)
             candidates.isNotEmpty() -> if (x >= listEnd) {
                 onExpand()
             } else {
-                val cx = x + scroll
-                val index = candidates.indices.firstOrNull { cx >= bounds[it] && cx < bounds[it + 1] }
-                if (index != null) {
+                val index = candidateAt(x)
+                if (index >= 0) {
                     if (candidateHaptics) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                     onPick(index)
                 }

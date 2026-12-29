@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="home_background">#11141C</color>
+    <color name="home_panel">#1D222D</color>
+    <color name="home_rail">#191D27</color>
+    <color name="home_ink">#EBEDF6</color>
+    <color name="home_muted">#ADB6CA</color>
+    <color name="home_hint">#99A4BB</color>
+    <color name="home_line">#303644</color>
+    <color name="home_accent">#A7BAFF</color>
+    <color name="home_on_accent">#142768</color>
+    <color name="home_tint">#293965</color>
+    <color name="home_on_tint">#F0F3FF</color>
+    <color name="home_neutral">#292F3C</color>
+    <color name="home_track">#505B70</color>
+    <color name="home_ok">#60D5AE</color>
+    <color name="home_error">#FF939A</color>
+    <dimen name="home_card_elevation">0dp</dimen>
+</resources>

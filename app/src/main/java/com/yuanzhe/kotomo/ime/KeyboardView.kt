@@ -121,6 +121,8 @@ private const val LABEL_MAX_HEIGHT = 0.6f
 private const val HINT_MAX_HEIGHT = 0.24f
 /** The share of the width a label keeps on a key with a corner hint. */
 private const val HINTED_LABEL_WIDTH = 0.78f
+/** Insets the drawn key equally on both sides to leave 96% of its original size. */
+private const val PRESSED_INSET = .02f
 
 /**
  * Shrinks [paint]'s text size so [label] fits a key of [width] × [height] px: labels keep their
@@ -260,6 +262,11 @@ class KeyboardView(
 
     /** Sliding along the space bar moves the cursor. */
     var spaceCursor = true
+        set(value) {
+            if (value == field) return
+            field = value
+            invalidate()
+        }
 
     /** Sliding left from backspace deletes whole words. */
     var deleteSwipe = true
@@ -342,8 +349,14 @@ class KeyboardView(
         }
     private val shadow = res.getDimension(R.dimen.kb_key_shadow)
     private val iconSize = res.getDimensionPixelSize(R.dimen.kb_icon)
+    private val arrowSize = res.getDimensionPixelSize(R.dimen.kb_space_arrow)
     private val hintTop = res.getDimension(R.dimen.kb_hint_top)
     private val hintEnd = res.getDimension(R.dimen.kb_hint_end)
+    private val legendOffset = res.getDimension(R.dimen.kb_legend_offset)
+    private val expressiveTop = res.getDimension(R.dimen.kb_expressive_hint_top)
+    private val expressiveHint = res.getDimension(R.dimen.kb_expressive_hint_text)
+    private val expressiveFunction = res.getDimension(R.dimen.kb_expressive_function_text)
+    private val expressiveSpace = res.getDimension(R.dimen.kb_expressive_space_text)
 
     private val keyColor = KeyboardColors.color(context, R.color.kb_key)
     private val functionColor = KeyboardColors.color(context, R.color.kb_key_function)
@@ -368,21 +381,23 @@ class KeyboardView(
     private val spaceText = res.getDimension(R.dimen.kb_space_text)
 
     private fun icon(id: Int) = ResourcesCompat.getDrawable(context.resources, id, context.theme)!!.mutate()
-    private val shiftIcon = icon(R.drawable.ic_key_shift)
+    private val shiftIcon = icon(R.drawable.art_shift)
     private val shiftOnIcon = icon(R.drawable.ic_key_shift_on)
     private val shiftLockedIcon = icon(R.drawable.ic_key_caps_lock)
-    private val backspaceIcon = icon(R.drawable.ic_key_backspace)
+    private val backspaceIcon = icon(R.drawable.art_erase)
     private val enterIcons = mapOf(
-        EnterStyle.NEWLINE to icon(R.drawable.ic_key_enter),
-        EnterStyle.SEARCH to icon(R.drawable.ic_key_search),
-        EnterStyle.SEND to icon(R.drawable.ic_key_send),
+        EnterStyle.NEWLINE to icon(R.drawable.art_enter),
+        EnterStyle.SEARCH to icon(R.drawable.art_search),
+        EnterStyle.SEND to icon(R.drawable.art_send),
         EnterStyle.GO to icon(R.drawable.ic_key_go),
         EnterStyle.NEXT to icon(R.drawable.ic_key_next),
         EnterStyle.PREVIOUS to icon(R.drawable.ic_key_previous),
-        EnterStyle.DONE to icon(R.drawable.ic_key_done),
+        EnterStyle.DONE to icon(R.drawable.art_check),
     )
     private val audio = context.getSystemService(AudioManager::class.java)
-    private val emojiIcon = icon(R.drawable.ic_key_emoji)
+    private val emojiIcon = icon(R.drawable.art_emoji)
+    private val leftArrow = icon(R.drawable.art_left).apply { setTint(secondaryColor) }
+    private val rightArrow = icon(R.drawable.art_next).apply { setTint(secondaryColor) }
 
     private val badges = mapOf(
         Mode.MIXED to context.getString(R.string.mode_badge_mixed),
@@ -401,6 +416,10 @@ class KeyboardView(
 
     private var placed = emptyList<PlacedKey>()
     private var pressed: PlacedKey? = null
+    /** Only the last released key settles back, using the existing placement and draw loop. */
+    private var settling: PlacedKey? = null
+    private var releasedAt = 0L
+    private val releaseMs = res.getInteger(R.integer.kb_release_ms).toFloat()
     private var pressDownTime = 0L
     private var longPressed = false
     /** Where the pressed key's finger went down, for the space and backspace drags. */
@@ -621,31 +640,54 @@ class KeyboardView(
         return placed
     }
 
+    /** Draws a glyph centered on its key or beside the space bar label. */
+    private fun drawGlyph(canvas: Canvas, icon: Drawable, x: Float, y: Float, size: Int) {
+        val l = (x - size / 2f).roundToInt()
+        val t = (y - size / 2f).roundToInt()
+        icon.setBounds(l, t, l + size, t + size)
+        icon.draw(canvas)
+    }
+
     override fun onDraw(canvas: Canvas) {
+        var settlingDrawn = false
+        val elapsed = if (settling != null) SystemClock.uptimeMillis() - releasedAt else 0L
+        val remaining = (1f - elapsed / releaseMs).coerceAtLeast(0f)
         for (k in keys()) {
             val isPressed = k === pressed
+            val pressure = when {
+                isPressed -> 1f
+                k === settling && remaining > 0f -> {
+                    settlingDrawn = true
+                    remaining * remaining
+                }
+                else -> 0f
+            }
             val modifier = ((k.key.action as? KeyAction.Pc)?.key as? PcKey.Modifier)?.modifier?.let(modifierState)
-            val enter = k.key.action == KeyAction.Enter || modifier != null
-            val cornerRadius = when {
-                !expressive || radius == 0f -> radius
-                isPressed -> minOf(radius, pressedRadius)
-                k.key.function || k.key.action == KeyAction.Space -> minOf(radius * 2f, keyHeight / 2)
-                else -> radius
+            val accented = k.key.action == KeyAction.Enter || modifier != null || (k.key.action == KeyAction.Shift && shift != Shift.OFF)
+            val restRadius = if (expressive && (k.key.function || k.key.action == KeyAction.Space)) {
+                minOf(radius * 2f, keyHeight / 2)
+            } else radius
+            val cornerRadius = if (expressive) {
+                restRadius + (minOf(radius, pressedRadius) - restRadius) * pressure
+            } else restRadius
+            box.set(k.left, k.top, k.right, k.bottom)
+            if (pressure > 0f) {
+                box.inset(box.width() * PRESSED_INSET * pressure, box.height() * PRESSED_INSET * pressure)
             }
             if (!isPressed) {
-                box.set(k.left, k.top + shadow, k.right, k.bottom + shadow)
+                val depth = shadow * (1f - pressure)
+                box.offset(0f, depth)
                 canvas.drawRoundRect(box, cornerRadius, cornerRadius, shadowPaint)
+                box.offset(0f, -depth)
             }
             keyPaint.color = when {
                 isPressed -> pressedColor
-                enter -> accentColor
+                accented -> accentColor
                 k.key.function -> functionColor
                 else -> keyColor
             }
-            box.set(k.left, k.top, k.right, k.bottom)
-            if (expressive && isPressed) box.inset(shadow, shadow)
             canvas.drawRoundRect(box, cornerRadius, cornerRadius, keyPaint)
-            val ink = if (enter && !isPressed) onAccentColor else inkColor
+            val ink = if (accented && !isPressed) onAccentColor else inkColor
             val icon: Drawable? = when (k.key.action) {
                 KeyAction.Shift -> when (shift) {
                     Shift.OFF -> shiftIcon
@@ -659,39 +701,50 @@ class KeyboardView(
             }
             if (modifier == PcModifiers.State.LOCKED) {
                 // A locked modifier: underlined, as on the design's PC keys.
-                keyPaint.color = onAccentColor
+                keyPaint.color = ink
                 val w = (k.right - k.left) * 0.3f
                 canvas.drawRect(k.centerX - w / 2, k.bottom - shadow * 4, k.centerX + w / 2, k.bottom - shadow * 2, keyPaint)
             }
             if (icon != null) {
-                val l = (k.centerX - iconSize / 2).toInt()
-                val t = (k.centerY - iconSize / 2).toInt()
-                icon.setBounds(l, t, l + iconSize, t + iconSize)
+                val size = minOf(iconSize, (box.width() * LABEL_MAX_WIDTH).toInt(), (box.height() * LABEL_MAX_HEIGHT).toInt())
                 icon.setTint(ink)
-                icon.draw(canvas)
+                drawGlyph(canvas, icon, k.centerX, k.centerY, size)
             } else {
                 val space = k.key.action == KeyAction.Space
                 val label = if (space) spaceLabels.getValue(mode) else k.key.label
                 labelPaint.color = if (space) secondaryColor else ink
                 labelPaint.textSize = when {
+                    space && expressive -> expressiveSpace
                     space -> spaceText
+                    k.key.function && expressive && k.key.action !is KeyAction.Pc -> expressiveFunction
                     k.key.function -> functionText
                     else -> keyText
                 } * textScale
-                labelPaint.typeface = if (expressive) mediumFace else Typeface.DEFAULT
+                labelPaint.typeface = if (expressive || k.key.function || space) mediumFace else Typeface.DEFAULT
                 // A key with a corner hint leaves the hint's corner to it.
                 val hinted = k.key.hint != null && hints
                 fitLabel(labelPaint, label, (k.right - k.left) * if (hinted) HINTED_LABEL_WIDTH else 1f, k.bottom - k.top)
                 val baseline = k.centerY - (labelPaint.descent() + labelPaint.ascent()) / 2
-                canvas.drawText(label, k.centerX, baseline + if (hinted && expressive) hintTop / 2 else 0f, labelPaint)
+                canvas.drawText(label, k.centerX, baseline + if (hinted) legendOffset else 0f, labelPaint)
+                if (space && spaceCursor && !k.key.function) {
+                    val labelWidth = labelPaint.measureText(label)
+                    // Keep the text legible on narrow one-handed, split and large-font keyboards.
+                    if (labelWidth + arrowSize * 2 + hintEnd * 2 <= (k.right - k.left) * LABEL_MAX_WIDTH) {
+                        val offset = (labelWidth + arrowSize) / 2 + hintEnd
+                        drawGlyph(canvas, leftArrow, k.centerX - offset, k.centerY, arrowSize)
+                        drawGlyph(canvas, rightArrow, k.centerX + offset, k.centerY, arrowSize)
+                    }
+                }
             }
             val corner = if (k.key.action == KeyAction.Emoji) badges.getValue(mode) else k.key.hint?.takeIf { hints }
             if (corner != null) {
                 // With a large font the corner hint stays small enough not to run into the label.
-                hintPaint.textSize = minOf(hintText, (k.bottom - k.top) * HINT_MAX_HEIGHT)
-                canvas.drawText(corner, k.right - hintEnd, k.top + hintTop - hintPaint.ascent(), hintPaint)
+                val top = if (expressive) expressiveTop else hintTop
+                hintPaint.textSize = minOf(if (expressive) expressiveHint else hintText, (k.bottom - k.top) * HINT_MAX_HEIGHT)
+                canvas.drawText(corner, k.right - hintEnd, k.top + top - hintPaint.ascent(), hintPaint)
             }
         }
+        if (settlingDrawn) postInvalidateOnAnimation() else settling = null
         sideButtons()?.let { (swap, full) ->
             // The grip on the keys' inner edge: drag it to change the width.
             val edge = innerEdge()
@@ -941,6 +994,10 @@ class KeyboardView(
         popupLayer.hidePreview()
         val key = pressed ?: return
         pressed = null
+        if (commit && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            settling = key
+            releasedAt = SystemClock.uptimeMillis()
+        }
         when {
             swiping -> if (commit && key.key.action == KeyAction.Backspace && deleteWords > 0) {
                 onKey(KeyAction.DeleteWords(deleteWords), true, at)
@@ -965,6 +1022,7 @@ class KeyboardView(
         removeCallbacks(repeatBackspace)
         if (popupActions != null) closePopup(commit = false)
         pressed = null
+        settling = null
     }
 }
 
@@ -1003,9 +1061,11 @@ class PopupLayer(context: Context) : View(context) {
     /** The pressed key's preview bubble (label and box in this layer's coordinates), or null. */
     private var preview: String? = null
     private val previewBox = RectF()
+    private val previewRadius = res.getDimension(R.dimen.kb_preview_radius)
+    private val previewText = res.getDimension(R.dimen.kb_preview_text)
     private val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        textSize = res.getDimension(R.dimen.kb_preview_text)
+        color = onAccentColor
     }
 
     /** Notifies listeners whenever a long-press popup or key preview is drawn on this layer. */
@@ -1020,24 +1080,24 @@ class PopupLayer(context: Context) : View(context) {
         }
     }
 
-    /** Maps a key of [view] to this layer's coordinates. */
-    private fun boxOf(key: PlacedKey, view: View): RectF {
-        val here = IntArray(2).also(view::getLocationInWindow)
-        val there = IntArray(2).also(::getLocationInWindow)
-        val dx = (here[0] - there[0]).toFloat()
-        val dy = (here[1] - there[1]).toFloat()
-        return RectF(key.left + dx, key.top + dy, key.right + dx, key.bottom + dy)
-    }
+    private val keyOrigin = IntArray(2)
+    private val overlayOrigin = IntArray(2)
 
     /**
      * Shows a bubble with [label] over the pressed [key], as Gboard does, so the finger does not
      * hide what it types.
      */
     fun showPreview(label: String, key: PlacedKey, view: View) {
-        val k = boxOf(key, view)
-        val w = k.width() + lift * 2
-        previewBox.set(k.centerX() - w / 2, k.top - cellHeight - lift, k.centerX() + w / 2, k.top - lift)
+        view.getLocationInWindow(keyOrigin)
+        getLocationInWindow(overlayOrigin)
+        val center = key.centerX + keyOrigin[0] - overlayOrigin[0]
+        val bottom = key.top + keyOrigin[1] - overlayOrigin[1] - lift
+        val w = maxOf(cell, key.right - key.left + lift * 2).coerceAtMost(width.toFloat())
+        val left = (center - w / 2).coerceIn(0f, width - w)
+        previewBox.set(left, bottom - cellHeight, left + w, bottom)
         if (previewBox.top < 0) previewBox.offset(0f, -previewBox.top)
+        previewPaint.textSize = previewText
+        fitLabel(previewPaint, label, w, cellHeight)
         preview = label
         syncOverlay()
         invalidate()
@@ -1121,9 +1181,8 @@ class PopupLayer(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         preview?.let { label ->
             box.set(previewBox.left, previewBox.top + 2, previewBox.right, previewBox.bottom + 2)
-            canvas.drawRoundRect(box, radius, radius, shadowPaint)
-            canvas.drawRoundRect(previewBox, radius, radius, panelPaint)
-            previewPaint.color = inkColor
+            canvas.drawRoundRect(box, previewRadius, previewRadius, shadowPaint)
+            canvas.drawRoundRect(previewBox, previewRadius, previewRadius, selectedPaint)
             val baseline = previewBox.centerY() - (previewPaint.descent() + previewPaint.ascent()) / 2
             canvas.drawText(label, previewBox.centerX(), baseline, previewPaint)
         }

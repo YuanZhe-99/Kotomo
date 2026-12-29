@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="preview_radius">22dp</dimen>
+    <dimen name="preview_elevation">1dp</dimen>
+    <dimen name="preview_scene_height">142dp</dimen>
+    <dimen name="preview_bubble_max">265dp</dimen>
+    <dimen name="preview_avatar">38dp</dimen>
+    <dimen name="preview_action">42dp</dimen>
+    <dimen name="preview_panel_height">284dp</dimen>
+    <dimen name="preview_inspect_icon">16dp</dimen>
+    <dimen name="preview_inspect_gap">5dp</dimen>
+    <dimen name="preview_inspect_height">36dp</dimen>
+    <dimen name="preview_mini_radius">16dp</dimen>
+    <dimen name="preview_tick">24dp</dimen>
+    <dimen name="preview_emoji_large_cell">60dp</dimen>
+    <dimen name="preview_emoji_large">36sp</dimen>
+
+    <!-- Samples retain the language of the keyboard under test in every UI locale. -->
+    <string-array name="preview_scenes" translatable="false">
+        <item>MIXED|周末，去哪里玩？|明天一起去|dongjing</item>
+        <item>CHINESE|这周末有空吗？|一起去看|yinghua</item>
+        <item>JAPANESE|週末、どこに行く？|明日は|ふじさん</item>
+        <item>ENGLISH|Any plans for the weekend?|Let’s go to\u0020|Tok</item>
+    </string-array>
+    <string-array name="preview_words" translatable="false">
+        <item>dongjing,36645464|东京|東京~とうきょう|动静|东经|Tokyo|冬景|どうきょう</item>
+        <item>yinghua,9464482|樱花|映花|樱花树|樱花季|樱花雨|樱花园</item>
+        <item>ふじさん,fujisan|富士山~ふじさん|富士さん|ふじさん|フジサン|富士</item>
+        <item>tok|Tokyo|Tokyo Tower|Token|Tok|Tōkyō</item>
+        <item>ni|你|呢|尼|拟</item>
+        <item>nihao,64426|你好|你好呀|你好吗|您好</item>
+        <item>wo,96|我|握|窝</item>
+        <item>ai,24|爱|AI|愛~あい|あい|哎</item>
+        <item>hello|Hello|hello|你好|こんにちは</item>
+        <item>dong|东|冬|懂|动</item>
+        <item>chidai|池袋~いけぶくろ|痴呆|持带</item>
+        <item>chidainikainiikou|池袋に買いに行こう|池袋に買いにいこう</item>
+        <item>tokyo,とうきょう|東京~とうきょう|东京|Tokyo</item>
+        <item>nihon,にほん|日本~にほん|にほん|ニホン</item>
+        <item>sakura,さくら|桜~さくら|さくら|樱花</item>
+        <item>fuji|富士~ふじ|藤|ふじ</item>
+        <item>coffee|coffee|コーヒー|咖啡</item>
+        <item>kotomo|Kotomo|ことも|コトモ</item>
+        <item>arigatou|ありがとう|有難う</item>
+        <item>konnichiwa|こんにちは|今日は</item>
+        <item>iku,いく|行く~いく|いく|ゆく|行きます</item>
+        <item>ikou,いこう|行こう~いこう|いこう|移行</item>
+        <item>ikimasu,いきます|行きます~いきます|行く~いく</item>
+        <item>emoji:yinghua,emoji:9464482,emoji:sakura,emoji:さくら|🌸</item>
+        <item>emoji:ふじさん,emoji:fujisan|🗻</item>
+        <item>emoji:coffee|☕</item>
+        <item>emoji:ai,emoji:24|❤️</item>
+        <item>emoji:neko,emoji:mao,emoji:cat|🐱</item>
+    </string-array>
+    <string name="preview_mixed_reading" translatable="false">dong jing</string>
+    <string name="preview_emoji_samples" translatable="false">😀 😂 🥰 😎 🤔 😴 🥳 😭 👍 👏 🙏 💪 🎉 ❤️ 🔥 ✨ 🍣 🍜 🍙 ☕ 🌸 🗼 🚃 ⛩️ 🗻 🐱 🦊 🐼 ☀️ 🌙 🌈 🐶</string>
+    <string name="preview_tokyo" translatable="false">東京|とうきょう</string>
+    <string name="preview_tokyo_aliases" translatable="false">東京|东京|Tokyo|Tōkyō|とうきょう</string>
+    <string name="preview_fuji_aliases" translatable="false">富士山|ふじさん|フジサン</string>
+    <string name="preview_cherry_aliases" translatable="false">樱花|桜|さくら</string>
+    <string name="preview_fuji_definition">Mount Fuji, the highest mountain in Japan.\n\n窓から富士山が見えます。\nI can see Mount Fuji from the window.</string>
+    <string name="preview_cherry_definition">Cherry blossoms.\n\n桜が咲きました。\nThe cherry blossoms are in bloom.</string>
+    <string name="preview_iku" translatable="false">行く|いく</string>
+    <string name="preview_clear">Clear draft</string>
+    <string name="preview_send">Add to the sample conversation</string>
+    <string name="preview_placeholder">Try the keyboard here</string>
+    <string name="preview_hint">Hold a word to look it up or hold Space to switch languages</string>
+    <string name="preview_state">Keyboard view</string>
+    <string name="preview_typing">Typing</string>
+    <string name="preview_candidates">All words</string>
+    <string name="preview_hold">Hold a candidate</string>
+    <string name="preview_noun">東京 · Meaning</string>
+    <string name="preview_verb">行く · Forms</string>
+    <string name="preview_portrait">Portrait</string>
+    <string name="preview_clips">Sample clips</string>
+    <string name="preview_tokyo_definition">Tokyo, the capital of Japan.\n\n東京まで新幹線で行きます。\nI’ll take the bullet train to Tokyo.</string>
+    <string name="preview_iku_definition">To go, to travel to a place.\n\n明日は京都に行く。\nI’m going to Kyoto tomorrow.</string>
+    <string name="preview_local_word">Tap Insert to try this word in the sample conversation.</string>
+    <string name="preview_insert">Insert</string>
+    <string name="preview_appearance">Appearance</string>
+    <string name="preview_system">System</string>
+    <string name="preview_palette">Keyboard colors</string>
+    <string name="preview_default">Default</string>
+    <string name="preview_suggest_desc">Suggest emoji for words in Mixed mode</string>
+    <string name="preview_large">Larger emoji</string>
+    <string name="preview_large_desc">Show fewer, larger emoji in each row</string>
+    <string name="preview_emoji_help">Tap an emoji to insert it in the preview. This won’t change your recent emoji.</string>
+</resources>

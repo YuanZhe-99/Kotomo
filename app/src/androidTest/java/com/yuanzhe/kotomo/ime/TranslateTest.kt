@@ -166,7 +166,7 @@ class TranslateTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         /** The space key's description starts with this (R.string.key_space, English). */
         const val SPACE = "Space"
         const val WAIT_MS = 10_000L

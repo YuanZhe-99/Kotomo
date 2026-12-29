@@ -270,6 +270,8 @@ data class Settings(
     val japaneseFlick: Boolean = false,
     /** Chinese mode uses the 9-key layout: keypad digits read as pinyin (PLAN §10.9). */
     val chineseNineKey: Boolean = false,
+    /** Gives emoji a larger glyph and touch target, reducing the number of columns in the panel. */
+    val largeEmoji: Boolean = false,
     /** The emoji panel's favorites, one per line in the order added (PLAN §10.6; EmojiExtras.parseFavorites). */
     val emojiFavorites: String = "",
     /** The person's own emoji combinations, one per line (EmojiExtras.parseCombos). */
@@ -453,6 +455,7 @@ internal object SettingsFormat {
     private val floating = booleanPreferencesKey("layout.floating")
     private val japaneseFlick = booleanPreferencesKey("japanese.flick")
     private val chineseNineKey = booleanPreferencesKey("chinese.nine_key")
+    private val largeEmoji = booleanPreferencesKey("emoji.large")
     private val emojiFavorites = stringPreferencesKey("emoji.favorites")
     private val emojiCombos = stringPreferencesKey("emoji.combos")
     private val emojiMappings = stringPreferencesKey("emoji.mappings")
@@ -550,6 +553,7 @@ internal object SettingsFormat {
             floating = p[floating] ?: d.floating,
             japaneseFlick = p[japaneseFlick] ?: d.japaneseFlick,
             chineseNineKey = p[chineseNineKey] ?: d.chineseNineKey,
+            largeEmoji = p[largeEmoji] ?: d.largeEmoji,
             emojiFavorites = p[emojiFavorites] ?: d.emojiFavorites,
             emojiCombos = p[emojiCombos] ?: d.emojiCombos,
             emojiMappings = p[emojiMappings] ?: d.emojiMappings,
@@ -636,6 +640,7 @@ internal object SettingsFormat {
         p.put(floating, old.floating, new.floating)
         p.put(japaneseFlick, old.japaneseFlick, new.japaneseFlick)
         p.put(chineseNineKey, old.chineseNineKey, new.chineseNineKey)
+        p.put(largeEmoji, old.largeEmoji, new.largeEmoji)
         p.put(emojiFavorites, old.emojiFavorites, new.emojiFavorites)
         p.put(emojiCombos, old.emojiCombos, new.emojiCombos)
         p.put(emojiMappings, old.emojiMappings, new.emojiMappings)
@@ -759,7 +764,7 @@ internal object SettingsFormat {
             smartQuotes.name, autoPair.name, incognito.name, learnedEncrypted.name,
             clipHistory.name, clipQuickPaste.name, aiEnabled.name, pcEnabled.name,
             inlineAutofill.name, numberRow.name, mirrored.name, floating.name,
-            japaneseFlick.name, chineseNineKey.name, idioms.name, quickInput.name, strokeLookup.name,
+            japaneseFlick.name, chineseNineKey.name, largeEmoji.name, idioms.name, quickInput.name, strokeLookup.name,
         ) + listOf("mixed", "japanese").flatMap { m ->
             listOf("pinyin_to_kanji", "pinyin_to_katakana", "english_to_kanji", "english_to_katakana",
                 "whole_sentence", "readings", "emoji").map { "$m.cross.$it" }

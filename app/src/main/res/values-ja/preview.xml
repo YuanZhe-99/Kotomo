@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_clear">入力を消去</string>
+    <string name="preview_send">会話の例に追加</string>
+    <string name="preview_placeholder">ここで入力をお試しください</string>
+    <string name="preview_hint">候補を長押しで辞書を開き、スペースを長押しで言語を切り替えます</string>
+    <string name="preview_state">キーボードの表示</string>
+    <string name="preview_typing">入力中</string>
+    <string name="preview_candidates">全候補</string>
+    <string name="preview_hold">候補を長押し</string>
+    <string name="preview_noun">東京 · 辞書</string>
+    <string name="preview_verb">行く · 活用</string>
+    <string name="preview_portrait">縦向き</string>
+    <string name="preview_clips">クリップの例</string>
+    <string name="preview_tokyo_definition">日本の首都。\n\n東京まで新幹線で行きます。</string>
+    <string name="preview_fuji_definition">日本で一番高い山。\n\n窓から富士山が見えます。</string>
+    <string name="preview_cherry_definition">春に淡いピンクや白い花を咲かせる木。また、その花。\n\n桜が咲きました。</string>
+    <string name="preview_iku_definition">ある場所へ向かう。\n\n明日は京都に行く。</string>
+    <string name="preview_local_word">「挿入」をタップすると会話の例でこの語を試せます。</string>
+    <string name="preview_insert">挿入</string>
+    <string name="preview_appearance">表示モード</string>
+    <string name="preview_system">システム</string>
+    <string name="preview_palette">キーボードの配色</string>
+    <string name="preview_default">標準</string>
+    <string name="preview_suggest_desc">混合モードで入力した語に関連する絵文字を提案します</string>
+    <string name="preview_large">絵文字を拡大</string>
+    <string name="preview_large_desc">1 行の絵文字を減らして大きく表示します</string>
+    <string name="preview_emoji_help">絵文字をタップするとプレビューに挿入されます。最近使った絵文字には追加されません。</string>
+</resources>

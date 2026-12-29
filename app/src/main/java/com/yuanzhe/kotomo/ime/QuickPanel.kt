@@ -1,5 +1,6 @@
 package com.yuanzhe.kotomo.ime
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,9 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
@@ -23,13 +25,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yuanzhe.kotomo.R
@@ -71,7 +74,6 @@ fun QuickPanel(
     onApp: ((AppMemory) -> AppMemory) -> Unit,
 ) {
     val settings by store.flow.collectAsState()
-    val back = stringResource(R.string.candidates_collapse)
     Column(Modifier.fillMaxSize().background(kbColor(R.color.kb_background))) {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -113,38 +115,26 @@ fun QuickPanel(
             }
             Pill(stringResource(R.string.quick_all_settings), selected = false, modifier = Modifier.fillMaxWidth(), onClick = onOpenSettings)
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .padding(6.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(kbColor(R.color.kb_key_function))
-                .clickable(onClick = onBack)
-                .semantics { contentDescription = back },
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(R.drawable.ic_bar_collapse),
-                contentDescription = null,
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(kbColor(R.color.kb_ink)),
-            )
-        }
+        CollapsePanelButton(onBack)
     }
 }
 
 /** One switch with its title and description, in the keyboard's colors. */
 @Composable
 private fun Toggle(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.background(kbColor(R.color.kb_key), RoundedCornerShape(dimensionResource(R.dimen.panel_tool_radius)))
+        .padding(horizontal = dimensionResource(R.dimen.panel_menu_pad_h), vertical = dimensionResource(R.dimen.panel_grid_gap)),
+        verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, color = kbColor(R.color.kb_ink))
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = kbColor(R.color.kb_ink))
             Text(desc, fontSize = 12.sp, color = kbColor(R.color.kb_ink_secondary))
         }
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = kbColor(R.color.kb_accent)),
+            colors = SwitchDefaults.colors(checkedTrackColor = kbColor(R.color.kb_accent),
+                checkedThumbColor = kbColor(R.color.kb_on_accent), uncheckedTrackColor = kbColor(R.color.kb_key_function),
+                uncheckedThumbColor = kbColor(R.color.kb_ink_secondary), uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent),
         )
     }
 }
@@ -152,9 +142,10 @@ private fun Toggle(title: String, desc: String, checked: Boolean, onChange: (Boo
 /** One setting with a few choices as a row of pills, the current one highlighted. */
 @Composable
 private fun <T> Choice(title: String, options: List<Pair<T, Int>>, current: T, onPick: (T) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, fontSize = 15.sp, color = kbColor(R.color.kb_ink))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.panel_grid_gap))) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = kbColor(R.color.kb_ink))
+        Row(Modifier.fillMaxWidth().background(kbColor(R.color.kb_key), RoundedCornerShape(dimensionResource(R.dimen.panel_touch) / 2))
+            .padding(dimensionResource(R.dimen.panel_option_pad)), verticalAlignment = Alignment.CenterVertically) {
             options.forEach { (value, label) ->
                 Pill(stringResource(label), selected = value == current, modifier = Modifier.weight(1f)) { onPick(value) }
             }
@@ -162,15 +153,17 @@ private fun <T> Choice(title: String, options: List<Pair<T, Int>>, current: T, o
     }
 }
 
-/** A pill-shaped button in the keyboard's colors, the panel touch size tall (A6). */
+/** Shows the active option in the keyboard palette and lets large labels wrap within their column. */
 @Composable
 private fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val container by animateColorAsState(kbColor(if (selected) R.color.kb_accent_container else R.color.kb_key))
     Box(
         modifier
-            .height(androidx.compose.ui.res.dimensionResource(R.dimen.panel_touch))
-            .clip(RoundedCornerShape(androidx.compose.ui.res.dimensionResource(R.dimen.panel_touch) / 2))
-            .background(colorResource(if (selected) R.color.kb_accent_container else R.color.kb_key))
+            .heightIn(min = dimensionResource(R.dimen.panel_touch))
+            .clip(CircleShape)
+            .background(container)
             .clickable(onClick = onClick)
+            .padding(dimensionResource(R.dimen.panel_option_pad))
             .semantics {
                 role = Role.RadioButton
                 this.selected = selected
@@ -180,7 +173,9 @@ private fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier,
         Text(
             text,
             fontSize = 14.sp,
-            color = colorResource(if (selected) R.color.kb_on_accent_container else R.color.kb_ink),
+            textAlign = TextAlign.Center,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = kbColor(if (selected) R.color.kb_on_accent_container else R.color.kb_ink),
         )
     }
 }

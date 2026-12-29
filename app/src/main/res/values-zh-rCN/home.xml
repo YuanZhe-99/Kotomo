@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_input">输入与语言</string>
+    <string name="home_assistance">词库与辅助</string>
+    <string name="home_keyboard">键盘与外观</string>
+    <string name="home_privacy">隐私与数据</string>
+    <string name="home_general">通用</string>
+    <string name="home_languages">语言设置</string>
+    <string name="home_language_list">中 / 日 / 英</string>
+    <string name="home_learning">学习与释义</string>
+    <string name="home_about">关于 Kotomo</string>
+    <string name="home_preview">键盘预览</string>
+    <string name="home_try">试用键盘</string>
+    <string name="home_reset_preview">重置示例</string>
+    <string name="home_fresh_preview">重新试用键盘</string>
+    <string name="home_editor">测试当前键盘</string>
+    <string name="home_enable">启用 Kotomo</string>
+    <string name="home_select">选择 Kotomo</string>
+    <string name="home_light">切换浅色模式</string>
+    <string name="home_dark">切换深色模式</string>
+    <string name="home_on">已开启</string>
+    <string name="home_off">关闭</string>
+    <string name="home_installed">已安装 %1$d 个</string>
+    <string name="home_empty">没有找到相关设置，换个关键词试试。</string>
+    <string name="home_romaji">罗马字</string>
+    <string name="home_custom">自定义</string>
+</resources>

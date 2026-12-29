@@ -141,7 +141,7 @@ class ThemeKeyboardTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         const val RED = 0xFFD02020.toInt()
         const val BLUE = 0xFF2040D0.toInt()
         const val WAIT_MS = 10_000L

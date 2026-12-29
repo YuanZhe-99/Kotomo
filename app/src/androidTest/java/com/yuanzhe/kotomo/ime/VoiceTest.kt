@@ -128,7 +128,7 @@ class VoiceTest {
     )
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         const val WAIT_MS = 8000L
         const val SHORT_MS = 2500L
         const val QUICK_PASTE_MS = 65_000L

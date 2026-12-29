@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="transfer_height">4dp</dimen>
+    <dimen name="transfer_spacing">7dp</dimen>
+    <dimen name="control_track_height">12dp</dimen>
+    <dimen name="control_thumb_gap">4dp</dimen>
+    <dimen name="control_thumb_height">30dp</dimen>
+    <dimen name="control_thumb_width">5dp</dimen>
+</resources>

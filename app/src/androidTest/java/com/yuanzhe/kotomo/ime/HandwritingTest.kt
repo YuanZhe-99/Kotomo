@@ -129,7 +129,7 @@ class HandwritingTest {
     )
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         const val WAIT_MS = 8000L
         const val SHORT_MS = 1500L
         const val DOWNLOAD_MS = 180_000L

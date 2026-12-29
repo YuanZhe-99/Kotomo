@@ -65,6 +65,7 @@
 | `toolbar.order`, `toolbar.hidden` | string | 全部 14 项工具；默认隐藏 10 项 | **更多**按钮之后的工具栏顺序及收纳进**更多**网格的工具列表（`clipboard`、`ai`、`translate`、`settings`、`edit`、`emoji`、`language`、`dictionaries`、`themes`、`floating`、`undo`、`redo`、`handwriting`、`voice`） |
 | `toolbar.inline_autofill` | boolean | `true` | 在空闲工具栏位置展示 Android 11+ 系统自动填充建议芯片 |
 | `emoji.favorites`, `emoji.combos`, `emoji.mappings` | string | `""` | 按行存储的收藏 Emoji（最多 64 个）、自定义 Emoji 组合串与 `单词=Emoji` 映射 |
+| `emoji.large` | boolean | `false` | 同时放大键盘表情面板与设置预览中的表情，并增加间距。 |
 | `theme.choice`, `theme.key_radius_dp` | string, int `0..24` | `system`, `12` | 初始主题基色（`system`、`light`、`dark`、`dynamic`）与按键圆角半径，仅在 `files/themes/current.json` 尚未创建前读取 |
 | `privacy.incognito`, `privacy.learned_encrypted` | boolean | `false`, `false` | 全局无痕模式开关与混合模式学习记录 Keystore 加密开关 |
 | `clipboard.history`, `clipboard.quick_paste`, `clipboard.retention_days`, `clipboard.excluded_apps` | bool, bool, int `1..90`, string | `true`, `true`, `7`, `""` | 剪贴板历史开关、60 秒快捷粘贴条开关、未固定条目保留天数及排除应用包名列表 |

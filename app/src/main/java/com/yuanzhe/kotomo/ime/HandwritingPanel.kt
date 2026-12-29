@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
+import com.yuanzhe.kotomo.settings.KotomoProgress
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -160,14 +161,15 @@ fun HandwritingPanel(
         ) {
             when (state) {
                 InkState.READY -> if (strokes.isEmpty() && current.isEmpty()) Note(stringResource(R.string.hw_hint))
-                InkState.CHECKING -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp), color = kbColor(R.color.kb_accent))
+                InkState.CHECKING -> KotomoProgress(Modifier.padding(dimensionResource(R.dimen.panel_menu_pad_h)),
+                    color = kbColor(R.color.kb_accent), track = kbColor(R.color.kb_key_function))
                 InkState.NEEDS_DOWNLOAD -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Note(stringResource(R.string.hw_download_notice))
                     Button(stringResource(R.string.ai_download), accent = true, Modifier.width(160.dp).height(40.dp)) { check(download = true) }
                 }
                 InkState.DOWNLOADING -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Note(stringResource(R.string.hw_downloading))
-                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = kbColor(R.color.kb_accent))
+                    KotomoProgress(color = kbColor(R.color.kb_accent), track = kbColor(R.color.kb_key_function))
                 }
                 InkState.DOWNLOAD_FAILED, InkState.FAILED -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Note(stringResource(if (state == InkState.DOWNLOAD_FAILED) R.string.hw_fail_download else R.string.hw_fail))

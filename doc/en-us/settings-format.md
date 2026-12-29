@@ -65,6 +65,7 @@ User preferences edited in Kotomo's Settings app live in a single Preferences Da
 | `toolbar.order`, `toolbar.hidden` | string | all 14 tools; 10 hidden | Ordered toolbar tools after **More** and tools tucked into the **More** grid (`clipboard`, `ai`, `translate`, `settings`, `edit`, `emoji`, `language`, `dictionaries`, `themes`, `floating`, `undo`, `redo`, `handwriting`, `voice`) |
 | `toolbar.inline_autofill` | boolean | `true` | Display Android 11+ inline autofill chips over the idle toolbar |
 | `emoji.favorites`, `emoji.combos`, `emoji.mappings` | string | `""` | Newline-separated favorite emoji (max 64), custom emoji combinations, and `word=emoji` shortcuts |
+| `emoji.large` | boolean | `false` | Increases the size and spacing of emoji in the keyboard grid and the isolated preview. |
 | `theme.choice`, `theme.key_radius_dp` | string, int `0..24` | `system`, `12` | Bootstrap theme palette (`system`, `light`, `dark`, `dynamic`) and corner radius read only before `files/themes/current.json` exists |
 | `privacy.incognito`, `privacy.learned_encrypted` | boolean | `false`, `false` | Global incognito switch and Android Keystore encryption toggle for Mixed-mode learned readings |
 | `clipboard.history`, `clipboard.quick_paste`, `clipboard.retention_days`, `clipboard.excluded_apps` | bool, bool, int `1..90`, string | `true`, `true`, `7`, `""` | Clipboard recording, 60-second quick-paste strip, unpinned retention days, and comma-separated excluded package names |

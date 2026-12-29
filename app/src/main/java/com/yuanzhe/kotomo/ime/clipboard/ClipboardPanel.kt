@@ -40,11 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.integerResource
 import androidx.compose.ui.res.painterResource
@@ -197,7 +197,7 @@ fun ClipboardPanel(
     }
 }
 
-/** Draws the top row: back, the tabs. */
+/** Draws the back button and section tabs in the active keyboard palette. */
 @Composable
 private fun TopBar(tab: Tab, onBack: () -> Unit, onTab: (Tab) -> Unit) {
     val back = stringResource(R.string.clip_back)
@@ -218,7 +218,7 @@ private fun TopBar(tab: Tab, onBack: () -> Unit, onTab: (Tab) -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painterResource(R.drawable.ic_settings_back),
+                painterResource(R.drawable.art_back),
                 contentDescription = null,
                 modifier = Modifier.size(dimensionResource(R.dimen.clip_icon)),
                 colorFilter = ColorFilter.tint(kbColor(R.color.kb_ink)),
@@ -234,7 +234,7 @@ private fun TopBar(tab: Tab, onBack: () -> Unit, onTab: (Tab) -> Unit) {
                     Modifier
                         .height(dimensionResource(R.dimen.clip_tab_height))
                         .clip(RoundedCornerShape(dimensionResource(R.dimen.clip_tab_height) / 2))
-                        .background(colorResource(if (selected) R.color.kb_key else android.R.color.transparent))
+                        .background(if (selected) kbColor(R.color.kb_accent_container) else Color.Transparent)
                         .clickable { onTab(t) }
                         .semantics {
                             role = Role.Tab
@@ -246,8 +246,8 @@ private fun TopBar(tab: Tab, onBack: () -> Unit, onTab: (Tab) -> Unit) {
                     Text(
                         stringResource(t.label),
                         fontSize = dimensionResource(R.dimen.clip_tab_text).asText(),
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        color = colorResource(if (selected) R.color.kb_on_accent_container else R.color.kb_ink),
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = kbColor(if (selected) R.color.kb_on_accent_container else R.color.kb_ink),
                         maxLines = 1,
                     )
                 }
@@ -315,7 +315,7 @@ private fun Card(
                     Modifier
                         .clip(RoundedCornerShape(dimensionResource(R.dimen.clip_tag_radius)))
                         .background(
-                            colorResource(
+                            kbColor(
                                 when {
                                     phrase -> R.color.clip_tag_phrase
                                     neutral -> R.color.clip_tag_neutral
@@ -326,7 +326,7 @@ private fun Card(
                         .padding(horizontal = dimensionResource(R.dimen.clip_tag_pad_h), vertical = dimensionResource(R.dimen.clip_tag_pad_v)),
                     fontSize = meta,
                     fontWeight = FontWeight.Bold,
-                    color = colorResource(
+                    color = kbColor(
                         when {
                             phrase -> R.color.clip_on_tag_phrase
                             neutral -> R.color.clip_on_tag_neutral

@@ -107,7 +107,7 @@ class PcKeysTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         const val WAIT_MS = 5000L
         const val KEY_MS = 300L
         const val SETTLE_MS = 1000L

@@ -103,7 +103,7 @@ class StylusTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         const val WAIT_MS = 8000L
         const val SETTLE_MS = 1500L
         const val STROKE_MS = 600

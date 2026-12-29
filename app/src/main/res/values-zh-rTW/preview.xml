@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_clear">清除輸入內容</string>
+    <string name="preview_send">加入範例對話</string>
+    <string name="preview_placeholder">在這裡試用鍵盤</string>
+    <string name="preview_hint">長按候選字詞查詢釋義，長按空白鍵切換語言</string>
+    <string name="preview_state">鍵盤狀態</string>
+    <string name="preview_typing">輸入中</string>
+    <string name="preview_candidates">全部候選</string>
+    <string name="preview_hold">長按候選字詞</string>
+    <string name="preview_noun">東京 · 辭典</string>
+    <string name="preview_verb">行く · 活用</string>
+    <string name="preview_portrait">直向</string>
+    <string name="preview_clips">剪貼簿範例</string>
+    <string name="preview_tokyo_definition">東京，日本的首都。\n\n東京まで新幹線で行きます。\n搭新幹線去東京。</string>
+    <string name="preview_fuji_definition">富士山，日本最高的山。\n\n窓から富士山が見えます。\n從窗戶可以看到富士山。</string>
+    <string name="preview_cherry_definition">櫻花，櫻樹。\n\n桜が咲きました。\n櫻花開了。</string>
+    <string name="preview_iku_definition">去，前往某個地方。\n\n明日は京都に行く。\n明天去京都。</string>
+    <string name="preview_local_word">輕觸「插入」，在範例對話中試用這個詞。</string>
+    <string name="preview_insert">插入</string>
+    <string name="preview_appearance">顯示模式</string>
+    <string name="preview_system">跟隨系統</string>
+    <string name="preview_palette">鍵盤配色</string>
+    <string name="preview_default">預設</string>
+    <string name="preview_suggest_desc">在混合模式下輸入相關字詞時建議 Emoji</string>
+    <string name="preview_large">放大表情符號</string>
+    <string name="preview_large_desc">每列顯示較少、較大的表情符號</string>
+    <string name="preview_emoji_help">輕觸表情符號即可插入預覽輸入框，不會變更最近使用的表情符號。</string>
+</resources>

@@ -26,4 +26,4 @@
 | `tool` | 独立 Java 工具，负责双语文档镜像检查、LatinIME 英文词典构建、`rime-ice` 词表合并，以及结合词频和关联强度编译静态搭配索引 | `CheckDocs.main`, `BuildEnglishDict.main`, `BuildRimeDict.main`, `BuildCollocations.main` |
 | `scripts` | 主机 Shell 脚本，负责获取哈希校验的 Boost 头文件、预编译 `librime` 方案数据以及构建或拉取 `libkotomo_mozc.so` 与 `mozc.data` | `fetch-boost.sh`, `prebuild-rime.sh`, `build-mozc.sh`, `fetch-mozc.sh` |
 | `tests/conversion` | 主机转换语料、前文对照样例、校准集与冻结留出集、L2 正则化校准拟合器及真实引擎多步序列回放测试 | `run.sh`, `context.tsv`, `calibrate.sh`, `fit_calibration.py`, `ConversionCorpusTest`, `CorpusEvaluator`, `SequenceReplayTest` |
-| `design` | 独立的 HTML/JS 交互界面画板与尺寸布局规范，涵盖手机、折叠屏、平板、PC 远控与设置应用各页面 | `index.html`, `support.js`, `Keyboard.dc.html`, `canvas.json` |
+| `design` | 键盘、词库和设置交互原稿与原创图形，以及手机、折叠屏、平板和 PC 远控的布局规范 | `Kotomo-Settings.html`, `index.html`, `support.js`, `Keyboard.dc.html`, `canvas.json` |

@@ -5361,6 +5361,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     recordRecents = !locked && currentInputEditorInfo != null && remembers,
                     memory = memory(),
                     lists = lists,
+                    large = s.largeEmoji,
                     // A favorite is the person's own choice, kept like a setting; never before the first unlock.
                     onFavorite = { e -> if (!locked) store.set { it.copy(emojiFavorites = EmojiExtras.toggleFavorite(EmojiExtras.parseFavorites(it.emojiFavorites), e)) } },
                 )

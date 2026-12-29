@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -90,7 +89,7 @@ internal fun EmojiStyleSection() {
             EmojiFont(typeface) { Text(stringResource(R.string.emoji_style_sample), fontSize = SAMPLE_SP.sp) }
             progress?.let { p ->
                 Text(stringResource(R.string.emoji_noto_downloading), style = MaterialTheme.typography.bodyMedium)
-                if (p < 0f) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+                KotomoProgress(fraction = p.takeIf { it >= 0f })
                 TextButton(onClick = { job?.cancel() }) { Text(stringResource(R.string.ai_cancel)) }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
