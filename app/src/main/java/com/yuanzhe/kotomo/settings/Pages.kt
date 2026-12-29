@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -34,6 +35,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ripple
 import androidx.compose.material3.Slider
@@ -55,6 +57,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
@@ -68,6 +74,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -930,10 +937,24 @@ internal fun SwitchRow(@StringRes title: Int, @StringRes desc: Int, checked: Boo
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_row_gap)),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Text(stringResource(desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked, onCheckedChange = null)
+        if (LocalSettingsExpressive.current) SwitchIndicator(checked) else Switch(checked, onCheckedChange = null)
+    }
+}
+
+/** Animates the compact switch inside a full-width accessible toggle target. */
+@Composable
+internal fun SwitchIndicator(checked: Boolean) {
+    val width = dimensionResource(R.dimen.home_switch_width)
+    val height = dimensionResource(R.dimen.home_switch_height)
+    val thumb = dimensionResource(R.dimen.home_switch_thumb)
+    val track by animateColorAsState(if (checked) MaterialTheme.colorScheme.primary else colorResource(R.color.home_track), tween(170))
+    val offset by animateDpAsState(if (checked) width - height else Dp(0f), tween(180))
+    Box(Modifier.size(width, height).background(track, CircleShape).padding((height - thumb) / 2)) {
+        Box(Modifier.offset(x = offset).size(thumb).shadow(dimensionResource(R.dimen.home_card_elevation), CircleShape)
+            .background(if (checked) MaterialTheme.colorScheme.onPrimary else Color.White, CircleShape))
     }
 }
 

@@ -45,6 +45,11 @@ Write clear, natural, idiomatic prose aimed at general users and external develo
 | reading | 读音 |
 | pitch accent / pitch nucleus | 音调高低 / 声调核 |
 | Japanese reference dictionary | 日语参考词典 |
+| dictionary family | 词库系列 |
+| branch | 分支 |
+| download all | 全部下载 |
+| definition language | 释义语言 |
+| word sense | 义项 |
 | vocabulary bookmarks | 生词本 |
 | conjugation / politeness register | 活用变形 / 敬体层级 |
 | honorific language (keigo) | 敬语 |

@@ -148,7 +148,7 @@ class DictionaryDownloadTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = com.yuanzhe.kotomo.ime.testIme()
         const val SPACE = "Space"
         const val TAG = "KotomoDownload"
         const val WAIT_MS = 5000L

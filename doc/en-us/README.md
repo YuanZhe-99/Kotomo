@@ -9,7 +9,7 @@ Kotomo is a local-first Chinese, English, and Japanese input method for **Androi
 | Document | Audience | Covers |
 |---|---|---|
 | [user-guide.md](user-guide.md) | Users | Installation, input modes, Mixed-mode whole-sentence typing, segment editing, Japanese dictionary & conjugations, language tools, layouts, dictionaries, clipboard, AI, and backups |
-| [dictionaries.md](dictionaries.md) | Users & Developers | Dictionary priority tiers, entry & reading validation, TSV/CSV/JSON/Rime import & export, password encryption, downloadable packs, and layered `.kdic` Japanese reference dictionaries |
+| [dictionaries.md](dictionaries.md) | Users & Developers | Dictionary priority, reading validation, imports and exports, password protection, family downloads, layered Japanese dictionaries and offline definitions across Chinese, English and Japanese |
 | [clipboard.md](clipboard.md) | Users & Developers | Text & image clipboard recording rules, Keystore encryption (`KCLP` / `KCLI`), clip classification, verification-code extraction, and the constant-height quick-paste strip |
 | [ai.md](ai.md) | Users & Developers | Opt-in on-device AI rules, foreground `AiActivity` hand-off, Gemini Nano proofreading, rewriting & Japanese word explanation, and ML Kit offline translation |
 | [backup.md](backup.md) | Users & Developers | `.kbak` backup archives, optional password sealing, restore preview & Keystore-sealed undo (`KUND`), automatic folder backups, and folder / HTTPS WebDAV sync |

@@ -225,7 +225,7 @@ private fun PageContent(page: Page, settings: Settings, store: SettingsStore, op
         Page.EMOJI -> EmojiPage(settings, store)
         Page.THEMES -> ThemesPage(settings, store)
         Page.LANGUAGE -> LanguagePage()
-        Page.DICTIONARIES -> DictionariesPage()
+        Page.DICTIONARIES -> DictionariesPage(null)
         Page.VOCABULARY -> VocabularyPage()
         Page.BACKUP -> BackupPage()
         Page.AI -> AiPage(settings, store)

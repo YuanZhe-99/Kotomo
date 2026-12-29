@@ -91,10 +91,29 @@ object DictionaryUpdates {
         scope.launch { run(app, install, scheduled = false) }
     }
 
+    /** Revalidates consent, current installation and scheduled opt-outs before a transfer or swap. */
+    internal fun eligible(d: Dictionaries, pack: InstalledPack, scheduled: Boolean, revision: String? = null): Boolean {
+        val id = pack.meta.id
+        if (d.onlineAccepted < NOTICE) return false
+        val current = d.packs.firstOrNull { it.meta == pack.meta } ?: return false
+        if (revision != null && revision == pack.meta.extra.str("revision")) return false
+        if (!scheduled) return true
+        return d.updates.permits(id, d.enabled(current), d.onlineAccepted) &&
+            (revision == null || revision != d.updates.skipped[id])
+    }
+
+    /** Stops work with the scheduler and waits until the job has released any shared files. */
+    private suspend fun awaitInstall(job: Job) {
+        try { job.join() } finally {
+            if (!job.isCompleted) withContext(NonCancellable) { job.cancelAndJoin() }
+        }
+    }
+
     /** Performs a cancellable pass, comparing full digests even when two releases share a date. */
     internal suspend fun run(app: Context, install: Boolean, scheduled: Boolean): Boolean {
         if (!checkLock.tryLock()) return true
         val available = linkedSetOf<String>()
+        val checks = File(app.cacheDir, "checks")
         var failures = 0
         try {
             val store = DictionaryStore.get(app)
@@ -104,43 +123,59 @@ object DictionaryUpdates {
             val refs = withTimeoutOrNull(30000) { jp.state.first { it.generation > 0 } } ?: return false
             current.value = Status(checking = true)
             val client = Downloader(HttpsTransport())
-            val ids = d.packs.map { it.meta.id } + refs.packs.filter { it.sourceKind == "download" }.map { it.id }
-            for (id in ids.distinct()) {
+            val installed = d.packs.associateBy { it.meta.id }
+            for (family in PackFamilies.groups.values) {
+                val changed = mutableMapOf<String, String>()
+                for (source in family) {
+                    val pack = installed[source.id] ?: continue
+                    currentCoroutineContext().ensureActive()
+                    if (!eligible(store.state.value, pack, scheduled)) continue
+                    try {
+                        val revision = client.revision(source, checks)
+                        if (eligible(store.state.value, pack, scheduled, revision)) changed[source.id] = revision
+                    } catch (_: DownloadException) { failures++ } catch (_: IOException) { failures++ }
+                }
+                available += changed.keys
+                if (!install || changed.isEmpty()) continue
+                currentCoroutineContext().ensureActive()
+                val sources = family.filter { it.id in changed }
+                val replacing = changed.keys.associateWith { installed.getValue(it).meta }
+                val job = DictionaryDownloads.enqueue(app, sources, replacing, client) { now ->
+                    changed.all { (id, revision) -> eligible(now, installed.getValue(id), scheduled, revision) }
+                } ?: continue
+                awaitInstall(job)
+                for (id in changed.keys) {
+                    if (DictionaryDownloads.tasks.value[id] is DictionaryDownloads.Task.Done) available -= id else failures++
+                }
+            }
+            for (id in refs.packs.filter { it.sourceKind == "download" }.map { it.id }.distinct()) {
                 currentCoroutineContext().ensureActive()
                 val now = store.state.value
-                val pack = now.packs.firstOrNull { it.meta.id == id }
-                val ref = jp.state.value.packs.firstOrNull { it.id == id && it.sourceKind == "download" }
-                if (ref == null && pack == null) continue
+                val layers = jp.state.value
+                val ref = layers.packs.firstOrNull { it.id == id && it.sourceKind == "download" } ?: continue
                 if (id == JpRefSources.COMMON && refs.packs.any { it.id == JpRefSources.FULL }) continue
-                val enabled = ref?.enabled ?: (now.downloadsEnabled && pack?.enabled == true)
-                if (now.onlineAccepted < NOTICE || scheduled && !now.updates.permits(id, enabled, now.onlineAccepted)) continue
-                val src = Sources.of(id)
-                val reference = JpRefSources.of(id)
+                if (now.onlineAccepted < NOTICE || scheduled && !now.updates.permits(id, layers.enabled(ref), now.onlineAccepted)) continue
+                val reference = JpRefSources.of(id) ?: continue
                 try {
-                    val token = when {
-                        src != null && pack != null -> client.revision(src, File(app.cacheDir, "checks"))
-                        reference != null && ref != null -> reference.resolve(client).sha256
-                        else -> continue
-                    }
-                    if (token == (ref?.extra ?: pack?.meta?.extra)?.str("revision") || scheduled && token == now.updates.skipped[id]) continue
+                    val token = reference.resolve(client).sha256
+                    if (token == ref.extra.str("revision") || scheduled && token == now.updates.skipped[id]) continue
                     available += id
                     if (!install) continue
                     currentCoroutineContext().ensureActive()
                     val policy = store.state.value
-                    val stillEnabled = jp.state.value.packs.firstOrNull { it.id == id }?.enabled ?:
-                        (policy.downloadsEnabled && policy.packs.any { it.meta.id == id && it.enabled })
-                    if (scheduled && !policy.updates.permits(id, stillEnabled, policy.onlineAccepted)) continue
-                    val job = if (src != null) DictionaryDownloads.start(app, src, pack?.meta)
-                        else JpRefDownloads.startDownload(app, reference ?: continue, app.getString(com.yuanzhe.kotomo.R.string.dict_title_language), ref)
-                    if (job == null) continue
-                    try { job.join() } finally { if (!job.isCompleted) job.cancel() }
-                    if (DictionaryDownloads.tasks.value[id] is DictionaryDownloads.Task.Done || JpRefDownloads.tasks.value[id] is JpRefDownloads.DownloadTask.Done) available -= id
+                    val latest = jp.state.value
+                    val stillInstalled = latest.packs.firstOrNull { it.id == id && it.sourceKind == "download" } ?: continue
+                    if (policy.onlineAccepted < NOTICE || scheduled && !policy.updates.permits(id, latest.enabled(stillInstalled), policy.onlineAccepted)) continue
+                    val job = JpRefDownloads.startDownload(app, reference, app.getString(com.yuanzhe.kotomo.R.string.dict_title_language), ref) ?: continue
+                    awaitInstall(job)
+                    if (JpRefDownloads.tasks.value[id] is JpRefDownloads.DownloadTask.Done) available -= id
                     else failures++
                 } catch (_: DownloadException) { failures++ } catch (_: IOException) { failures++ }
             }
             store.changeOptions { it.copy(checked = System.currentTimeMillis()) }
             return failures == 0
         } finally {
+            checks.deleteRecursively()
             current.value = Status(false, available.toSet(), failures, !scheduled && current.value.checking && currentCoroutineContext().isActive)
             checkLock.unlock()
         }

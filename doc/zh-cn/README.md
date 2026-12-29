@@ -9,7 +9,7 @@ Kotomo 是面向 **Android** 的本地优先中英日三语输入法，由 Kotli
 | 文档 | 面向读者 | 内容概览 |
 |---|---|---|
 | [user-guide.md](user-guide.md) | 一般用户 | 下载安装、输入模式切换、混合模式整句输入、片段编辑、日语词典与活用变形、各语言工具、键盘布局、词库、剪贴板、设备端 AI 与备份同步 |
-| [dictionaries.md](dictionaries.md) | 用户与开发者 | 词库优先级分层、词条与读音校验、TSV/CSV/JSON/Rime 导入导出、密码加密保护、在线词库包下载与分层 `.kdic` 日语参考词典 |
+| [dictionaries.md](dictionaries.md) | 用户与开发者 | 词库优先级、读音校验、导入导出、密码保护、系列下载、日语词典分层及中英日三语离线释义 |
 | [clipboard.md](clipboard.md) | 用户与开发者 | 文本与图片剪贴板记录规则、Keystore 硬件密钥加密（`KCLP` / `KCLI`）、内容自动分类、验证码提取与等高快捷粘贴条 |
 | [ai.md](ai.md) | 用户与开发者 | 可选设备端 AI 隐私规则、前台 `AiActivity` 内存交接、Gemini Nano 校对/改写与日语词义解析、ML Kit 离线翻译 |
 | [backup.md](backup.md) | 用户与开发者 | `.kbak` 备份归档格式、可选密码封装、恢复预览与 Keystore 加密撤销快照（`KUND`）、自动文件夹备份与文件夹 / HTTPS WebDAV 同步 |

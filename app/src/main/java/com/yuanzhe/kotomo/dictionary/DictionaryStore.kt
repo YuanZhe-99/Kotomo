@@ -1,11 +1,13 @@
 package com.yuanzhe.kotomo.dictionary
 
 import android.content.Context
+import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +96,22 @@ data class Dictionaries(
     /** Protected and not unlocked in this process: the words cannot be read or changed. */
     val locked: Boolean = false,
     val generation: Long = 0,
-)
+    val disabledFamilies: Set<String> = emptySet(),
+) {
+    /** Applies both master switches without changing the branch preference. */
+    fun enabled(pack: InstalledPack): Boolean = downloadsEnabled && PackFamilies.enabled(pack, disabledFamilies)
+}
+
+/** Supplies one converted branch to the store. Entries are consumed before preparing the next branch. */
+internal data class PackContent(
+    val pack: PackInfo,
+    val entries: Sequence<Entry>,
+    val aliases: File? = null,
+    private val reader: Closeable? = null,
+) : Closeable {
+    /** Releases a partially read external sort on cancellation or a failed write. */
+    override fun close() { reader?.close() }
+}
 
 /**
  * Maps the person's dictionary file `user.json` and the switches file `state.json` to and from
@@ -122,6 +139,7 @@ internal object DictionaryFormat {
         val protection: Protected? = null,
         val version: Int = VERSION,
         val extra: Map<String, Any?> = emptyMap(),
+        val disabledFamilies: Set<String> = emptySet(),
     )
 
     /**
@@ -187,6 +205,7 @@ internal object DictionaryFormat {
         return State(
             custom = o["custom_enabled"] as? Boolean ?: true,
             downloads = o["downloads_enabled"] as? Boolean ?: true,
+            disabledFamilies = o.list("disabled_families").orEmpty().filterIsInstance<String>().toSet(),
             packs = packs,
             onlineAccepted = o.long("online_accepted")?.toInt()?.coerceAtLeast(0) ?: 0,
             protection = o.obj("protection")?.let { pr ->
@@ -195,7 +214,7 @@ internal object DictionaryFormat {
                 }.getOrNull()
             },
             version = o.long("format_version")?.toInt() ?: VERSION,
-            extra = o.filterKeys { it !in setOf("format_version", "updated_utc_ms", "custom_enabled", "downloads_enabled", "packs", "online_accepted", "protection") },
+            extra = o.filterKeys { it !in setOf("format_version", "updated_utc_ms", "custom_enabled", "downloads_enabled", "disabled_families", "packs", "online_accepted", "protection") },
         )
     }
 
@@ -207,6 +226,7 @@ internal object DictionaryFormat {
             putAll(state.extra)
             put("custom_enabled", state.custom)
             put("downloads_enabled", state.downloads)
+            if (state.disabledFamilies.isNotEmpty()) put("disabled_families", state.disabledFamilies.sorted())
             put("packs", state.packs.mapValues { (_, on) -> mapOf("enabled" to on) })
             if (state.onlineAccepted > 0) put("online_accepted", state.onlineAccepted.toLong())
             state.protection?.let {
@@ -355,49 +375,93 @@ class DictionaryStore(
         saveState(switches.copy(packs = switches.packs + (id to enabled)))
     }
 
+    /** Masks an installed family's suggestions while retaining all individual branch choices. */
+    suspend fun setFamily(key: String, enabled: Boolean) = change(user = false) {
+        val family = PackFamilies.groups[key] ?: return@change false
+        if (family.none { source -> _state.value.packs.any { it.meta.id == source.id } }) return@change false
+        val disabled = switches.disabledFamilies
+        saveState(switches.copy(disabledFamilies = if (enabled) disabled - key else disabled + key))
+    }
+
     /**
      * Installs a downloaded and converted pack: `entries.tsv` (the normalized TSV), its plain
      * librime table `table.txt`, spaced `dict.txt` (used by compiled packs), and `pack.json`; the
      * previous version moves to `packs/<id>.prev/`.
      * Returns: false when the files cannot be written.
      */
-    suspend fun install(pack: PackInfo, entries: Sequence<Entry>, aliases: File? = null, replacing: PackInfo? = null) = change(user = false, publishAfter = false) {
-        if (!JpRefMeta.ID_RE.matches(pack.id)) return@change false
-        if (replacing != null && (replacing.id != pack.id || _state.value.packs.none { it.meta == replacing })) return@change false
-        val target = File(packsDir, pack.id)
-        val previous = File(packsDir, "${pack.id}.prev")
-        val staging = File(packsDir, "${pack.id}.new").apply { deleteRecursively(); mkdirs() }
+    suspend fun install(pack: PackInfo, entries: Sequence<Entry>, aliases: File? = null, replacing: PackInfo? = null): Boolean =
+        installBatch(setOf(pack.id), listOfNotNull(replacing).associateBy { it.id }) { PackContent(pack, entries, aliases) }
+
+    /**
+     * Stages branches one at a time outside the store mutex, then checks the replacements and policy
+     * again under the lock. Only the final swap rebuilds the runtime tables and changes generation.
+     */
+    internal suspend fun installBatch(
+        ids: Set<String>,
+        replacing: Map<String, PackInfo>,
+        allowed: (Dictionaries) -> Boolean = { true },
+        prepare: suspend (String) -> PackContent,
+    ): Boolean = withContext(io) {
+        if (ids.isEmpty() || ids.any { !JpRefMeta.ID_RE.matches(it) } || !ids.containsAll(replacing.keys)) return@withContext false
         try {
-            val count = stagePack(staging, pack, entries, aliases)
-            if (count == 0L) return@change false
-            writeAtomically(File(staging, META), Json.write(replacing?.extra.orEmpty() + pack.toJson() + ("count" to count), indent = true) + "\n")
-            currentCoroutineContext().ensureActive()
-            val old = switches
-            val hadPack = target.isDirectory
-            if (hadPack) {
-                previous.deleteRecursively()
-                if (!target.renameTo(previous)) return@change false
-            }
-            if (!staging.renameTo(target)) {
-                if (hadPack) previous.renameTo(target)
-                return@change false
-            }
+            packsDir.mkdirs()
+            val batch = Files.createTempDirectory(packsDir.toPath(), ".install-").toFile()
             try {
-                val policy = UpdateOptions.read(switches.extra)
-                val extra = if (pack.id in policy.skipped) switches.extra + ("updates" to policy.copy(skipped = policy.skipped - pack.id)
-                    .json(switches.extra.obj("updates").orEmpty())) else switches.extra
-                saveState(switches.copy(packs = switches.packs + (pack.id to (switches.packs[pack.id] ?: true)), extra = extra))
-                publish()
-                true
-            } catch (e: IOException) {
-                if (target.renameTo(staging) && hadPack) previous.renameTo(target)
-                staging.deleteRecursively()
-                if (switches != old) saveState(old)
-                publish()
-                throw e
+                for (id in ids) {
+                    currentCoroutineContext().ensureActive()
+                    prepare(id).use { (pack, entries, aliases) ->
+                        if (pack.id != id) return@withContext false
+                        val staging = File(batch, id).apply { mkdir() }
+                        val count = stagePack(staging, pack, entries, aliases)
+                        if (count == 0L) return@withContext false
+                        val meta = replacing[id]?.extra.orEmpty() + pack.toJson() + ("count" to count)
+                        writeAtomically(File(staging, META), Json.write(meta, indent = true) + "\n")
+                    }
+                }
+                change(user = false, publishAfter = false) {
+                    val now = _state.value
+                    if (!allowed(now)) throw CancellationException()
+                    if (replacing.values.any { old -> now.packs.none { it.meta == old } }) return@change false
+                    currentCoroutineContext().ensureActive()
+                    val policy = UpdateOptions.read(switches.extra)
+                    val extra = if (policy.skipped.keys.none { it in ids }) switches.extra else switches.extra +
+                        ("updates" to policy.copy(skipped = policy.skipped - ids).json(switches.extra.obj("updates").orEmpty()))
+                    val packs = switches.packs + ids.associateWith { switches.packs[it] ?: true }
+                    swapPacks(ids, batch, switches.copy(packs = packs, extra = extra), remove = false)
+                }
+            } finally {
+                batch.deleteRecursively()
             }
-        } finally {
-            staging.deleteRecursively()
+        } catch (_: IOException) { false } catch (_: JpRefException) { false }
+    }
+
+    /** Keeps both generations until every rename, the settings write and runtime publication succeed. */
+    private fun swapPacks(ids: Set<String>, batch: File, next: DictionaryFormat.State, remove: Boolean): Boolean {
+        val moves = mutableListOf<Pair<File, File>>()
+        val old = switches
+        var tablesStarted = false
+        /** Records a successful move for recovery in reverse order. */
+        fun move(from: File, destination: File) {
+            Files.move(from.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            moves += from to destination
+        }
+        try {
+            for (id in ids) {
+                val target = File(packsDir, id)
+                val previous = File(packsDir, "$id.prev")
+                if (previous.isDirectory) move(previous, File(batch, "$id.prev"))
+                if (target.isDirectory) move(target, if (remove) File(batch, id) else previous)
+                if (!remove) move(File(batch, id), target)
+            }
+            saveState(next)
+            tablesStarted = true
+            publish()
+            return true
+        } catch (e: IOException) {
+            for ((from, to) in moves.asReversed()) Files.move(to.toPath(), from.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            if (switches != old) saveState(old)
+            if (tablesStarted) writePackTables(_state.value.packs.filter(_state.value::enabled))
+            throw e
         }
     }
 
@@ -553,10 +617,25 @@ class DictionaryStore(
     }
 
     /** Uninstalls a pack and its previous version. */
-    suspend fun uninstall(id: String) = change(user = false) {
-        File(packsDir, id).deleteRecursively()
-        File(packsDir, "$id.prev").deleteRecursively()
-        saveState(switches.copy(packs = switches.packs - id))
+    suspend fun uninstall(id: String): Boolean = removePacks(setOf(id))
+
+    /** Removes all installed branches of a family, including their rollback copies, in one change. */
+    suspend fun uninstallFamily(key: String): Boolean = removePacks(PackFamilies.groups[key].orEmpty().mapTo(mutableSetOf()) { it.id })
+
+    /** Drops a family mask only when the last branch is removed, so a fresh install starts enabled. */
+    private suspend fun removePacks(ids: Set<String>) = change(user = false, publishAfter = false) {
+        if (ids.isEmpty() || ids.any { !JpRefMeta.ID_RE.matches(it) }) return@change false
+        val disabled = switches.disabledFamilies.filterNot { key ->
+            val sources = PackFamilies.groups[key].orEmpty()
+            sources.any { it.id in ids } && sources.none { it.id !in ids && File(packsDir, it.id).isDirectory }
+        }.toSet()
+        packsDir.mkdirs()
+        val batch = Files.createTempDirectory(packsDir.toPath(), ".remove-").toFile()
+        try {
+            swapPacks(ids, batch, switches.copy(packs = switches.packs - ids, disabledFamilies = disabled), remove = true)
+        } finally {
+            batch.deleteRecursively()
+        }
     }
 
     /**
@@ -657,6 +736,7 @@ class DictionaryStore(
      */
     private fun publish() {
         val packs = installed()
+        val active = if (switches.downloads) packs.filter { PackFamilies.enabled(it, switches.disabledFamilies) } else emptyList()
         rimeUser.mkdirs()
         // Locked: the tables written at the last unlock stay, so the keyboard keeps the words
         // (ADR-012); Lock empties them on purpose.
@@ -665,49 +745,13 @@ class DictionaryStore(
                 writeAtomically(File(rimeUser, name), text)
             }
         }
-        val joined = File(rimeUser, DictionaryFormat.PACKS_TABLE + ".tmp")
-        FileOutputStream(joined).use { out ->
-            if (switches.downloads) {
-                packs.filter { it.enabled && !it.meta.compiled }.forEach { p -> File(File(packsDir, p.meta.id), TABLE).takeIf { it.isFile }?.inputStream()?.use { it.copyTo(out) } }
-            }
-            out.fd.sync()
-        }
-        Files.move(joined.toPath(), File(rimeUser, DictionaryFormat.PACKS_TABLE).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        val compiledDict = File(rimeUser, DictionaryFormat.PACKS_BIN_DICT)
-        val compiledEnabled = if (switches.downloads) packs.filter { it.enabled && it.meta.compiled } else emptyList()
-        if (compiledEnabled.isEmpty()) {
-            compiledDict.delete()
-        } else {
-            val tmp = File(rimeUser, DictionaryFormat.PACKS_BIN_DICT + ".tmp")
-            FileOutputStream(tmp).use { raw ->
-                raw.write(DictionaryFormat.PACKS_BIN_HEADER.toByteArray())
-                for (p in compiledEnabled) {
-                    val dir = File(packsDir, p.meta.id)
-                    val dict = File(dir, DICT)
-                    if (dict.isFile) {
-                        dict.inputStream().use { it.copyTo(raw) }
-                    } else {
-                        File(dir, ENTRIES).takeIf { it.isFile }?.useLines { lines ->
-                            val w = raw.bufferedWriter()
-                            lines.drop(1).forEach { line ->
-                                val c = line.split('\t')
-                                if (c.size >= 4 && c[0] == Lang.ZH.code && c[2].isNotEmpty()) {
-                                    w.write("${c[1]}\t${c[2]}\t${c[3]}\n")
-                                }
-                            }
-                            w.flush()
-                        }
-                    }
-                }
-                raw.fd.sync()
-            }
-            Files.move(tmp.toPath(), compiledDict.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        }
+        writePackTables(active)
         _state.value = Dictionaries(
             entries = user.entries,
             packs = packs,
             customEnabled = switches.custom,
             downloadsEnabled = switches.downloads,
+            disabledFamilies = switches.disabledFamilies,
             canRollBack = prevFile.isFile,
             readOnly = user.version > DictionaryFormat.VERSION,
             protected = switches.protection != null,
@@ -718,13 +762,63 @@ class DictionaryStore(
         )
     }
 
+    /** Stages both Rime inputs before either replacement. A failed swap can replay the last active set. */
+    private fun writePackTables(active: List<InstalledPack>) {
+        val joined = File(rimeUser, DictionaryFormat.PACKS_TABLE + ".tmp")
+        val tmp = File(rimeUser, DictionaryFormat.PACKS_BIN_DICT + ".tmp")
+        try {
+            FileOutputStream(joined).use { out ->
+                active.filterNot { it.meta.compiled }.forEach { p ->
+                    File(File(packsDir, p.meta.id), TABLE).takeIf { it.isFile }?.inputStream()?.use { it.copyTo(out) }
+                }
+                out.fd.sync()
+            }
+            val compiledDict = File(rimeUser, DictionaryFormat.PACKS_BIN_DICT)
+            val compiled = active.filter { it.meta.compiled }
+            if (compiled.isEmpty()) Files.deleteIfExists(compiledDict.toPath()) else {
+                writeCompiled(tmp, compiled)
+                Files.move(tmp.toPath(), compiledDict.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            }
+            Files.move(joined.toPath(), File(rimeUser, DictionaryFormat.PACKS_TABLE).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            if (joined.isFile) joined.delete()
+            if (tmp.isFile) tmp.delete()
+        }
+    }
+
+    /** Streams compiled branches into Rime's source dictionary, supporting older TSV-only packs. */
+    private fun writeCompiled(tmp: File, compiled: List<InstalledPack>) {
+        FileOutputStream(tmp).use { raw ->
+            raw.write(DictionaryFormat.PACKS_BIN_HEADER.toByteArray())
+            for (p in compiled) {
+                val dir = File(packsDir, p.meta.id)
+                val dict = File(dir, DICT)
+                if (dict.isFile) {
+                    dict.inputStream().use { it.copyTo(raw) }
+                } else {
+                    File(dir, ENTRIES).takeIf { it.isFile }?.useLines { lines ->
+                        val w = raw.bufferedWriter()
+                        lines.drop(1).forEach { line ->
+                            val c = line.split('\t')
+                            if (c.size >= 4 && c[0] == Lang.ZH.code && c[2].isNotEmpty()) {
+                                w.write("${c[1]}\t${c[2]}\t${c[3]}\n")
+                            }
+                        }
+                        w.flush()
+                    }
+                }
+            }
+            raw.fd.sync()
+        }
+    }
+
     /**
      * Returns pack [id]'s librime table (`text\tcode\tweight` lines) while it is installed and on
      * and downloaded dictionaries are on, otherwise null (idiom completion, PLAN §10.8).
      */
     fun packTable(id: String): File? {
         val s = _state.value
-        if (!s.downloadsEnabled || s.packs.none { it.meta.id == id && it.enabled }) return null
+        if (s.packs.none { it.meta.id == id && s.enabled(it) }) return null
         return File(File(packsDir, id), TABLE).takeIf { it.isFile }
     }
 
@@ -733,7 +827,7 @@ class DictionaryStore(
         lock.withLock {
             val s = state.value
             val personal = if (s.customEnabled && !s.locked) s.entries.filter { it.lang != Lang.ZH } else emptyList()
-            val layers = s.packs.filter { it.enabled && s.downloadsEnabled && it.meta.lang != Lang.ZH }.mapNotNull { pack ->
+            val layers = s.packs.filter { s.enabled(it) && it.meta.lang != Lang.ZH }.mapNotNull { pack ->
                 val root = File(packsDir, pack.meta.id)
                 val file = File(root, InputWords.FILE)
                 if (!file.isFile && pack.meta.id == "en-ice-tech") {

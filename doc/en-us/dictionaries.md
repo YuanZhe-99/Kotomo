@@ -101,6 +101,10 @@ Upstream datasets evaluated for on-device conversion:
 
 ### Download and checks
 
+The catalog groups compatible branches by family. Wanxiang's seven Chinese domains and English vocabulary share a single verified archive. A family download fetches each shared file once and indexes the selected branches locally. One progress bar tracks the transfer, then shows the branch being processed. The transfer estimate counts each shared archive once. Installed size includes the local converted files and retained rollback copies. The `disabled_families` list in `state.json` preserves each individual preference while an input family is off. The reference catalog stores its independent `kaikki_enabled` switch in `jp_ref/state.json`.
+
+Input dictionaries provide typing suggestions. Reference dictionaries provide definitions, readings and other study information when a person inspects a word. A reference lookup uses the candidate language, spelling and available reading. Results from different dictionaries may describe different senses and are kept separate unless the source supplies the pairing.
+
 - **HTTPS and size limits**: Downloads normally allow 64 MiB compressed and 256 MiB unpacked. Larger reference archives have separate limits. GitHub release assets must match both byte length and published SHA-256. Pinned raw files must match their recorded digest.
 - **Automatic updates**: The network notice covers scheduled checks. Existing manual-only consent does not authorize them. Android schedules one periodic job for eligible installed sources and skips unchanged release digests. The Japanese reference store publishes the new priority list before retiring the superseded JMdict edition. Local imports and unrelated packs retain their places.
 - **Disclosure and replacement**: The notice lists catalog hosts and confirms no typing is sent. An input pack keeps one previous version in `<id>.prev/`. Restoring it suppresses automatic installation of the reverted digest. A different release becomes eligible again. Reference dictionaries use generation-specific filenames so a failed metadata switch cannot overwrite the active file.
@@ -115,6 +119,14 @@ Only the keyboard's engine thread extracts the shared Rime assets. It writes the
 ## Tests
 
 Automated coverage spans `FormatsTest` (readings, encodings, TSV/CSV/JSON/Rime parsing, log-weight scaling, previews, exports), `DictionaryStoreTest` (versioning, rollback, pack state), `ProtectionTest` (`KDIC` sealing, wrong passwords, tampering, lock/unlock lifecycle), `SourcesTest` (converter rules), `DownloadsTest` (local TLS server testing digests, redirects, truncation, and cancellation), host `librime` integration (`DictionaryRimeTest`, `DictionaryPacksTest` with `KOTOMO_PACKS=1`), emulator end-to-end suites (`DictionaryKeyboardTest`, `DictionaryDownloadTest`), and Japanese reference suites (`JapaneseDictTest`, `JpRefDictTest`, `JapaneseResolverTest`, `PitchAccentTest`, `VocabStoreTest`, `GrammarPatternsTest`).
+
+## Offline study dictionaries
+
+The APK contains six uncompressed `study-<source>-<target>.kdic` indexes, one for each direction between Chinese (`zh`), English (`en`) and Japanese (`ja`). CC-CEDICT supplies Chinese words, pinyin and English meanings. JMdict supplies Japanese readings and English meanings. Chinese and Japanese Wiktionary supply the other four directions. A missing translation stays empty. The dictionary never constructs translations through a third language. These indexes have no effect on typing rank.
+
+`StudyLexicon` opens these indexes off the typing path. It looks up English forms with case folding, uses explicit Chinese spelling aliases and checks readings when available. For each Wiktionary entry, general meanings precede specialist ones, followed by slang and vulgar senses. The source order is preserved within each group. In these indexes the record's sense strings hold a gloss and an example, the optional sense list holds its translation, and the transitivity field stores inflections. The original Japanese dictionary uses its own record interpretation. The file name and layer type select the reader.
+
+The Kaikki family includes Chinese–Japanese, English–Japanese and both headings of English–Chinese and Japanese–Chinese. Select all six or choose individual downloads by input language. A family switch preserves the individual choices. Kotomo checks each published file against a pinned digest, processes it on the device and keeps the built-in dictionary available. Changing a dictionary never uploads a lookup or bookmark.
 
 ## Built-in Japanese dictionary & layered reference packs
 

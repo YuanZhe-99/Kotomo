@@ -21,7 +21,11 @@ internal object ReferenceSources {
                 JpRefSources.KANJI -> jsonArchive(file, "kanjidic2-en-") { context.ensureActive(); kanji(it, writer) }
                 JpRefSources.ACCENTS -> file.inputStream().use { it.dictionaryLines { line -> context.ensureActive(); pitch(line, writer) } }
                 JpRefSources.TOMOSHI -> tomoshi(file, work, writer)
-                else -> file.inputStream().use { it.dictionaryLines { line -> context.ensureActive(); jsonRecord(line)?.let { row -> wiktionary(row, writer) } } }
+                else -> file.inputStream().use { it.dictionaryLines { line ->
+                    context.ensureActive()
+                    val row = jsonRecord(line) ?: return@dictionaryLines
+                    if (source.id.startsWith("study-")) study(source, row, writer) else wiktionary(row, writer)
+                } }
             }
             context.ensureActive()
             writer.finish(output)
@@ -29,6 +33,70 @@ internal object ReferenceSources {
         if (count <= 0) throw JpRefException(JpRefProblem.EMPTY)
         JpRefCompiler.validateKdic(output)
         return CompiledJpRef(title, source.raw?.revision.orEmpty(), source.attribution, count)
+    }
+
+    /** Selects direct senses and their own examples, excluding media and external links. */
+    private fun study(source: JpRefSource, row: Map<String, Any?>, writer: KdicWriter) {
+        val lang = row.str("lang_code") ?: return
+        if (!source.id.startsWith("study-$lang-")) return
+        val word = row.str("word")?.let { Readings.text(it).first } ?: return
+        val senses = currentSenses(row).mapNotNull { sense ->
+            val gloss = sense.list("glosses")?.filterIsInstance<String>()?.lastOrNull()?.studyText(2048) ?: return@mapNotNull null
+            val example = sense.objects("examples").firstOrNull { "ref" !in it && it.str("text")?.studyText(240) != null }
+            val translation = example?.str("translation")?.studyText(240)
+            JapaneseDict.Sense(gloss, example?.str("text").orEmpty().trim(), listOfNotNull(translation))
+        }.distinct().take(32)
+        if (senses.isEmpty()) return
+        val forms = row.objects("forms")
+        val sounds = row.objects("sounds")
+        val pos = row.str("pos").orEmpty().takeIf { it in studyPos }.orEmpty()
+        if (lang == "en") {
+            val ipa = sounds.firstNotNullOfOrNull { it.str("ipa")?.studyText(64) }.orEmpty()
+            val variants = forms.filter { form -> form.list("tags").orEmpty().any { it in inflectionTags } }
+                .mapNotNull { it.str("form")?.let { f -> Readings.text(f).first } }.distinct().take(12)
+            writeStudy(writer, word, ipa, senses, (listOf(word) + variants).map(String::lowercase), pos, variants)
+        } else if (lang == "zh") {
+            val pinyin = sounds.firstNotNullOfOrNull { sound ->
+                if ("拼音" in sound.list("raw_tags").orEmpty() || "Pinyin" in sound.list("tags").orEmpty()) {
+                    sound.str("zh_pron")?.takeIf { it.length <= 256 && Readings.pinyin(it) != null }
+                } else null
+            }.orEmpty()
+            val aliases = forms.filter { form -> form.list("tags").orEmpty().any { it in chineseScripts } }
+                .mapNotNull { it.str("form")?.let { f -> Readings.text(f).first } }
+            writeStudy(writer, word, pinyin, senses, listOf(word) + aliases, pos)
+        }
+    }
+
+    private val studyPos = setOf("noun", "verb", "adj", "adv", "pron", "prep", "conj", "intj", "name", "num", "det", "phrase")
+    private val inflectionTags = setOf("plural", "third-person", "past", "participle", "comparative", "superlative")
+    private val chineseScripts = setOf("Traditional-Chinese", "Simplified-Chinese")
+    private val noncurrent = setOf("archaic", "obsolete", "rare", "historical", "dated", "dialectal")
+    private val specialist = setOf("植物", "動物", "鉱物", "化学", "生物学", "医学", "数学", "物理学")
+    private val nameOrPointer = Regex("(姓氏|姓|人名|女性人名|男性人名|同上|同前|同上所述|同左)[。.]?")
+
+    /** Keeps publisher order within the same usage group as the bundled study indexes. */
+    private fun currentSenses(row: Map<String, Any?>) = row.objects("senses").filterNot { sense ->
+        sense.list("tags").orEmpty().any { it in noncurrent } ||
+            (sense.list("glosses")?.lastOrNull() as? String)?.matches(nameOrPointer) == true
+    }.sortedBy { sense ->
+        when {
+            sense.list("tags").orEmpty().any { it == "slang" || it == "vulgar" } -> 2
+            sense.list("raw_tags").orEmpty().any { it in specialist } -> 1
+            else -> 0
+        }
+    }
+
+    /** Accepts bounded single-line definitions and examples without links or template fragments. */
+    private fun String.studyText(limit: Int) = trim().takeIf { text ->
+        text.isNotEmpty() && text.length <= limit && "://" !in text && "[[" !in text && "]]" !in text &&
+            text.none { it.isISOControl() || it == '\uFFFD' || it == '{' || it == '}' || it == '\u2028' || it == '\u2029' }
+    }
+
+    /** Writes a study record. Only explicit spellings are searchable, never IPA or pinyin. */
+    private fun writeStudy(writer: KdicWriter, word: String, reading: String, senses: List<JapaneseDict.Sense>, keys: List<String>,
+                           pos: String = "", forms: List<String> = emptyList()) {
+        val readings = if (reading.isEmpty()) emptyList() else listOf(JapaneseDict.Reading(reading, emptyList(), true))
+        writer.addEntry(word, pos, forms.joinToString(", "), readings, senses, keys, lookupKeysOnly = true)
     }
 
     /** Validates a headword, its Japanese readings and definitions before indexing. */
@@ -61,11 +129,25 @@ internal object ReferenceSources {
     /** Reads only Japanese headwords, ruby and Chinese meanings. External links and audio are ignored. */
     private fun wiktionary(row: Map<String, Any?>, writer: KdicWriter) {
         if (row.str("lang_code") != "ja") return
+        val word = row.str("word") ?: return
         val kana = row.objects("forms").mapNotNull { form ->
-            form.list("ruby")?.mapNotNull { (it as? List<*>)?.getOrNull(1) as? String }?.joinToString("")
+            if (form.str("form") != word) return@mapNotNull null
+            val spans = form.list("ruby") ?: return@mapNotNull null
+            val text = StringBuilder()
+            var start = 0
+            for (span in spans) {
+                val pair = span as? List<*> ?: return@mapNotNull null
+                val part = pair.getOrNull(0) as? String ?: return@mapNotNull null
+                val reading = pair.getOrNull(1) as? String ?: return@mapNotNull null
+                val index = word.indexOf(part, start)
+                if (part.isEmpty() || index < 0) return@mapNotNull null
+                text.append(word, start, index).append(reading)
+                start = index + part.length
+            }
+            text.append(word.substring(start)).toString()
         } + row.objects("sounds").mapNotNull { it.str("other") }
-        val meanings = row.objects("senses").flatMap { it.list("glosses").orEmpty().filterIsInstance<String>() }
-        put(writer, row.str("word"), kana, meanings.distinct().take(32).map { JapaneseDict.Sense(it.take(2048), "", emptyList()) })
+        val meanings = currentSenses(row).flatMap { it.list("glosses").orEmpty().filterIsInstance<String>() }
+        put(writer, word, kana, meanings.distinct().take(32).map { JapaneseDict.Sense(it.take(2048), "", emptyList()) })
     }
 
     /** Extracts bilingual glosses from the open Tomoshi entry data only. */

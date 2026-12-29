@@ -62,6 +62,7 @@ test_classes=(
   com.yuanzhe.kotomo.dictionary.DictionaryRimeTest
   com.yuanzhe.kotomo.dictionary.DictionaryPacksTest
   com.yuanzhe.kotomo.dictionary.JpRefDictTest
+  com.yuanzhe.kotomo.dictionary.StudyLexiconTest
 )
 
 # On aarch64 WSL2 with WSLInterop, AGP's bundled Linux x86_64 aapt2 cannot run; compile unit tests
@@ -69,7 +70,9 @@ test_classes=(
 # WSL's aarch64 JDK so it can load the Linux aarch64 host engine libraries.
 if [[ "$(uname -m)" == "aarch64" ]] && [[ -e /proc/sys/fs/binfmt_misc/WSLInterop ]] && command -v cmd.exe >/dev/null 2>&1; then
   rm -f build/conversion/unit-test-classpath.txt
-  cmd.exe /c "set KOTOMO_CORPUS=1&& gradlew.bat --no-daemon -q :app:compileDebugUnitTestKotlin :app:bundleDebugClassesToRuntimeJar :app:writeDebugUnitTestClasspath" \
+  study_task=''
+  [[ "${KOTOMO_PACKS:-}" == "1" ]] && study_task=':app:studyData'
+  cmd.exe /c "set KOTOMO_CORPUS=1&& gradlew.bat --no-daemon -q $study_task :app:compileDebugUnitTestKotlin :app:bundleDebugClassesToRuntimeJar :app:writeDebugUnitTestClasspath" \
     || die "Windows Gradle unit-test classpath export failed"
   [[ -f build/conversion/unit-test-classpath.txt ]] || die "missing build/conversion/unit-test-classpath.txt"
   cp_joined=$(tr -d '\r' < build/conversion/unit-test-classpath.txt | while IFS= read -r entry; do
@@ -82,7 +85,7 @@ if [[ "$(uname -m)" == "aarch64" ]] && [[ -e /proc/sys/fs/binfmt_misc/WSLInterop
     "-Djava.library.path=build/host/rime:build/host/english:build/mozc/out/host:build/host/mixed"
     "-Dkotomo.corpus.root=$PWD"
   )
-  [[ "${KOTOMO_PACKS:-}" == "1" ]] && java_opts+=("-Dkotomo.packs=1")
+  [[ "${KOTOMO_PACKS:-}" == "1" ]] && java_opts+=("-Dkotomo.packs=1" "-Dkotomo.study=$PWD/app/build/generated/study")
   (( update )) && java_opts+=("-Dkotomo.corpus.update=1")
   java "${java_opts[@]}" -cp "$cp_joined" org.junit.runner.JUnitCore "${test_classes[@]}" || status=$?
 else

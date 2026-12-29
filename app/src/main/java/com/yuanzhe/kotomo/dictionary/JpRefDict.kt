@@ -39,18 +39,21 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Metadata for one downloadable open-source Japanese reference dictionary source. */
+/** Metadata for one downloadable open-source reference dictionary. */
 data class JpRefSource(
     val id: String,
     val titles: Map<String, String>,
     val repo: String,
     val asset: Regex,
-    val approxSize: String,
+    val downloadBytes: Long,
     val license: String,
     val licenseUrl: String,
     val attribution: String,
     val raw: Input.Plain? = null,
 ) {
+    /** Groups all language headings supplied by the two Wiktionary editions. */
+    val isKaikki get() = repo == "kaikki.org"
+
     /** Localized display title for interface language [language] (`en`, `zh-CN`, `zh-TW`, `ja`). */
     fun title(language: String): String = titles[language] ?: titles["en"] ?: titles.values.first()
 
@@ -64,7 +67,7 @@ data class JpRefSource(
     } ?: downloader.asset(repo, asset, JpRefCompiler.MAX_LOCAL_FILE_BYTES)
 }
 
-/** Catalog of verified open-source Japanese reference dictionaries offered for one-tap download. */
+/** Catalog of verified open-source reference dictionaries offered for one-tap download. */
 object JpRefSources {
     const val COMMON = "jp-ref-jmdict-common"
     const val FULL = "jp-ref-jmdict-full"
@@ -84,13 +87,21 @@ object JpRefSources {
         mapOf("en" to en, "zh-CN" to zhCn, "zh-TW" to zhTw, "ja" to ja)
 
     val ALL: List<JpRefSource> = listOf(
+        study("zh-ja", "%E4%B8%AD%E5%9B%BD%E8%AA%9E", 55_392_786, "8325e500013e46918c5eee901888a380f871e210f85ec2b204d0f939083afb84",
+            titles("Chinese–Japanese", "中日释义", "中日釋義", "中日辞典")),
+        study("en-ja", "%E8%8B%B1%E8%AA%9E", 64_330_309, "6b02555b8a226741ad59b7b3be79b965ca954c53d83affbf13d43defb132a204",
+            titles("English–Japanese", "英日释义", "英日釋義", "英日辞典")),
+        study("en-zh-tc", "%E8%8B%B1%E8%AA%9E", 63_903_342, "6df5432e5eb8d1aa6d2c26d3aaaa11f4115974024c57c0be06ba75b566c7248c",
+            titles("English–Chinese (英語)", "英中释义（英語）", "英中釋義（英語）", "英中辞典（英語）")),
+        study("en-zh-sc", "%E8%8B%B1%E8%AF%AD", 21_938_576, "812dff557e0fe527da4eee828205abccb19d51b6dfbfd3f8e39fa460d883c59b",
+            titles("English–Chinese (英语)", "英中释义（英语）", "英中釋義（英语）", "英中辞典（英语）")),
         JpRefSource(KANJI, titles("KANJIDIC2 · Kanji", "KANJIDIC2 · 汉字", "KANJIDIC2 · 漢字", "KANJIDIC2 · 漢字"),
-            "scriptin/jmdict-simplified", Regex("kanjidic2-en-.+[.]json[.]zip"), "1.3 MB", "CC BY-SA 4.0", "https://www.edrdg.org/edrdg/licence.html", "EDRDG via jmdict-simplified"),
+            "scriptin/jmdict-simplified", Regex("kanjidic2-en-.+[.]json[.]zip"), 1_253_439, "CC BY-SA 4.0", "https://www.edrdg.org/edrdg/licence.html", "EDRDG via jmdict-simplified"),
         JpRefSource(ACCENTS, titles("Kanjium · Pitch accent", "Kanjium · 声调", "Kanjium · 聲調", "Kanjium · アクセント"),
-            "mifunetoshiro/kanjium", Regex("accents[.]txt"), "3.2 MB", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/", "Kanjium by mifunetoshiro · normalized pitch data",
+            "mifunetoshiro/kanjium", Regex("accents[.]txt"), 3_226_405, "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/", "Kanjium by mifunetoshiro · normalized pitch data",
             Input.Plain("https://raw.githubusercontent.com/mifunetoshiro/kanjium/9ebca4589565c696e7c39e089e2e928ad65f678c/data/source_files/raw/accents.txt", "8bd0dd127dab32ceec94cb03ab1ba6b68858ea73421dfa1731af2f373deb4f20", revision = "2026-10-03")),
         JpRefSource(TOMOSHI, titles("Tomoshi · Japanese–Chinese", "Tomoshi · 日中释义", "Tomoshi · 日中釋義", "Tomoshi · 日中辞典"),
-            "tomoshi-app/tomoshi-dict-data", Regex("tomoshi-dict-open[.]db[.]zst"), "90 MB", "CC BY-SA 4.0", "https://github.com/tomoshi-app/tomoshi-dict-data", "Tomoshi · derived from EDRDG JMdict, includes machine-translated glosses"),
+            "tomoshi-app/tomoshi-dict-data", Regex("tomoshi-dict-open[.]db[.]zst"), 89_812_846, "CC BY-SA 4.0", "https://github.com/tomoshi-app/tomoshi-dict-data", "Tomoshi · derived from EDRDG JMdict, includes machine-translated glosses"),
         kaikki("%E6%97%A5%E8%AF%AD", "9330d9c8027d11f9bfa8be3b6a788e29317643be27d02acfbb97e0af9206a6ed", false),
         kaikki("%E6%97%A5%E8%AA%9E", "e47873e3a86273cf449d8bd272d22ba65173f84039840ac533cd7a64620fd5df", true),
         JpRefSource(
@@ -103,7 +114,7 @@ object JpRefSources {
             ),
             repo = "scriptin/jmdict-simplified",
             asset = Regex("jmdict-eng-common-.+\\.json\\.zip"),
-            approxSize = "~1.5 MB",
+            downloadBytes = 1_466_153,
             license = "CC BY-SA 4.0 (EDRDG)",
             licenseUrl = "https://www.edrdg.org/edrdg/licence.html",
             attribution = "EDRDG (JMdict) via jmdict-simplified",
@@ -118,19 +129,29 @@ object JpRefSources {
             ),
             repo = "scriptin/jmdict-simplified",
             asset = Regex("jmdict-eng-(?!common-).+\\.json\\.zip"),
-            approxSize = "~11.5 MB",
+            downloadBytes = 11_605_241,
             license = "CC BY-SA 4.0 (EDRDG)",
             licenseUrl = "https://www.edrdg.org/edrdg/licence.html",
             attribution = "EDRDG (JMdict) via jmdict-simplified",
         ),
     )
 
+    /** Pins a language heading of the corresponding Wiktionary edition to its verified export. */
+    private fun study(pair: String, heading: String, size: Long, digest: String, names: Map<String, String>): JpRefSource {
+        val edition = pair.substringAfter('-').substringBefore('-')
+        val url = "https://kaikki.org/${edition}wiktionary/$heading/kaikki.org-dictionary-$heading.jsonl"
+        return JpRefSource("study-$pair", names.mapValues { "Kaikki · ${it.value}" }, "kaikki.org", Regex(".*[.]jsonl"),
+            size, "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/",
+            "https://$edition.wiktionary.org contributors via Kaikki / Wiktextract · indexed definitions and pronunciations",
+            Input.Plain(url, digest, revision = "2026-12-28"))
+    }
+
     /** Keeps both separately published Chinese Wiktionary language headings reachable. */
     private fun kaikki(name: String, digest: String, traditional: Boolean): JpRefSource {
         val label = if (traditional) "日語" else "日语"
         return JpRefSource("$KAIKKI-${if (traditional) "tc" else "sc"}",
             titles("Kaikki · Japanese ($label)", "Kaikki · 中文释义（$label）", "Kaikki · 中文釋義（$label）", "Kaikki · 中国語訳（$label）"),
-            "kaikki.org", Regex(".*[.]jsonl"), if (traditional) "91 MB" else "36 MB", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/",
+            "kaikki.org", Regex(".*[.]jsonl"), if (traditional) 90_938_893 else 36_232_141, "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/",
             "Chinese Wiktionary contributors via Kaikki / Wiktextract · extracted glosses",
             Input.Plain("https://kaikki.org/zhwiktionary/$name/kaikki.org-dictionary-$name.jsonl", digest, revision = "2026-12-28"))
     }
@@ -1420,7 +1441,14 @@ data class JpRefDictionaries(
     val packs: List<JpRefMeta> = emptyList(),
     val readOnly: Boolean = false,
     val generation: Long = 0L,
-)
+    val kaikkiEnabled: Boolean = true,
+) {
+    /** Applies the Kaikki switch without modifying individual language preferences. */
+    fun enabled(pack: JpRefMeta): Boolean = pack.enabled && (kaikkiEnabled || !pack.kaikkiHeading)
+}
+
+/** Includes each downloaded Kaikki heading while excluding unrelated reference layers and imports. */
+private val JpRefMeta.kaikkiHeading get() = sourceKind == "download" && JpRefSources.of(id)?.isKaikki == true
 
 /**
  * Persists user-downloaded and imported Japanese reference `.kdic` dictionaries under
@@ -1443,6 +1471,7 @@ class JpRefStore(
     private val stateFile = File(dir, "state.json")
     private val packsDir = File(dir, "packs")
     private var packs = emptyList<JpRefMeta>()
+    private var kaikkiEnabled = true
     private var version = FORMAT_VERSION
     private var rootExtra: Map<String, Any?> = emptyMap()
     private var loaded = false
@@ -1500,6 +1529,19 @@ class JpRefStore(
         saveState(packs.map { if (it.id == id) it.copy(enabled = enabled) else it })
     }
 
+    /** Masks all Kaikki headings, retaining individual choices across updates and restarts. */
+    suspend fun setKaikkiEnabled(enabled: Boolean): Boolean = change {
+        packs.any { it.kaikkiHeading } && saveState(packs, enabled)
+    }
+
+    /** Removes all Kaikki headings in one metadata transaction before retiring their files. */
+    suspend fun removeKaikki(): Boolean = change {
+        val removed = packs.filter { it.kaikkiHeading }
+        removed.isNotEmpty() && saveState(packs - removed.toSet()).also { ok ->
+            if (ok) removed.forEach { File(packsDir, it.id).deleteRecursively() }
+        }
+    }
+
     /** Moves pack [id] by [delta] (`-1` = higher priority, `+1` = lower priority). */
     suspend fun move(id: String, delta: Int): Boolean = change {
         val idx = packs.indexOfFirst { it.id == id }
@@ -1538,11 +1580,12 @@ class JpRefStore(
     }
 
     /**
-     * Opens read-only memory-mapped [JapaneseDict.DictLayer] instances for all currently enabled
-     * packs in priority order. Safe to invoke from Kotomo's engine thread whenever generation bumps.
+     * Maps enabled layers in priority order, keeping multilingual study records isolated from
+     * Japanese morphology, reading and pitch lookups. Reopen whenever the generation changes.
      */
-    fun openLayers(): List<JapaneseDict.DictLayer> = _state.value.packs
-        .filter { it.enabled }
+    fun openLayers(study: Boolean = false): List<JapaneseDict.DictLayer> = _state.value.let { snapshot ->
+        snapshot.packs.filter { it.id.startsWith("study-") == study && snapshot.enabled(it) }
+    }
         .mapNotNull { meta ->
             val file = packFile(meta)
             JapaneseDict.open(file)?.let { dict ->
@@ -1559,6 +1602,7 @@ class JpRefStore(
                 if (ok) {
                     _state.value = JpRefDictionaries(
                         packs = packs,
+                        kaikkiEnabled = kaikkiEnabled,
                         readOnly = version > FORMAT_VERSION,
                         generation = _state.value.generation + 1L,
                     )
@@ -1576,11 +1620,12 @@ class JpRefStore(
         @Suppress("UNCHECKED_CAST")
         val obj = runCatching { Json.parse(raw) as Map<String, Any?> }.getOrNull() ?: return
         version = obj.long("format_version")?.toInt() ?: FORMAT_VERSION
-        rootExtra = obj.filterKeys { it !in setOf("format_version", "updated_utc_ms", "packs") }
+        rootExtra = obj.filterKeys { it !in setOf("format_version", "updated_utc_ms", "packs", "kaikki_enabled") }
         packs = obj.list("packs").orEmpty().mapNotNull { item ->
             @Suppress("UNCHECKED_CAST")
             (item as? Map<String, Any?>)?.let(JpRefMeta::of)
         }.filter { packFile(it).isFile }.map { it.copy(extra = it.extra + ("bytes" to packFile(it).length())) }
+        kaikkiEnabled = obj["kaikki_enabled"] != false || packs.none { it.kaikkiHeading }
     }
 
     /** Resolves a compiler-generated filename or the fixed filename used by earlier installations. */
@@ -1589,9 +1634,12 @@ class JpRefStore(
         return File(File(packsDir, meta.id), name)
     }
 
-    private fun saveState(next: List<JpRefMeta>): Boolean {
+    /** Publishes the priority list and family preference atomically. A fresh install starts enabled. */
+    private fun saveState(next: List<JpRefMeta>, enableKaikki: Boolean = kaikkiEnabled): Boolean {
         dir.mkdirs()
+        val active = enableKaikki || next.none { it.kaikkiHeading }
         val payload = LinkedHashMap<String, Any?>(rootExtra).apply {
+            if (!active) put("kaikki_enabled", false)
             put("format_version", maxOf(version, FORMAT_VERSION).toLong())
             put("updated_utc_ms", clock())
             put("packs", next.map { it.toJson() })
@@ -1604,6 +1652,7 @@ class JpRefStore(
         }
         moveAtomically(tmp, stateFile)
         packs = next
+        kaikkiEnabled = active
         return true
     }
 

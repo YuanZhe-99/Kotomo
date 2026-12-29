@@ -10,10 +10,12 @@ import java.net.URL
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneOffset
-import java.util.zip.ZipInputStream
+import java.util.zip.CRC32
+import java.util.zip.ZipFile
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -75,9 +77,16 @@ enum class DownloadProblem { INSECURE, NETWORK, HTTP, SIZE, HASH, UNPACK, EMPTY,
 /** Thrown by [Downloader] with the reason. */
 class DownloadException(val problem: DownloadProblem, cause: Throwable? = null) : Exception(problem.name, cause)
 
-/** Where an install is: downloading file [file] of [files] ([done] of [total] bytes, -1 unknown), converting, or storing. */
-data class Progress(val step: Step, val file: Int = 0, val files: Int = 0, val done: Long = 0, val total: Long = -1) {
+/** Reports measured bytes on the network and the actual branch and ordinal during local indexing. */
+data class Progress(val step: Step, val file: Int = 0, val files: Int = 0, val done: Long = 0, val total: Long = -1, val branch: String? = null) {
     enum class Step { DOWNLOAD, CONVERT, STORE }
+
+    /** Uses a moving segment when the size is unknown. During indexing, only finished branches count. */
+    val fraction: Float? get() = when {
+        step == Step.DOWNLOAD -> if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null
+        files > 1 && file > 1 -> (file - 1).toFloat() / files
+        else -> null
+    }
 }
 
 /** What an install did: the pack, its words and the lines dropped by reason. */
@@ -100,26 +109,30 @@ class Downloader(
     private val api: String = "https://api.github.com",
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private val revisions = HashMap<String, String>()
+    /** One verified transfer, independent of any individual archive member. */
+    private data class Transfer(val file: File, val revision: String, val date: String?)
 
-    /** Computes one update token for all files, sharing responses only within this check. */
+    private val releases = HashMap<String, Asset>()
+    private val checked = HashMap<String, Transfer>()
+    private var checkDir: File? = null
+
+    /** Resolves the same release for every member throughout one check and its ensuing update. */
+    private fun resolve(input: Input.Release) = releases.getOrPut(input.transferKey) { asset(input.repo, input.asset) }
+
+    /** Computes one token per branch. The caller owns [work] until all raw files have been reused. */
     internal suspend fun revision(source: DictionarySource, work: File): String {
+        checkDir = work
         val parts = ArrayList<String>()
         for (input in source.inputs) {
             currentCoroutineContext().ensureActive()
-            val key = when (input) {
-                is Input.Release -> "${input.repo}/${input.asset.pattern}"
-                is Input.Plain -> input.url
-            }
-            parts += revisions.getOrPut(key) {
-                when (input) {
-                    is Input.Release -> asset(input.repo, input.asset).sha256
-                    is Input.Plain -> input.sha256 ?: run {
-                        work.mkdirs()
-                        val tmp = File.createTempFile("check-", ".tmp", work)
-                        try { fetch(input.url, tmp, null, null) { _, _ -> }; sha256(tmp) } finally { tmp.delete() }
-                    }
-                }
+            parts += when (input) {
+                is Input.Release -> resolve(input).sha256
+                is Input.Plain -> input.sha256 ?: checked.getOrPut(input.transferKey) {
+                    work.mkdirs()
+                    val tmp = File.createTempFile("check-", ".tmp", work)
+                    fetch(input.url, tmp, null, null) { _, _ -> }
+                    Transfer(tmp, sha256(tmp), input.revision)
+                }.revision
             }
         }
         return parts.joinToString("/")
@@ -232,56 +245,93 @@ class Downloader(
      * Returns: what was installed. Throws [DownloadException] (EMPTY when no word survives the
      * checks) or [CancellationException]; the installed version stays as it was then.
      */
-    suspend fun install(source: DictionarySource, store: DictionaryStore, work: File, replacing: PackInfo? = null, progress: (Progress) -> Unit): Installed {
+    suspend fun install(source: DictionarySource, store: DictionaryStore, work: File, replacing: PackInfo? = null, progress: (Progress) -> Unit): Installed =
+        installGroup(listOf(source), store, work, listOfNotNull(replacing).associateBy { it.id }, progress = progress).single()
+
+    /** Fetches each distinct archive once, then converts one branch at a time with bounded scratch space. */
+    internal suspend fun installGroup(
+        sources: List<DictionarySource>,
+        store: DictionaryStore,
+        work: File,
+        replacing: Map<String, PackInfo> = emptyMap(),
+        allowed: (Dictionaries) -> Boolean = { true },
+        progress: (Progress) -> Unit,
+    ): List<Installed> {
+        val branches = sources.associateBy { it.id }
+        val inputs = branches.values.flatMap { it.inputs }.distinctBy { it.transferKey }
         work.deleteRecursively()
         try {
-            val files = ArrayList<File>()
-            val versions = ArrayList<String>()
-            var version: String? = null
-            source.inputs.forEachIndexed { i, input ->
-                val raw = File(work, "download-$i")
-                val report = { done: Long, total: Long -> progress(Progress(Progress.Step.DOWNLOAD, i + 1, source.inputs.size, done, total)) }
-                when (input) {
+            val transfers = mutableMapOf<String, Transfer>()
+            inputs.forEachIndexed { i, input ->
+                currentCoroutineContext().ensureActive()
+                if (!allowed(store.state.value)) throw CancellationException()
+                val key = input.transferKey
+                val cached = checked[key]
+                if (cached != null) {
+                    transfers[key] = cached
+                    return@forEachIndexed
+                }
+                val shared = checkDir?.takeIf { key in PackFamilies.sharedInputs }
+                val raw = if (shared == null) File(work, "download-$i") else {
+                    shared.mkdirs()
+                    File.createTempFile("shared-", ".tmp", shared)
+                }
+                val report = { done: Long, total: Long -> progress(Progress(Progress.Step.DOWNLOAD, i + 1, inputs.size, done, total)) }
+                val transfer = when (input) {
                     is Input.Release -> {
-                        val asset = asset(input.repo, input.asset)
+                        val asset = resolve(input)
                         fetch(asset.url, raw, asset.size, asset.sha256, progress = report)
-                        version = version ?: asset.date
-                        versions += asset.sha256
-                        files.add(input.member?.let { unzip(raw, it, File(work, "file-$i")) } ?: raw)
+                        Transfer(raw, asset.sha256, asset.date)
                     }
                     is Input.Plain -> {
                         fetch(input.url, raw, null, input.sha256, progress = report)
-                        version = version ?: input.revision
-                        versions += input.sha256 ?: sha256(raw)
-                        files.add(input.member?.let { unzip(raw, it, File(work, "file-$i")) } ?: raw)
+                        Transfer(raw, input.sha256 ?: sha256(raw), input.revision)
                     }
                 }
+                transfers[key] = transfer
+                if (shared != null) checked[key] = transfer
             }
-            currentCoroutineContext().ensureActive()
-            progress(Progress(Progress.Step.CONVERT))
-            val conversion = try {
-                source.convert(files, work, currentCoroutineContext()[Job])
-            } catch (e: IOException) {
-                throw DownloadException(DownloadProblem.UNPACK, e)
+            val results = mutableListOf<Installed>()
+            val scratch = File(work, "convert")
+            val installed = store.installBatch(branches.keys, replacing, allowed) { id ->
+                scratch.deleteRecursively()
+                scratch.mkdirs()
+                progress(Progress(Progress.Step.CONVERT, results.size + 1, branches.size, branch = id))
+                val source = branches.getValue(id)
+                val parts = source.inputs.map { transfers.getValue(it.transferKey) }
+                val files = source.inputs.mapIndexed { i, input ->
+                    val member = when (input) {
+                        is Input.Release -> input.member
+                        is Input.Plain -> input.member
+                    }
+                    val archive = parts[i].file
+                    if (member == null) archive else unzip(archive, member, File(scratch, "file-$i"))
+                }
+                val conversion = try {
+                    source.convert(files, scratch, currentCoroutineContext()[Job])
+                } catch (e: IOException) {
+                    throw DownloadException(DownloadProblem.UNPACK, e)
+                }
+                if (conversion.size == 0) throw DownloadException(DownloadProblem.EMPTY)
+                currentCoroutineContext().ensureActive()
+                progress(Progress(Progress.Step.STORE, results.size + 1, branches.size, branch = id))
+                val pack = PackInfo(
+                    id = id, titles = source.titles, lang = source.lang, category = source.category, license = source.license,
+                    attribution = source.attribution, version = parts.firstNotNullOfOrNull { it.date } ?: today(), checked = source.checked,
+                    extra = buildMap {
+                        put("license_url", source.licenseUrl)
+                        put("revision", parts.joinToString("/") { it.revision })
+                        source.notice?.let { put("notice", it) }
+                        if (source.compiled) put("compiled", true)
+                        put("dropped", conversion.drops.entries.associate { (k, v) -> k.name.lowercase() to v.toLong() })
+                    },
+                )
+                val aliases = File(scratch, JapaneseSources.ALIASES).takeIf { source.format == SourceFormat.NAMES && it.isFile }
+                results += Installed(pack, conversion.size, conversion.drops.toMap())
+                conversion.content(pack, aliases)
             }
-            if (conversion.size == 0) throw DownloadException(DownloadProblem.EMPTY)
-            val entries = conversion.entries()
-            currentCoroutineContext().ensureActive()
-            progress(Progress(Progress.Step.STORE))
-            val pack = PackInfo(
-                id = source.id, titles = source.titles, lang = source.lang, category = source.category, license = source.license,
-                attribution = source.attribution, version = version ?: today(), checked = source.checked,
-                extra = buildMap {
-                    put("license_url", source.licenseUrl)
-                    put("revision", versions.joinToString("/"))
-                    source.notice?.let { put("notice", it) }
-                    if (source.compiled) put("compiled", true)
-                    put("dropped", conversion.drops.entries.associate { (k, v) -> k.name.lowercase() to v.toLong() })
-                },
-            )
-            val aliases = File(work, JapaneseSources.ALIASES).takeIf { source.format == SourceFormat.NAMES && it.isFile }
-            if (!store.install(pack, entries, aliases, replacing)) throw DownloadException(DownloadProblem.STORAGE)
-            return Installed(pack, conversion.size, conversion.drops.toMap())
+            if (!installed) throw DownloadException(DownloadProblem.STORAGE)
+            return results
         } finally {
             work.deleteRecursively()
         }
@@ -294,21 +344,24 @@ class Downloader(
      */
     internal suspend fun unzip(zip: File, member: String, dest: File): File {
         try {
-            ZipInputStream(zip.inputStream().buffered()).use { z ->
-                while (true) {
-                    val e = z.nextEntry ?: break
-                    if (e.name != member) continue
+            ZipFile(zip).use { z ->
+                val e = z.getEntry(member) ?: throw DownloadException(DownloadProblem.UNPACK)
+                if (e.isDirectory || e.size !in 0..MAX_UNPACKED) throw DownloadException(DownloadProblem.UNPACK)
+                z.getInputStream(e).use { stream ->
                     dest.outputStream().use { out ->
                         val buffer = ByteArray(CHUNK)
+                        val crc = CRC32()
                         var total = 0L
                         while (true) {
                             currentCoroutineContext().ensureActive()
-                            val n = z.read(buffer)
+                            val n = stream.read(buffer)
                             if (n < 0) break
                             total += n
                             if (total > MAX_UNPACKED) throw DownloadException(DownloadProblem.UNPACK)
+                            crc.update(buffer, 0, n)
                             out.write(buffer, 0, n)
                         }
+                        if (total != e.size || crc.value != e.crc) throw DownloadException(DownloadProblem.UNPACK)
                     }
                     return dest
                 }
@@ -316,7 +369,6 @@ class Downloader(
         } catch (e: IOException) {
             throw DownloadException(DownloadProblem.UNPACK, e)
         }
-        throw DownloadException(DownloadProblem.UNPACK)
     }
 
     /** Reads a whole response of at most [max] bytes. */
@@ -394,31 +446,58 @@ object DictionaryDownloads {
      * Side effects: connects to the source's hosts; writes into the app's cache and dictionary
      * files. The caller checks the person accepted the notice first ([DictionaryStore.acceptOnline]).
      */
+    fun start(context: Context, source: DictionarySource, replacing: PackInfo? = null): Job? =
+        enqueue(context, listOf(source), listOfNotNull(replacing).associateBy { it.id }, Downloader(HttpsTransport()))
+
+    /** Installs a selection after consent, retaining switches and checking that updates are still current. */
+    fun startGroup(context: Context, sources: List<DictionarySource>): Job? {
+        val ids = sources.mapTo(mutableSetOf()) { it.id }
+        val replacing = DictionaryStore.get(context).state.value.packs.map { it.meta }.filter { it.id in ids }.associateBy { it.id }
+        return enqueue(context, sources, replacing, Downloader(HttpsTransport()))
+    }
+
+    /** Reserves all requested IDs for one cancellable job and publishes progress to every branch. */
     @Synchronized
-    fun start(context: Context, source: DictionarySource, replacing: PackInfo? = null): Job? {
-        if (jobs[source.id]?.isCompleted == false) return null
+    internal fun enqueue(
+        context: Context,
+        sources: List<DictionarySource>,
+        replacing: Map<String, PackInfo>,
+        client: Downloader,
+        allowed: (Dictionaries) -> Boolean = { true },
+    ): Job? {
+        val ids = sources.mapTo(linkedSetOf()) { it.id }
+        if (ids.isEmpty() || ids.any { jobs[it]?.isCompleted == false }) return null
         val app = context.applicationContext
         val store = DictionaryStore.get(app)
-        set(source.id, Task.Running(Progress(Progress.Step.DOWNLOAD)))
-        val job = scope.launch {
-            val result = try {
+        /** Changes all members in a single emission so the family never displays mixed progress. */
+        fun report(task: Task) = _tasks.update { it + ids.associateWith { task } }
+        report(Task.Running(Progress(Progress.Step.DOWNLOAD)))
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
                 DictionaryUpdates.installLock.withLock {
-                    Task.Done(Downloader(HttpsTransport()).install(source, store, File(app.cacheDir, "dictionaries/${source.id}"), replacing) { set(source.id, Task.Running(it)) })
+                    val work = File(app.cacheDir, "dictionaries/transfer")
+                    val results = client.installGroup(sources, store, work, replacing, allowed) { report(Task.Running(it)) }
+                    _tasks.update { tasks -> tasks + results.associate { it.pack.id to Task.Done(it) } }
+                    ids.forEach(DictionaryUpdates::clear)
                 }
             } catch (_: CancellationException) {
-                Task.Cancelled
+                report(Task.Cancelled)
             } catch (e: DownloadException) {
-                Task.Failed(e.problem)
+                report(Task.Failed(e.problem))
             } catch (_: IOException) {
-                Task.Failed(DownloadProblem.STORAGE)
+                report(Task.Failed(DownloadProblem.STORAGE))
             } catch (_: IllegalArgumentException) {
-                Task.Failed(DownloadProblem.UNPACK)
+                report(Task.Failed(DownloadProblem.UNPACK))
             }
-            set(source.id, result)
-            if (result is Task.Done) DictionaryUpdates.clear(source.id)
         }
-        job.invokeOnCompletion { cause -> if (cause is CancellationException) set(source.id, Task.Cancelled) }
-        jobs[source.id] = job
+        ids.forEach { jobs[it] = job }
+        job.invokeOnCompletion { cause ->
+            synchronized(this) {
+                if (cause is CancellationException && jobs[ids.first()] === job && _tasks.value[ids.first()] is Task.Running) report(Task.Cancelled)
+                ids.forEach { jobs.remove(it, job) }
+            }
+        }
+        job.start()
         return job
     }
 
@@ -431,5 +510,4 @@ object DictionaryDownloads {
     /** Forgets a finished task's state. */
     fun clear(id: String) = _tasks.update { if (it[id] is Task.Running) it else it - id }
 
-    private fun set(id: String, task: Task) = _tasks.update { it + (id to task) }
 }

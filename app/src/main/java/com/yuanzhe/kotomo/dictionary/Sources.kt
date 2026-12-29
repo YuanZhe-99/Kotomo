@@ -96,6 +96,18 @@ class Conversion(val lang: Lang, private val work: File? = null, private val job
         sorted = file
     }
 
+    /** Opens a scoped reader for the store so aborting mid-sequence also releases the sort file. */
+    internal fun content(pack: PackInfo, aliases: File?): PackContent {
+        val reader = sorted?.bufferedReader() ?: return PackContent(pack, entries(), aliases)
+        return PackContent(pack, reader.lineSequence().map(::sortedEntry), aliases, reader)
+    }
+
+    /** Decodes one sorted normalized row, retaining empty readings for English. */
+    private fun sortedEntry(line: String): Entry {
+        val parts = line.split('\t')
+        return Entry(lang, parts[0], parts[1].ifEmpty { null }, parts[2].toInt(), Source.DOWNLOAD)
+    }
+
     /**
      * The words as entries of [Source.DOWNLOAD], weights scaled to 0–100 as an import is
      * ([Weights.scale]: logarithm against the largest frequency above 100, 50 without one), most
@@ -107,10 +119,7 @@ class Conversion(val lang: Lang, private val work: File? = null, private val job
         sorted?.let { file ->
             return sequence {
                 file.bufferedReader().use { input ->
-                    while (true) {
-                        val parts = (input.readLine() ?: break).split('\t')
-                        yield(Entry(lang, parts[0], parts[1].ifEmpty { null }, parts[2].toInt(), Source.DOWNLOAD))
-                    }
+                    yieldAll(input.lineSequence().map(::sortedEntry))
                 }
             }
         }
@@ -270,16 +279,24 @@ data class DictionarySource(
     val format: SourceFormat,
     val notice: String? = null,
     val compiled: Boolean = false,
+    /** Short labels for a branch listed under its publisher's name. */
+    val branchTitles: Map<String, String> = titles,
 ) {
     /** Whether every file is checked against a published checksum (else only HTTPS protects it). */
     val checked: Boolean get() = inputs.all { it is Input.Release || it is Input.Plain && it.sha256 != null }
 
     /** Estimates the network transfer from the catalog snapshot, including shared files fetched for this pack. */
-    val downloadBytes: Long get() = when {
+    val downloadBytes: Long get() = PackFamilies.bytes(listOf(this))
+
+    /** Estimates each input separately so shared readings and archives are counted once per transfer. */
+    internal fun inputBytes(index: Int): Long = when {
+        index == 1 && (format == SourceFormat.THUOCL || format == SourceFormat.NAMES) -> 114_150
+        format == SourceFormat.STATIONS && index == 1 -> 21_652_004
+        format == SourceFormat.STATIONS && index == 2 -> 13_642_443
         id.startsWith("zh-wanxiang-") || id == "en-wanxiang" -> 30_659_700
         id.startsWith("zh-ice-") -> 14_706_241
         id.startsWith("zh-frost-") -> 44_261_129
-        id.startsWith("zh-thuocl-") -> 114_150L + when (id.removePrefix("zh-thuocl-")) {
+        id.startsWith("zh-thuocl-") -> when (id.removePrefix("zh-thuocl-")) {
             "it" -> 308_187
             "animal" -> 320_553
             "finance" -> 62_296
@@ -301,8 +318,8 @@ data class DictionarySource(
             "en-ice-tech" -> 186_538
             "ja-sudachi-small" -> 13_642_443
             "ja-sudachi-core" -> 21_652_004
-            "ja-rail" -> 14_903_774 + 21_652_004 + 13_642_443L
-            "ja-names" -> 13_454_105 + 114_150L
+            "ja-rail" -> 14_903_774
+            "ja-names" -> 13_454_105
             "ja-ut-place-names" -> 1_744_338
             "ja-ut-personal-names" -> 738_073
             "ja-ut-jawiki" -> 12_285_449
@@ -403,7 +420,8 @@ object Sources {
             add(DictionarySource(if (lang == Lang.ZH) "zh-wanxiang-$code" else "en-wanxiang",
                 titles("$en · Wanxiang", "万象 · $sc", "萬象 · $tc", "万象 · $ja"), lang, "domain", "CC BY 4.0", BY,
                 "amzxyz and Wanxiang contributors · normalized readings and frequencies",
-                listOf(Input.Release("amzxyz/RIME-LMDG", Regex("dicts[.]zip"), "dicts/$code.dict.yaml")), SourceFormat.RIME, compiled = lang == Lang.ZH))
+                listOf(Input.Release("amzxyz/RIME-LMDG", Regex("dicts[.]zip"), "dicts/$code.dict.yaml")), SourceFormat.RIME,
+                compiled = lang == Lang.ZH, branchTitles = titles(en, sc, tc, ja)))
         }
         for (full in listOf(true, false)) {
             val key = if (full) "zhwiki" else "zhwiktionary"
@@ -414,7 +432,7 @@ object Sources {
                 listOf(Input.Release("felixonmars/fcitx5-pinyin-zhwiki", Regex("$key-[0-9]+[.]dict[.]yaml"))), SourceFormat.RIME_UNWEIGHTED, compiled = true))
         }
         add(DictionarySource("zh-ice-41448", titles("Rare characters · rime-ice", "雾凇 · 生僻字 41448", "霧凇 · 生僻字 41448", "霧凇 · 難字 41448"),
-            Lang.ZH, "characters", "GPL-3.0", GPL, ICE_BY, listOf(Input.Release(ICE, Regex("cn_dicts[.]zip"), "cn_dicts/41448.dict.yaml")), SourceFormat.RIME_UNWEIGHTED, compiled = true))
+            Lang.ZH, "characters", "GPL-3.0", GPL, ICE_BY, listOf(Input.Release(ICE, Regex("cn_dicts\\.zip"), "cn_dicts/41448.dict.yaml")), SourceFormat.RIME_UNWEIGHTED, compiled = true))
         for (part in listOf("base", "ext")) {
             val title = if (part == "base") titles("rime-frost base", "白霜 · 基础", "白霜 · 基礎", "白霜 · 基本") else titles("rime-frost extension", "白霜 · 扩展", "白霜 · 擴充", "白霜 · 拡張")
             add(DictionarySource("zh-frost-$part", title, Lang.ZH, "general", "GPL-3.0", GPL, "gaboolic and rime-frost contributors",
@@ -465,7 +483,7 @@ object Sources {
                 "zh-thuocl-${l[1]}", titles("${l[2]} (THUOCL)", "${l[3]}（THUOCL）", "${l[4]}（THUOCL）", "中国語の${l[5]}（THUOCL）"),
                 Lang.ZH, "domain", "MIT (THUOCL); readings GPL-3.0 (rime-ice)", "https://github.com/thunlp/THUOCL/blob/master/LICENSE", THUOCL_BY,
                 listOf(Input.Plain("${THUOCL_RAW}THUOCL_${l[0]}.txt"), Input.Plain("${ICE_RAW}cn_dicts/8105.dict.yaml")), SourceFormat.THUOCL,
-                notice = THUOCL_CITE,
+                notice = THUOCL_CITE, branchTitles = titles(l[2], l[3], l[4], l[5]),
             ))
         }
         add(DictionarySource(

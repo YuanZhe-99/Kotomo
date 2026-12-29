@@ -82,7 +82,7 @@ internal enum class ClipFilter(@StringRes val label: Int, val keeps: (Clip) -> B
 }
 
 /**
- * Draws the clipboard history page (PLAN §10.7), reached from Privacy: search, the categories,
+ * Draws the clipboard history page (PLAN §10.7), reached from Home or Privacy: search, the categories,
  * the items with their tag and age (tap to edit: text, pin, quick phrase, delete), selecting
  * several to delete them at once, adding a quick phrase, and the apps where nothing is kept.
  *
@@ -103,11 +103,13 @@ internal fun ClipboardPage(settings: Settings, store: SettingsStore) {
     var adding by rememberSaveable { mutableStateOf(false) }
     val now = remember { System.currentTimeMillis() }
     val shown = ClipFilter.apply(items, filter, query)
+    ShelfSearch(query, R.string.clip_search) { query = it }
     Section(null) {
         Inset {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.clip_search)) })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_group_gap))) {
-                ClipFilter.entries.forEach { f -> FilterChip(f == filter, { filter = f }, label = { Text(stringResource(f.label)) }) }
+                ClipFilter.entries.forEach { f ->
+                    FilterChip(f == filter, { filter = f }, label = { Text(stringResource(f.label)) }, shape = MaterialTheme.shapes.medium)
+                }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_group_gap))) {
                 if (selected.isEmpty()) {

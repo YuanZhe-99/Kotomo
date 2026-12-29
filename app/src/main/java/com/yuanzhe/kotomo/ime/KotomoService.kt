@@ -66,6 +66,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -693,12 +694,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                         }
                     }
             }
-            // The idioms come from the downloaded Idioms dictionary; read again when the packs change.
+            // Invalidate completions on either switch and on equal-size replacements with a new revision.
             launch {
                 val dictionaries = DictionaryStore.get(this@KotomoService)
-                dictionaries.state.map { s -> s.downloadsEnabled to s.packs.firstOrNull { it.meta.id == Idioms.PACK }?.let { it.enabled to it.count } }
+                dictionaries.state.map { s -> s.packs.firstOrNull { it.meta.id == Idioms.PACK && s.enabled(it) } }
                     .distinctUntilChanged()
-                    .collect { idioms = withContext(Dispatchers.IO) { Idioms.from(dictionaries.packTable(Idioms.PACK)) } }
+                    .collectLatest { pack ->
+                        idioms = if (pack == null) Idioms.NONE else withContext(Dispatchers.IO) { Idioms.from(dictionaries.packTable(Idioms.PACK)) }
+                    }
             }
             launch {
                 JpRefStore.get(this@KotomoService).state.map { it.generation }.distinctUntilChanged()

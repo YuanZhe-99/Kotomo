@@ -68,7 +68,7 @@ tests/conversion/run.sh                                 # compare against commit
 KOTOMO_PACKS=1 tests/conversion/run.sh                  # also convert every downloadable dictionary pack from .deps/
 ```
 
-For the optional pack run, place the files named in `build-lock.json` under `.deps/<source>/` using the final filename of each path. Use `.deps/catalog/` for the shared archives and reference exports. `DictionaryPacksTest` checks the SHA-256 digests, converts each input pack and queries the English and Japanese indexes. `JpRefDictTest` covers KANJIDIC2, Kanjium and the two Kaikki files. These tests use the cached public data offline.
+For the optional pack run, place the files named in `build-lock.json` under `.deps/<source>/` using the final filename of each path. Use `.deps/catalog/` for the shared archives and reference exports. `DictionaryPacksTest` checks the SHA-256 digests, converts each input pack and queries the English and Japanese indexes. `JpRefDictTest` covers KANJIDIC2, Kanjium and both Japanese headings from Chinese Wiktionary. `StudyLexiconTest` checks the other four Kaikki downloads and all six bundled lookup directions. These tests use the cached public data offline.
 
 Tomoshi uses Android SQLite. On a test device with the debug app and instrumentation APK installed, copy the verified `tomoshi-dict-open.db.zst` to the app's private cache as `catalog-test-tomoshi.db.zst` using `adb shell run-as com.yuanzhe.kotomo`. Run `com.yuanzhe.kotomo.dictionary.CatalogDeviceTest` and delete the staged file afterwards. Without this fixture the Tomoshi test skips. The scheduling test checks Android's persisted job and restores its previous configuration.
 
