@@ -234,6 +234,7 @@ typing in lines 4.2, 4.4 and 8.5 (S3) and 3.1 and 3.2 (S4).
 - [ ] 17.5 Floating keyboard: the keys float over the app, narrower; dragging the bar above them moves it; the app is not pushed up; switching it off returns the normal keyboard
 - [ ] 17.6 Settings → Keys and gestures → Keys and rows: gap between keys, label size, space bar width, Number row, "Function keys on the other side", "Your long-press symbols" (`a=@á`) each change the keyboard at once
 - [ ] 17.7 Layout and size: Keyboard height changes the height; landscape works and keeps the composition when you rotate
+- [ ] 17.8 Try keyboard → Test the active keyboard. Focus the regular and password fields, dismiss and reopen the docked keyboard. The focused field stays visible and the page scrolls all the way to the keyboard edge. Repeat in Emoji shortcuts, search and a dictionary edit dialog on narrow and wide screens.
 
 ## 18. Foldable, tablet, one-handed (G1, T14)
 

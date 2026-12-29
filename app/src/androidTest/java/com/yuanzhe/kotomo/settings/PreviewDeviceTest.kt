@@ -1,6 +1,8 @@
 package com.yuanzhe.kotomo.settings
 
 import android.content.Intent
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -8,6 +10,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.yuanzhe.kotomo.R
+import kotlin.math.abs
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -17,12 +20,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Exercises the isolated example conversation and the same draft actions on the four preview pages. */
+/** Exercises the isolated example conversation, shared preview actions and real Settings editors. */
 @RunWith(AndroidJUnit4::class)
 class PreviewDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val device = UiDevice.getInstance(instrumentation)
+
+    /** T14 checks that the scroll viewport ends at the docked IME, even with a keyboard preview above it. */
+    @Test fun settingsEditorsAvoidTheKeyboardOnce() {
+        val field = By.clazz("android.widget.EditText").pkg(context.packageName)
+        for (page in listOf("SETUP", "EMOJI")) {
+            val launch = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, page)
+            ActivityScenario.launch<MainActivity>(launch).use { scenario ->
+                val scroll = By.scrollable(true).pkg(context.packageName)
+                checkNotNull(device.wait(Until.findObject(scroll), 8_000L))
+                // Swipe in the gutter so the isolated keyboard cannot consume the gesture.
+                val pane = device.findObjects(scroll).maxBy { it.visibleBounds.width() }.visibleBounds
+                val x = pane.right - pane.width() / 40
+                val bottom = pane.bottom - pane.height() / 10
+                val top = pane.top + pane.height() / 10
+                repeat(3) { device.swipe(x, bottom, x, top, 32) }
+                device.waitForIdle()
+                if (page == "SETUP") {
+                    lateinit var label: String
+                    scenario.onActivity { label = it.getString(R.string.home_editor) }
+                    checkNotNull(device.wait(Until.findObject(By.text(label)), 4_000L)) { "Missing toggle in $pane" }.click()
+                    device.waitForIdle()
+                    device.swipe(x, bottom, x, top, 32)
+                    device.waitForIdle()
+                }
+                val editor = device.findObjects(field).filter { it.visibleBounds.centerX() in pane.left..pane.right }
+                    .maxBy { it.visibleBounds.bottom }
+                val target = editor.visibleBounds
+                assertTrue("$page field $target outside $pane", !target.isEmpty && pane.contains(target))
+                editor.click()
+                val focused = By.clazz("android.widget.EditText").pkg(context.packageName).focused(true)
+                checkNotNull(device.wait(Until.findObject(focused), 5_000L)) { "Focus failed in $page at $target" }
+                device.waitForIdle()
+                val bounds = checkNotNull(device.findObject(focused)) { page }.visibleBounds
+                val viewport = checkNotNull(device.findObject(scroll.hasDescendant(focused))) { page }.visibleBounds
+                scenario.onActivity { activity ->
+                    val root = activity.window.decorView
+                    val ime = checkNotNull(ViewCompat.getRootWindowInsets(root)).getInsets(WindowInsetsCompat.Type.ime())
+                    assertTrue("$page requires a docked keyboard", ime.bottom > 0)
+                    val edge = root.height - ime.bottom
+                    assertTrue("$page editor $bounds outside the viewport", !bounds.isEmpty && viewport.contains(bounds))
+                    assertTrue("$page viewport ends at ${viewport.bottom}, keyboard at $edge", abs(viewport.bottom - edge) <= 1)
+                }
+            }
+        }
+    }
 
     /** T14 changes the real slider and appearance while a cleared preview stays empty and unfocused. */
     @Test fun resizingAndChangingAppearanceKeepTheDraft() {

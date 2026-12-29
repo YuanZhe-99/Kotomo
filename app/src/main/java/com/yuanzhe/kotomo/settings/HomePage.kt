@@ -81,18 +81,17 @@ internal val homeGroups = listOf(
     ),
 )
 
-/** Draws the phone launcher or the persistent navigation rail. Search terms stay in memory. */
+/** Draws the launcher or the rail, keeping its search header fixed when the window permits it. */
 @Composable
 internal fun HomePage(settings: Settings, store: SettingsStore, current: Page?, query: String, change: (String) -> Unit,
-    scroll: ScrollState, modifier: Modifier, open: (Page) -> Unit) {
+    scroll: ScrollState, fixed: Boolean, modifier: Modifier, open: (Page) -> Unit) {
     val rail = current != null
     val focus = LocalFocusManager.current
     val select: (Page) -> Unit = { focus.clearFocus(); open(it) }
     val gutter = dimensionResource(R.dimen.home_gutter)
     val top = dimensionResource(R.dimen.home_top)
     val background = if (rail) colorResource(R.color.home_rail) else MaterialTheme.colorScheme.background
-    BoxWithConstraints(modifier.fillMaxHeight().background(background)) {
-        val fixed = rail && maxHeight >= dimensionResource(R.dimen.settings_preview_min_window) && LocalDensity.current.fontScale < 1.6f
+    Box(modifier.fillMaxHeight().background(background)) {
         Column(Modifier.fillMaxSize().then(if (fixed) Modifier else Modifier.verticalScroll(scroll))
             .padding(horizontal = gutter).padding(top = top)) {
             Brand(rail) { select(Page.SETUP) }

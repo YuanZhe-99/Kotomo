@@ -457,7 +457,7 @@ private fun ImportPreview(theme: Theme, bitmap: Bitmap?, night: Boolean?) {
 private fun ColorDialog(role: ColorRole, initial: Int, onPick: (Int?) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(ThemeFormat.formatColor(initial)) }
     val parsed = ThemeFormat.parseColor(text)
-    AlertDialog(
+    EditorDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(role.label)) },
         text = {
@@ -487,7 +487,7 @@ private fun ColorDialog(role: ColorRole, initial: Int, onPick: (Int?) -> Unit, o
 @Composable
 private fun NameDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
-    AlertDialog(
+    EditorDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.theme_save)) },
         text = { OutlinedTextField(name, { name = it.take(ThemeFormat.NAME_MAX) }, singleLine = true, label = { Text(stringResource(R.string.theme_name)) }) },

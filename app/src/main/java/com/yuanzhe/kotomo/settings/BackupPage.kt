@@ -285,7 +285,7 @@ private fun RestoreDialog(o: Opened.Ready, onDismiss: () -> Unit, onRestore: (Se
 @Composable
 private fun PasswordDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
     var pass by remember { mutableStateOf("") }
-    AlertDialog(
+    EditorDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.backup_password)) },
         text = {

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -236,7 +235,7 @@ private fun ClipDialog(clip: Clip, history: ClipboardHistory, close: () -> Unit)
     var text by rememberSaveable(clip.id) { mutableStateOf(clip.text) }
     var pinned by rememberSaveable(clip.id) { mutableStateOf(clip.pinned) }
     var phrase by rememberSaveable(clip.id) { mutableStateOf(clip.phrase) }
-    AlertDialog(
+    EditorDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.clip_edit_title)) },
         text = {
@@ -295,7 +294,7 @@ private fun ClipDialog(clip: Clip, history: ClipboardHistory, close: () -> Unit)
 @Composable
 private fun PhraseDialog(history: ClipboardHistory, close: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
+    EditorDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.clip_add_phrase)) },
         text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), maxLines = 8, label = { Text(stringResource(R.string.clip_edit_text)) }) },

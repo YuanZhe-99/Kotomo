@@ -866,11 +866,11 @@ private fun EntryDialog(start: Entry, existing: Boolean, store: DictionaryStore,
     val (checkedReading, readingProblem) = if (checkedText == null) null to null else Readings.reading(lang, checkedText, reading)
     val problem = if (text.isBlank()) null else textProblem ?: readingProblem
     val close = { ui.editing = null }
-    AlertDialog(
+    EditorDialog(
         onDismissRequest = close,
         title = { Text(stringResource(if (existing) R.string.dict_edit_title else R.string.dict_add)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_card_gap))) {
+            Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_card_gap))) {
                 Choice(Lang.entries.map { stringResource(it.catalogLabel) }, lang.ordinal) { lang = Lang.entries[it] }
                 OutlinedTextField(text, { text = it; exists = false }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.dict_text)) })
                 if (lang != Lang.EN) {
@@ -1209,7 +1209,7 @@ private fun PasswordDialog(mode: PasswordMode, close: () -> Unit, submit: suspen
         else -> null
     }
     val ready = !busy && if (protecting) first.length >= MIN_PASSWORD && first == second else first.isNotEmpty()
-    AlertDialog(
+    EditorDialog(
         onDismissRequest = { if (!busy) close() },
         title = {
             Text(stringResource(when (mode) {
@@ -1219,7 +1219,7 @@ private fun PasswordDialog(mode: PasswordMode, close: () -> Unit, submit: suspen
             }))
         },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_card_gap))) {
+            Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_card_gap))) {
                 if (protecting) Text(stringResource(R.string.dict_password_warning), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 PasswordField(first, R.string.dict_password) { first = it; problem = null }
                 if (protecting) PasswordField(second, R.string.dict_password_repeat) { second = it }

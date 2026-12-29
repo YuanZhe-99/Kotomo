@@ -15,7 +15,9 @@ To enable and activate Kotomo:
 1. Install and open **Kotomo** from your app launcher. The same keyboard icon appears beside **Kotomo** on the Settings home screen and in the navigation pane on wide screens.
 2. On the home screen, tap **Enable Kotomo** and turn **Kotomo** on in Android's on-screen keyboard list.
 3. Return to Kotomo, tap **Select Kotomo**, and select **Kotomo** in the system input-method picker.
-4. Tap **Try keyboard** in the status strip. Use the sample conversation to try layouts and themes, or open the test fields to try the active system keyboard. The paper plane only adds a bubble to the local example.
+4. Tap **Try keyboard** in the status strip. The sample conversation uses a local preview and the paper plane adds a bubble to that example. Expand **Test the active keyboard** to open a regular field or a password field with the system keyboard. Settings scrolls the focused field into view above the keyboard. Collapse the section to clear both test fields.
+
+In dictionary, clipboard, theme and backup dialogs, scroll the fields above the keyboard to reach the rest of the form. The confirmation and cancel buttons stay with the dialog.
 
 - **Interface language**: On Android 13 and newer, open **Settings › Interface language** inside Kotomo to switch the UI between English, Simplified Chinese (`简体中文`), Traditional Chinese (`繁體中文`), and Japanese (`日本語`) independently of your system locale.
 - **Before first unlock (Direct Boot)**: If your phone restarts and asks for your PIN or password before unlocking storage, Kotomo runs with built-in Chinese and English layouts and default settings only, without accessing personal files, clipboard history, or Japanese user storage until you unlock the device.
@@ -111,7 +113,7 @@ Long-pressing a Japanese word or conjugable sentence in Japanese or Mixed mode o
 
 ## 5. Layouts, Gestures, Themes, and Multimodal Input
 
-In **Layout and size**, **Keys and gestures**, **Themes** and **Emoji**, type in the preview while adjusting settings. The draft, cursor and example suggestions stay inside Settings and never teach the keyboard new words. Reset the example to try another layout. On short screens the preview scrolls with the controls. In **Themes**, compare the keyboard thumbnails and switch between Expressive and Material 3. Pressing an Expressive key changes its shape without moving its touch target. The expanded candidates, emoji controls and quick settings follow the active keyboard palette. Chinese nine-key and Japanese flick rows share fixed columns, including on wide screens.
+In **Layout and size**, **Keys and gestures**, **Themes** and **Emoji**, type in the preview while adjusting settings. The draft, cursor and example suggestions stay inside Settings and never teach the keyboard new words. Reset the example to try another layout. On short screens the preview scrolls with the controls. If the system keyboard leaves too little room for a pinned preview, the preview temporarily hides and keeps its draft. In **Themes**, compare the keyboard thumbnails and switch between Expressive and Material 3. Pressing an Expressive key changes its shape without moving its touch target. The expanded candidates, emoji controls and quick settings follow the active keyboard palette. Chinese nine-key and Japanese flick rows share fixed columns, including on wide screens.
 
 - **Split, Foldable, One-Handed & Floating**:
   - Wide screens and unfolded foldables split the letter rows automatically into left and right thumb zones (`Auto`, `Always`, or `Never` in **Settings › Layout and size**); half-folded tabletop posture places keys cleanly below the hinge.

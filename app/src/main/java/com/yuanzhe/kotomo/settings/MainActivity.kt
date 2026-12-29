@@ -106,7 +106,7 @@ internal val Page.root get() = when (this) {
     else -> this
 }
 
-/** Shares a single saved back stack between compact and expanded windows. */
+/** Shares the back stack and chooses scroll containers before the IME reduces their visible height. */
 @Composable
 private fun SettingsApp(store: SettingsStore, start: Page?, settings: Settings) {
     val stack = rememberSaveable(saver = listSaver(save = { it.map(Page::name) }, restore = { it.map(Page::valueOf).toMutableStateList() })) {
@@ -118,15 +118,17 @@ private fun SettingsApp(store: SettingsStore, start: Page?, settings: Settings) 
     val scroll = rememberScrollState()
     // Keep the query while visiting a result, but never save it in the activity state.
     var query by remember { mutableStateOf("") }
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
         val wide = maxWidth >= dimensionResource(R.dimen.settings_two_pane_min)
+        // Moving the scroll state to a different parent during IME animation loses the focused field.
+        val canPin = maxHeight >= dimensionResource(R.dimen.settings_preview_min_window) && LocalDensity.current.fontScale < 1.6f
         val page = stack.lastOrNull() ?: if (wide) Page.SETUP else null
         // A detour to themes or dictionaries keeps the sample until the playground is closed.
         val trial = remember(wide || Page.SETUP in stack) { PreviewAdjustments() }
         val railWidth = (maxWidth / 4).coerceIn(dimensionResource(R.dimen.home_rail_min), dimensionResource(R.dimen.settings_nav_width))
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().imePadding()) {
             if (wide || page == null) {
-                HomePage(settings, store, page, query, { query = it }, scroll,
+                HomePage(settings, store, page, query, { query = it }, scroll, wide && canPin,
                     if (wide) Modifier.width(railWidth) else Modifier.fillMaxWidth()) { target ->
                     if (wide) stack.clear()
                     if (!wide || target != Page.SETUP) open(target)
@@ -138,17 +140,17 @@ private fun SettingsApp(store: SettingsStore, start: Page?, settings: Settings) 
                 val onBack = if (wide && !nested) null else back
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     if (page == Page.DICTIONARIES) DictionariesPage(onBack)
-                    else DetailPane(page, settings, store, open, onBack, wide, trial)
+                    else DetailPane(page, settings, store, open, onBack, wide, canPin, trial)
                 }
             }
         }
     }
 }
 
-/** Pins compact previews where controls have room. Short windows and the playground scroll together. */
+/** Hides a pinned preview when the IME needs its space. Short windows and the playground scroll together. */
 @Composable
 private fun DetailPane(page: Page, settings: Settings, store: SettingsStore, open: (Page) -> Unit, back: (() -> Unit)?,
-    wide: Boolean, trial: PreviewAdjustments) {
+    wide: Boolean, canPin: Boolean, trial: PreviewAdjustments) {
     val preview = page == Page.SETUP || page == Page.LAYOUT || page == Page.KEYS || page == Page.THEMES || page == Page.EMOJI
     val gutter = dimensionResource(if (wide) R.dimen.settings_detail_pad else R.dimen.home_detail_pad)
     val gap = dimensionResource(R.dimen.settings_card_pad)
@@ -157,8 +159,8 @@ private fun DetailPane(page: Page, settings: Settings, store: SettingsStore, ope
         val adjustments = if (page == Page.SETUP) trial else remember { PreviewAdjustments(editingNight) }
         CompositionLocalProvider(LocalPreviewAdjustments provides adjustments) {
             BoxWithConstraints(Modifier.widthIn(max = dimensionResource(R.dimen.home_bound)).fillMaxSize()) {
-                val pin = preview && page != Page.SETUP && maxHeight >= dimensionResource(R.dimen.settings_preview_min_window) &&
-                    LocalDensity.current.fontScale < 1.6f
+                val pin = preview && page != Page.SETUP && canPin
+                val showPreview = preview && (!pin || maxHeight >= dimensionResource(R.dimen.settings_preview_min_window))
                 val scroll = rememberScrollState()
                 val normal = dimensionResource(R.dimen.preview_panel_height)
                 val cap = if (pin) minOf(normal, maxHeight * .42f) else normal
@@ -167,8 +169,8 @@ private fun DetailPane(page: Page, settings: Settings, store: SettingsStore, ope
                 val scale = adjustments.value(PreviewValue.HEIGHT, settings.heightPercent) / 100f
                 val limit = bar + (cap - bar) * scale
                 Column(Modifier.fillMaxSize().then(if (pin) Modifier else Modifier.verticalScroll(scroll))) {
-                    PageHeader(page.title, back, wide, if (preview) ({ adjustments.resetToken++ }) else null)
-                    if (preview) Box(Modifier.fillMaxWidth().padding(horizontal = gutter)) {
+                    PageHeader(page.title, back, wide, if (showPreview) ({ adjustments.resetToken++ }) else null)
+                    if (showPreview) Box(Modifier.fillMaxWidth().padding(horizontal = gutter)) {
                         KeyboardPreview(page, settings, store, adjustments, limit)
                     }
                     Column(

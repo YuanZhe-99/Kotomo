@@ -25,9 +25,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Kotomo">
 
+        <!-- Settings consumes IME insets in Compose. Keep Android from also panning the window. -->
         <activity
             android:name=".settings.MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -1,6 +1,7 @@
 package com.yuanzhe.kotomo.settings
 
 import android.content.Intent
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,6 +26,32 @@ import org.junit.runner.RunWith
 /** G3 exercises the production dictionary screen without downloads or edits to the person's data. */
 @RunWith(AndroidJUnit4::class)
 class DictionaryCatalogUiTest {
+    /** T14/T17 closes the entry form with a single tap while the reading field has the keyboard. */
+    @Test fun entryDialogActionsStayAboveTheKeyboard() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val device = UiDevice.getInstance(instrumentation)
+        val launch = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_DICTIONARIES)
+        ActivityScenario.launch<MainActivity>(launch).use { scenario ->
+            /** Locates the localized action even when the app language differs from the system's. */
+            fun label(id: Int): String {
+                lateinit var value: String
+                scenario.onActivity { value = it.getString(id) }
+                return value
+            }
+            for (id in listOf(R.string.dict_custom, R.string.dict_add, R.string.dict_reading)) {
+                checkNotNull(device.wait(Until.findObject(By.text(label(id))), 8_000L)).click()
+            }
+            assertTrue(device.wait(Until.hasObject(By.clazz("android.widget.EditText").focused(true)), 5_000L))
+            device.waitForIdle()
+            assertTrue(instrumentation.uiAutomation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD })
+            val cancel = By.text(label(R.string.dict_cancel))
+            checkNotNull(device.findObject(cancel)).click()
+            assertTrue(device.wait(Until.gone(cancel), 4_000L))
+            assertTrue(device.hasObject(By.text(label(R.string.dict_words))))
+        }
+    }
+
     /** T17 replaces and removes a live Android index while older readers finish their lookups. */
     @Test fun updateAndRemoveWithAnActiveEnglishMapping() = runBlocking(Dispatchers.IO) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

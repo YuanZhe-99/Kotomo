@@ -12,8 +12,11 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.yuanzhe.kotomo.R
 
 /** Exposes the resolved appearance to native keyboard previews and illustrations. */
@@ -106,6 +110,26 @@ internal fun KotomoTheme(expressive: Boolean, appearance: Int, change: (Int) -> 
             MaterialExpressiveTheme(colorScheme = scheme, typography = settingsType, shapes = shapes, content = body)
         } else MaterialTheme(colorScheme = scheme, typography = settingsType, content = body)
     }
+}
+
+/** Keeps editor actions above the IME in the dialog's own window while the form scrolls. */
+@Composable
+internal fun EditorDialog(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: @Composable () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(decorFitsSystemWindows = false),
+        modifier = Modifier.safeDrawingPadding(),
+        title = title,
+        text = { Box(Modifier.verticalScroll(rememberScrollState())) { text() } },
+        confirmButton = confirmButton,
+        dismissButton = dismissButton,
+    )
 }
 
 /** Animates a press inside a fixed hit target, sharing the same interaction with the ripple. */
