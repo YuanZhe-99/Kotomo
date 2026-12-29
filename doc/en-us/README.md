@@ -42,7 +42,7 @@ Kotomo tracks the latest stable releases of its upstream engines, Android toolch
 | ML Kit GenAI (Proofreading & Rewriting / Prompt) | 1.0.0-beta1 / 1.0.0 | `gradle/libs.versions.toml` |
 | ML Kit (Translate / Digital Ink Recognition) | 17.0.3 / 19.0.0 | `gradle/libs.versions.toml` |
 | JMdict (`jmdict-simplified`) | 3.6.2+20261228215504 | `build-lock.json` |
-| CC-CEDICT | 2026-12-28T09:15:13Z | `build-lock.json` |
+| CC-CEDICT | 2026-12-29T05:38:59Z | `build-lock.json` |
 | Chinese and Japanese Wiktionary extracts (Kaikki / Wiktextract) | 2026-10-30 | `build-lock.json`, `lexicon/study.tsv` |
 | Dictionary codecs (Commons Compress / IO / zstd-jni) | 1.28.0 / 2.22.0 / 1.6.0-3 | `gradle/libs.versions.toml`, `build-lock.json` |
 | Unicode / Unihan / CLDR (`cldr-json`) | 18.0.0 / 49.1.0 | `build-lock.json` |
