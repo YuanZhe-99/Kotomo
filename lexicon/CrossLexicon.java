@@ -60,42 +60,49 @@ public final class CrossLexicon {
     /** One pinned data source and the files the pipeline reads from it. */
     private record Source(String id, String version, String license, String home, List<Remote> files) {}
 
-    private static final String MOZC_RAW = "https://raw.githubusercontent.com/google/mozc/3.35.6354/src/data/dictionary_oss/";
-    private static final String OPENCC_RAW = "https://raw.githubusercontent.com/BYVoid/OpenCC/ver.1.4.2/data/dictionary/";
+    private static final List<Source> SOURCES = readSources();
 
-    /**
-     * The pinned sources. Notes: CC-CEDICT is published only as "the current file", so its pin is
-     * the header date plus the hash; a newer upload fails the check until the pin is moved.
-     */
-    private static final List<Source> SOURCES = List.of(
-            new Source("mozc", "3.35.6354 (commit 0136c35782536cb43d710575c311cd4185982738)",
-                    "BSD-3-Clause; dictionary data under the IPAdic (NAIST/ICOT) and Okinawa dictionary terms in README.txt",
-                    "https://github.com/google/mozc/tree/3.35.6354/src/data/dictionary_oss", List.of(
-                    new Remote(MOZC_RAW + "dictionary00.txt", "dictionary00.txt", "9e07ce292932c4fff327ed8cb06274c09acca556bd8bdf7c7ef1f6173eae3b61"),
-                    new Remote(MOZC_RAW + "dictionary01.txt", "dictionary01.txt", "836fd5fd8399510de0d8ef7b33be913cca6bbaee7b712cc8045fba03f4c75a89"),
-                    new Remote(MOZC_RAW + "dictionary02.txt", "dictionary02.txt", "93943858d0cfd092b849a78def6901eaf228177e1ac5663544e865a3a1e45a9e"),
-                    new Remote(MOZC_RAW + "dictionary03.txt", "dictionary03.txt", "cb9f1b0b4a7550d682d86244a021cd17e0b15366328819e69135b5f183a1a24b"),
-                    new Remote(MOZC_RAW + "dictionary04.txt", "dictionary04.txt", "9fdc4e3948d03463de13ab5782adffbc11dd06e934cb80138c5920029cd3d2f6"),
-                    new Remote(MOZC_RAW + "dictionary05.txt", "dictionary05.txt", "199e3b0f050b691823ae7ba943090d437f51af6436b27c5f3dc69cafa12000e4"),
-                    new Remote(MOZC_RAW + "dictionary06.txt", "dictionary06.txt", "b95b14f7770ae2a824bc8e9fad8b03c1bc45c504f93a36554b8b56daa0368d2a"),
-                    new Remote(MOZC_RAW + "dictionary07.txt", "dictionary07.txt", "7f53649b529d4c8c495d3a8dd9c4d489dfe7696080f7423107ff01331174be48"),
-                    new Remote(MOZC_RAW + "dictionary08.txt", "dictionary08.txt", "50a31bb5fc1646721b00be371a5695dffab1292bda143e1e59cc70cbbdd8643f"),
-                    new Remote(MOZC_RAW + "dictionary09.txt", "dictionary09.txt", "4e5fcd4cbfbf11395166a37b506f547fc54d20edc0884f5184ecd3fc705f0d9a"),
-                    new Remote(MOZC_RAW + "id.def", "id.def", "07a05a268c3783b7e02b36e4aa591555a2dd19a1f3c93891576740761c154f2d"),
-                    new Remote(MOZC_RAW + "README.txt", "README.txt", "6b1de66bc6fa30e0b45dc45b8c8f6c57bd78aff923c261a3efffac8eb86f7bac"))),
-            new Source("opencc", "ver.1.4.2 (commit 025f371dc76b598d77384fbdab90c937471844d8)", "Apache-2.0",
-                    "https://github.com/BYVoid/OpenCC/tree/ver.1.4.2/data/dictionary", List.of(
-                    new Remote(OPENCC_RAW + "JPShinjitaiCharacters.txt", "JPShinjitaiCharacters.txt", "12cec7250b873ef52b36d8f92218d4f92c0aaf5d8cd7c58fe42d9785bdcdc43a"),
-                    new Remote(OPENCC_RAW + "JPShinjitaiPhrases.txt", "JPShinjitaiPhrases.txt", "799c9d69d78fcf96b35110693866bd34a070e4f50e6be55a4ecf8080cd2832d6"))),
-            new Source("unihan", "18.0.0", "Unicode-3.0", "https://www.unicode.org/Public/18.0.0/ucd/", List.of(
-                    new Remote("https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip", "Unihan.zip", "4c93ea9c1f636451729a840978f1667a53886af37ba854fdcce109721c63d43e"))),
-            new Source("cc-cedict", "2026-12-28T09:15:13Z", "CC-BY-SA-4.0",
-                    "https://www.mdbg.net/chinese/dictionary?page=cc-cedict", List.of(
-                    new Remote("https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip", "cedict_1_0_ts_utf-8_mdbg.zip", "9d2d076eacdb4e28a250b43e031ef04d664db3991c6a7edfae4eda4ad26743e4"))),
-            new Source("jmdict", "jmdict-simplified 3.6.2+20261228215504 (JMdict 2026-12-28)", "CC-BY-SA-4.0 (EDRDG licence)",
-                    "https://github.com/scriptin/jmdict-simplified/releases/tag/3.6.2%2B20261228215504", List.of(
-                    new Remote("https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261228215504/jmdict-eng-3.6.2%2B20261228215504.json.zip",
-                            "jmdict-eng-3.6.2+20261228215504.json.zip", "774e75019d483ae92bd1eb8b1065c33b862566bb12c7bc336fec05560dd3f4e4"))));
+    /** Reads the generator inputs and metadata from the shared lock, preserving source order. */
+    @SuppressWarnings("unchecked")
+    private static List<Source> readSources() {
+        try (Reader in = Files.newBufferedReader(Path.of("build-lock.json"))) {
+            var root = (Map<?, ?>) new Json(in).value();
+            var pins = (Map<String, Map<String, Object>>) root.get("dataSources");
+            List<Source> result = new ArrayList<>();
+            for (String name : List.of("mozc-dictionary-oss", "opencc-jpshinjitai", "unihan", "cc-cedict", "jmdict-eng")) {
+                var pin = pins.get(name);
+                String version = pin.get("version").toString();
+                String id = switch (name) {
+                    case "mozc-dictionary-oss" -> "mozc";
+                    case "opencc-jpshinjitai" -> "opencc";
+                    case "jmdict-eng" -> "jmdict";
+                    default -> name;
+                };
+                List<Remote> files = new ArrayList<>();
+                String home;
+                if (pin.get("sha256") instanceof String digest) {
+                    String url = pin.get("url").toString();
+                    files.add(new Remote(url, Path.of(URI.create(url).getPath()).getFileName().toString(), digest));
+                    home = switch (id) {
+                        case "cc-cedict" -> "https://www.mdbg.net/chinese/dictionary?page=cc-cedict";
+                        case "jmdict" -> url.substring(0, url.lastIndexOf('/')).replace("/download/", "/tag/");
+                        default -> url.substring(0, url.lastIndexOf('/') + 1);
+                    };
+                } else {
+                    String base = pin.get("base").toString();
+                    var hashes = (Map<String, String>) pin.get("sha256");
+                    hashes.forEach((path, hash) -> files.add(new Remote(base + path, path, hash)));
+                    home = base.substring(0, base.length() - 1).replace("raw.githubusercontent.com", "github.com")
+                            .replace("/" + version + "/", "/tree/" + version + "/");
+                    version += " (commit " + pin.get("commit") + ")";
+                }
+                result.add(new Source(id, version, pin.get("license").toString(), home, files));
+            }
+            return result;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     // Pinyin derivation penalties, added to the Mozc word cost.
     /** Reading built character by character from Unihan instead of a CC-CEDICT word. */
@@ -283,7 +290,8 @@ public final class CrossLexicon {
 
         List<EnRaw> enRaw = new ArrayList<>();
         Set<String> wanted = new HashSet<>();
-        readJmdict(DEPS.resolve("jmdict/jmdict-eng-3.6.2+20261228215504.json.zip"), enRaw, wanted);
+        Source jmdict = SOURCES.stream().filter(s -> s.id().equals("jmdict")).findFirst().orElseThrow();
+        readJmdict(DEPS.resolve(jmdict.id()).resolve(jmdict.files().get(0).file()), enRaw, wanted);
 
         List<Row> pinyin = new ArrayList<>();
         Map<String, MozcWord> mozc = new HashMap<>();

@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 import javax.inject.Inject
 
@@ -13,18 +14,24 @@ val keyProperties = rootProject.file("key.properties").takeIf { it.exists() }?.l
     Properties().apply { file.inputStream().use(::load) }
 }
 
+val buildInputs = rootProject.layout.projectDirectory.file("build-lock.json")
+val buildPins = JsonSlurper().parseText(providers.fileContents(buildInputs).asText.get()) as Map<*, *>
+val tools = buildPins["toolchain"] as Map<*, *>
+val androidPlatform = (tools["compileSdk"] as String).split('.').map(String::toInt)
+val cmakeVersion = tools["cmake"] as String
+
 android {
     namespace = "com.yuanzhe.kotomo"
     compileSdk {
-        version = release(37) { minorApiLevel = 2 }
+        version = release(androidPlatform.first()) { minorApiLevel = androidPlatform.getOrElse(1) { 0 } }
     }
-    buildToolsVersion = "37.0.0"
-    ndkVersion = "30.0.16248370"
+    buildToolsVersion = tools["buildTools"] as String
+    ndkVersion = tools["ndk"] as String
 
     defaultConfig {
         applicationId = "com.yuanzhe.kotomo"
-        minSdk = 26
-        targetSdk = 37
+        minSdk = tools["minSdk"] as Int
+        targetSdk = tools["targetSdk"] as Int
         versionCode = 17
         versionName = "0.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -39,7 +46,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("../core/CMakeLists.txt")
-            version = "4.4.5"
+            version = cmakeVersion
         }
     }
 
@@ -131,6 +138,7 @@ abstract class EnglishDictTask : DefaultTask() {
 }
 
 val englishDict = tasks.register<EnglishDictTask>("englishDict") {
+    inputs.file(buildInputs)
     tool = rootProject.layout.projectDirectory.file("tool/BuildEnglishDict.java")
     root = rootProject.layout.projectDirectory
     outputDir = layout.buildDirectory.dir("generated/dict")
@@ -160,6 +168,7 @@ abstract class EmojiDataTask : DefaultTask() {
 }
 
 val emojiData = tasks.register<EmojiDataTask>("emojiData") {
+    inputs.file(buildInputs)
     tool = rootProject.layout.projectDirectory.file("lexicon/EmojiData.java")
     root = rootProject.layout.projectDirectory
     outputDir = layout.buildDirectory.dir("generated/emoji")
@@ -351,7 +360,7 @@ abstract class RimeDataTask : DefaultTask() {
 val rimeData = tasks.register<RimeDataTask>("rimeData") {
     script = rootProject.layout.projectDirectory.file("core/rime/stage-data.cmake")
     cmake = androidComponents.sdkComponents.sdkDirectory.map {
-        it.file("cmake/4.4.5/bin/" + if (System.getProperty("os.name").startsWith("Windows")) "cmake.exe" else "cmake")
+        it.file("cmake/$cmakeVersion/bin/" + if (System.getProperty("os.name").startsWith("Windows")) "cmake.exe" else "cmake")
     }
     root = rootProject.layout.projectDirectory
     prebuilt = rootProject.layout.projectDirectory.dir("build/rime-prebuilt")
@@ -409,8 +418,61 @@ tasks.register<WriteUnitTestClasspathTask>("writeDebugUnitTestClasspath") {
     outputs.upToDateWhen { false }
 }
 
+/** Generates the immutable, hash-verified plain downloads used by the Android catalog. */
+abstract class CatalogPinsTask : DefaultTask() {
+    @get:InputFile abstract val lock: RegularFileProperty
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    /** Reads reviewed sources only. No files are fetched while generating catalog metadata. */
+    @TaskAction
+    fun generate() {
+        val sources = (JsonSlurper().parse(lock.get().asFile) as Map<*, *>)["dataSources"] as Map<*, *>
+        val file = output.file("com/yuanzhe/kotomo/dictionary/CatalogPins.kt").get().asFile
+        file.parentFile.mkdirs()
+        file.printWriter().use { out ->
+            out.println("package com.yuanzhe.kotomo.dictionary")
+            out.println("/** Plain downloads generated from reviewed repository pins. */")
+            out.println("internal object CatalogPins {")
+            out.println("    val files = mapOf(")
+            val railway = sources.getValueOf("catalog").getValueOf("sha256")["N02-25_GML.zip"].toString()
+            require(railway.matches(Regex("[a-f0-9]{64}")))
+            out.println("        \"N02-25_GML.zip\" to Input.Plain(\"https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-25/N02-25_GML.zip\", \"$railway\", revision = \"2025\"),")
+            for (key in listOf("rime-ice", "thuocl", "mozcdic-ut", "sudachidict")) {
+                val source = sources.getValueOf(key)
+                val hashes = source["sha256"] as Map<*, *>
+                for ((path, hash) in hashes) {
+                    val name = path.toString().substringAfterLast('/')
+                    if (name in setOf("LICENSE", "LEGAL") || (key == "rime-ice" && name != "8105.dict.yaml")) continue
+                    val repo = name.substringBefore('.')
+                    val revision = ((source["commits"] as? Map<*, *>)?.get(repo) ?: source["commit"]).toString()
+                    require(revision.matches(Regex("[a-f0-9]{40}")))
+                    val url = (source["base"] as String).replace("<repository>", repo).replace("<commit>", revision) + path
+                    val version = if (key == "thuocl") revision.take(12) else source["version"].toString()
+                    require(url.matches(Regex("https://[A-Za-z0-9_./-]+")) && name.matches(Regex("[A-Za-z0-9_.-]+")))
+                    require(hash.toString().matches(Regex("[a-f0-9]{64}")) && version.matches(Regex("[A-Za-z0-9.-]+")))
+                    out.println("        \"$name\" to Input.Plain(\"$url\", \"$hash\", revision = \"$version\"),")
+                }
+            }
+            out.println("    )")
+            val commit = sources.getValueOf("sudachidict")["commit"].toString()
+            require(commit.matches(Regex("[a-f0-9]{40}")))
+            out.println("    const val SUDACHI_LEGAL = \"https://github.com/WorksApplications/SudachiDict/blob/$commit/LEGAL\"")
+            out.println("}")
+        }
+    }
+
+    /** Reads a required object from the parsed lock. */
+    private fun Map<*, *>.getValueOf(name: String) = this[name] as Map<*, *>
+}
+
+val catalogPins = tasks.register<CatalogPinsTask>("catalogPins") {
+    lock = buildInputs
+    output = layout.buildDirectory.dir("generated/catalogPins")
+}
+
 androidComponents {
     onVariants { variant ->
+        variant.sources.kotlin?.addGeneratedSourceDirectory(catalogPins, CatalogPinsTask::output)
         variant.sources.assets?.addGeneratedSourceDirectory(englishDict, EnglishDictTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(rimeData, RimeDataTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(emojiData, EmojiDataTask::outputDir)

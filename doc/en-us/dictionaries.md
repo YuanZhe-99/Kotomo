@@ -79,12 +79,12 @@ Kotomo hosts no dictionary servers ([ADR-011](decisions.md#adr-011-dictionaries-
 |---|---|---|---|
 | `zh-ice-base`, `zh-ice-ext` | `iDvel/rime-ice` release `cn_dicts.zip` (`base.dict.yaml`, `ext.dict.yaml`) | GitHub release SHA-256 digest & byte size | Compiled in `:deploy` into `kotomo_packs_bin.table.bin` |
 | `zh-web-slang` | `felixonmars/fcitx5-pinyin-zhwiki` release `web-slang-<date>.dict.yaml` | GitHub release SHA-256 digest & byte size | Plain `kotomo_packs.txt` |
-| `zh-thuocl-it`, `-animal`, `-finance`, `-car`, `-idioms`, `-places`, `-food`, `-law`, `-people`, `-medical`, `-poetry` | `thunlp/THUOCL` (`THUOCL_<domain>.txt`) + `rime-ice` `8105.dict.yaml` character readings | HTTPS transport (`raw.githubusercontent.com` publishes no file digest) | Plain `kotomo_packs.txt` (polyphones without a `≥ 10×` dominant reading are dropped rather than misread) |
+| `zh-thuocl-it`, `-animal`, `-finance`, `-car`, `-idioms`, `-places`, `-food`, `-law`, `-people`, `-medical`, `-poetry` | `thunlp/THUOCL` (`THUOCL_<domain>.txt`) + `rime-ice` `8105.dict.yaml` character readings | HTTPS, fixed commits and SHA-256 from `build-lock.json` | Plain `kotomo_packs.txt` (polyphones require a `≥ 10×` dominant reading) |
 | `en-ice-tech`, `en-wanxiang`, `en-scowl` | rime-ice, Wanxiang and SCOWL US English size 60 | GitHub SHA-256 and byte size | Local English spelling index |
 | `zh-wanxiang-*` | RIME-LMDG administrative divisions, medicine, chemistry, drugs, species, dialects and poetry | GitHub SHA-256 and byte size | Validated Chinese readings |
 | `zh-wiki`, `zh-wiktionary`, `zh-ice-41448`, `zh-frost-*` | Wikipedia, Wiktionary, rime-ice and rime-frost | GitHub SHA-256 and byte size | Compiled Chinese tables |
 | `ja-sudachi-*`, `ja-ut-*`, `ja-rail` | SudachiDict, mozcdic-ut and MLIT station names with verified readings | Pinned SHA-256 | Local Japanese reading index |
-| `ja-names` | JMnedict and rime-ice `8105` | GitHub release SHA-256 for JMnedict, HTTPS for `8105` | Japanese readings, English names and unambiguous pinyin aliases subject to the conversion switches |
+| `ja-names` | JMnedict and rime-ice `8105` | GitHub release SHA-256 for JMnedict, fixed commit and SHA-256 for `8105` | Japanese readings, English names and unambiguous pinyin aliases subject to the conversion switches |
 
 ### Evaluation
 
@@ -93,9 +93,9 @@ Upstream datasets evaluated for on-device conversion:
 | Dataset | Upstream Format & Size | Checksum Published | On-Device Conversion Assessment | Offered |
 |---|---|---|---|---|
 | `rime-ice` `base`, `ext` | `cn_dicts.zip` (~14.7 MB) | GitHub SHA-256 | Stream-converted within standard Android heap limits and compiled via `:deploy` into `kotomo_packs_bin.table.bin` for instant schema loading | Yes (`zh-ice-base`, `zh-ice-ext`) |
-| `rime-ice` `en_ext`, `8105` | `en_dicts.zip` (~0.2 MB), `8105.dict.yaml` (~0.1 MB) | `en_dicts.zip`: SHA-256; `8105`: HTTPS | Sub-second conversion | Yes (`en-ice-tech`; `8105` powers THUOCL pinyin derivation) |
+| `rime-ice` `en_ext`, `8105` | `en_dicts.zip` (~0.2 MB), `8105.dict.yaml` (~0.1 MB) | GitHub release digest and pinned SHA-256, respectively | Sub-second conversion | Yes (`en-ice-tech` and THUOCL pinyin derivation) |
 | `fcitx5-pinyin-zhwiki` | Web slang, Wiktionary and Wikipedia (~58 MB, 1.7M rows) | GitHub SHA-256 | Large tables use external sorting on disk | Yes |
-| `THUOCL` (11 domains) | `0.1`–`1 MB` TSV files | HTTPS only | Under 5 s for the largest 43k-word place-name pack | Yes |
+| `THUOCL` (11 domains) | `0.1`–`1 MB` TSV files | Pinned SHA-256 | Under 5 s for the largest 43k-word place-name pack | Yes |
 | `rime-frost` | 44 MB release archive | Bundle SHA-256 | Base and extension overlap parts of rime-ice | Yes |
 | `SudachiDict`, `mozcdic-ut`, `SCOWLv2` | CSV ZIP, bzip2 and Hunspell ZIP | Pinned or release SHA-256 | Streamed into local lookup indexes | Yes |
 
@@ -153,5 +153,5 @@ Under **Settings › Dictionaries** (`dictionary/JpRefDict.kt`), users can stack
 ## Known gaps
 
 - Supplemental input packs supply exact matches and English completions from three characters onward. They do not retrain LatinIME or Mozc or contribute inflection rules.
-- Raw `raw.githubusercontent.com` sources (`THUOCL` and `rime-ice` `8105.dict.yaml`) publish no upstream file digest and rely on HTTPS transport validation plus strict row-level schema checks.
+- The app checks raw THUOCL and `rime-ice` `8105.dict.yaml` downloads against the reviewed SHA-256 values generated from `build-lock.json`. Each uses a commit URL over HTTPS. Schema validation still applies to the decoded rows.
 - While password protection is unlocked (or after restart prior to tapping **Lock now**), plain Chinese runtime tables (`custom_phrase.txt`, `kotomo_low.txt`) remain present inside the app's private credential-protected directory so `librime` can read them without prompting on every IME process restart.

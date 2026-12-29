@@ -180,13 +180,20 @@ class PackFamiliesTest {
     /** T17 checks shared raw readings, including reuse of the files hashed during the update pass. */
     @Test fun rawFilesCheckedOnceAndIdiomTableHonorsFamily() = runBlocking {
         val store = store()
+        /** Supplies the bytes for both the synthetic catalog hashes and the simulated transport. */
+        fun fixture(url: String) = (if (url.endsWith("8105.dict.yaml")) "---\n...\n你\tni\t1\n好\thao\t1\n" else "你好\t30\n").toByteArray()
         val client = Downloader(Transport { url ->
             calls += url
-            val text = if (url.endsWith("8105.dict.yaml")) "---\n...\n你\tni\t1\n好\thao\t1\n" else "你好\t30\n"
-            val bytes = text.toByteArray()
+            val bytes = fixture(url)
             Response(200, bytes.size.toLong(), null, bytes.inputStream())
         })
-        val sources = PackFamilies.groups.getValue("thuocl")
+        val sources = PackFamilies.groups.getValue("thuocl").map { source ->
+            source.copy(inputs = source.inputs.map { input ->
+                val pin = input as Input.Plain
+                val hash = MessageDigest.getInstance("SHA-256").digest(fixture(pin.url))
+                pin.copy(sha256 = hash.joinToString("") { "%02x".format(it) })
+            })
+        }
         sources.forEach { client.revision(it, File(folder.root, "checks")) }
         client.installGroup(sources, store, work) {}
         assertEquals(12, calls.size)
@@ -195,6 +202,18 @@ class PackFamiliesTest {
         assertTrue(store.setFamily("thuocl", false))
         assertEquals(null, store.packTable("zh-thuocl-idioms"))
         assertEquals("", File(rime, DictionaryFormat.PACKS_TABLE).readText())
+    }
+
+    /** T17 rejects a modified raw file before publishing any branch of the family. */
+    @Test fun corruptedPlainInputCannotInstall() {
+        val store = store()
+        val client = Downloader(Transport { Response(200, 3, null, byteArrayOf(1, 2, 3).inputStream()) })
+        val error = assertThrows(DownloadException::class.java) {
+            runBlocking { client.installGroup(PackFamilies.groups.getValue("thuocl"), store, work) {} }
+        }
+        assertEquals(DownloadProblem.HASH, error.problem)
+        assertTrue(store.state.value.packs.isEmpty())
+        assertFalse(work.exists())
     }
 
     /** T17 checks that the Japanese supplemental index follows the family master independently. */

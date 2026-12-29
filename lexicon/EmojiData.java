@@ -65,56 +65,47 @@ public final class EmojiData {
     /** One pinned data source and the files the pipeline reads from it. */
     private record Source(String id, String version, List<Remote> files) {}
 
-    private static final String EMOJI_VERSION = "18.0";
-    private static final String CLDR_VERSION = "49.1.0";
-    private static final String CLDR_RAW = "https://raw.githubusercontent.com/unicode-org/cldr-json/72ac80309c11b63a0a67f64211ac10274fa49bf7/cldr-json/";
-    private static final String MOZC_RAW = "https://raw.githubusercontent.com/google/mozc/3.35.6354/src/data/dictionary_oss/";
+    private static final Map<String, Map<String, Object>> PINS = readPins();
+    private static final String EMOJI_VERSION = PINS.get("unicode-emoji").get("version").toString().split(" ")[0];
+    private static final String CLDR_VERSION = PINS.get("cldr-annotations").get("version").toString();
 
     /** The CLDR locales read, in the order their keys are added. */
     private static final List<String> LOCALES = List.of("en", "zh", "zh-Hant", "ja");
 
-    /**
-     * The pinned sources. Notes: CLDR is pinned to the commit of the cldr-json release tag. Unihan,
-     * CC-CEDICT and Mozc share the pins of lexicon/CrossLexicon.java.
-     */
-    private static final List<Source> SOURCES = List.of(
-            new Source("unicode-emoji", EMOJI_VERSION, List.of(
-                    new Remote("https://www.unicode.org/Public/18.0.0/emoji/emoji-test.txt", "emoji-test.txt",
-                            "8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a"))),
-            new Source("cldr", CLDR_VERSION, List.of(
-                    new Remote(CLDR_RAW + "cldr-annotations-full/annotations/en/annotations.json", "annotations-en.json",
-                            "6b6b6e0e5f211bc31cf3fa39f385d80dea6cd19ee19bbc6db9071fce3ae5d360"),
-                    new Remote(CLDR_RAW + "cldr-annotations-full/annotations/zh/annotations.json", "annotations-zh.json",
-                            "7d49968f977021fefe6ceea2613e0313de5ea416d8f3c0a8fe3032c9b7f2ebfb"),
-                    new Remote(CLDR_RAW + "cldr-annotations-full/annotations/zh-Hant/annotations.json", "annotations-zh-Hant.json",
-                            "38d8fc6cf4589cb55d24b0aa8becea2023ab83f3836b4c7a94ec8cacc66123e5"),
-                    new Remote(CLDR_RAW + "cldr-annotations-full/annotations/ja/annotations.json", "annotations-ja.json",
-                            "e42dacabf2eee0aab36c168c995efeaf8add896f8940c5ee86a809d85c2816e7"),
-                    new Remote(CLDR_RAW + "cldr-annotations-derived-full/annotationsDerived/en/annotations.json", "annotationsDerived-en.json",
-                            "7aad034f689cb6553f8d7366bfee8c4ea2818c7776907bc5118aab575223dea3"),
-                    new Remote(CLDR_RAW + "cldr-annotations-derived-full/annotationsDerived/zh/annotations.json", "annotationsDerived-zh.json",
-                            "1b86f6dd0b295e64efddaf6028151b6c5c95616b8c98c15f5727cff2b2429d48"),
-                    new Remote(CLDR_RAW + "cldr-annotations-derived-full/annotationsDerived/zh-Hant/annotations.json", "annotationsDerived-zh-Hant.json",
-                            "57c0deca0cd81c4551c0724c586539a6d6f5c8dfcc61f4d798197ffc868a9551"),
-                    new Remote(CLDR_RAW + "cldr-annotations-derived-full/annotationsDerived/ja/annotations.json", "annotationsDerived-ja.json",
-                            "3d83cf7e4093f7fe77055dc21b1a3a65cd8f48a0249127552d58d3b058dbe4cd"))),
-            new Source("unihan", "18.0.0", List.of(
-                    new Remote("https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip", "Unihan.zip",
-                            "4c93ea9c1f636451729a840978f1667a53886af37ba854fdcce109721c63d43e"))),
-            new Source("cc-cedict", "2026-12-28T09:15:13Z", List.of(
-                    new Remote("https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip", "cedict_1_0_ts_utf-8_mdbg.zip",
-                            "9d2d076eacdb4e28a250b43e031ef04d664db3991c6a7edfae4eda4ad26743e4"))),
-            new Source("mozc", "3.35.6354", List.of(
-                    new Remote(MOZC_RAW + "dictionary00.txt", "dictionary00.txt", "9e07ce292932c4fff327ed8cb06274c09acca556bd8bdf7c7ef1f6173eae3b61"),
-                    new Remote(MOZC_RAW + "dictionary01.txt", "dictionary01.txt", "836fd5fd8399510de0d8ef7b33be913cca6bbaee7b712cc8045fba03f4c75a89"),
-                    new Remote(MOZC_RAW + "dictionary02.txt", "dictionary02.txt", "93943858d0cfd092b849a78def6901eaf228177e1ac5663544e865a3a1e45a9e"),
-                    new Remote(MOZC_RAW + "dictionary03.txt", "dictionary03.txt", "cb9f1b0b4a7550d682d86244a021cd17e0b15366328819e69135b5f183a1a24b"),
-                    new Remote(MOZC_RAW + "dictionary04.txt", "dictionary04.txt", "9fdc4e3948d03463de13ab5782adffbc11dd06e934cb80138c5920029cd3d2f6"),
-                    new Remote(MOZC_RAW + "dictionary05.txt", "dictionary05.txt", "199e3b0f050b691823ae7ba943090d437f51af6436b27c5f3dc69cafa12000e4"),
-                    new Remote(MOZC_RAW + "dictionary06.txt", "dictionary06.txt", "b95b14f7770ae2a824bc8e9fad8b03c1bc45c504f93a36554b8b56daa0368d2a"),
-                    new Remote(MOZC_RAW + "dictionary07.txt", "dictionary07.txt", "7f53649b529d4c8c495d3a8dd9c4d489dfe7696080f7423107ff01331174be48"),
-                    new Remote(MOZC_RAW + "dictionary08.txt", "dictionary08.txt", "50a31bb5fc1646721b00be371a5695dffab1292bda143e1e59cc70cbbdd8643f"),
-                    new Remote(MOZC_RAW + "dictionary09.txt", "dictionary09.txt", "4e5fcd4cbfbf11395166a37b506f547fc54d20edc0884f5184ecd3fc705f0d9a"))));
+    /** Loads the same pinned input records used by offline verification. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Map<String, Object>> readPins() {
+        try {
+            var lock = (Map<?, ?>) new Json(Files.readString(Path.of("build-lock.json"))).value();
+            return (Map<String, Map<String, Object>>) lock.get("dataSources");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Maps one upstream file or collection to the established local cache names. */
+    @SuppressWarnings("unchecked")
+    private static Source source(String key, String folder) {
+        var pin = PINS.get(key);
+        List<Remote> files = new ArrayList<>();
+        if (pin.get("sha256") instanceof String digest) {
+            String url = pin.get("url").toString();
+            files.add(new Remote(url, url.substring(url.lastIndexOf('/') + 1), digest));
+        } else {
+            var hashes = (Map<String, String>) pin.get("sha256");
+            hashes.forEach((path, digest) -> {
+                if (folder.equals("mozc") && !path.startsWith("dictionary")) return;
+                String[] parts = path.split("/");
+                String name = folder.equals("cldr") ? parts[1] + "-" + parts[2] + ".json" : path;
+                files.add(new Remote(pin.get("base") + path, name, digest));
+            });
+        }
+        return new Source(folder, pin.get("version").toString(), files);
+    }
+
+    private static final List<Source> SOURCES = List.of(source("unicode-emoji", "unicode-emoji"),
+            source("cldr-annotations", "cldr"), source("unihan", "unihan"), source("cc-cedict", "cc-cedict"),
+            source("mozc-dictionary-oss", "mozc"));
 
     /** Group ids by Unicode group name; Component is absent on purpose. */
     private static final Map<String, String> GROUPS = Map.of(

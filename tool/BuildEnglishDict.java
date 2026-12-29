@@ -12,37 +12,44 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.tools.ToolProvider;
 
 /**
  * Builds the English binary dictionary {@code main_en_us.dict} (spike S4) from a pinned word list
  * with AOSP LatinIME's dicttool. Run from the repository root:
- * {@code java tool/BuildEnglishDict.java [output]}; the default output is
+ * {@code java tool/BuildEnglishDict.java [--offline] [output]}. The default output is
  * {@code build/lexicon/english/main_en_us.dict}.
  *
  * <p>Notes: every input is pinned and verified — the word list and the two compile-time jars by
  * SHA-256, the LatinIME tree by its git commit — and kept under {@code .deps/}, one directory each.
- * The pins match {@code build-lock.json}. The dictionary is build output and is never committed.
+ * Inputs come from {@code build-lock.json}. The dictionary is build output and is never committed.
  * Needs git on the PATH and a JDK (javac). Exit status: 0 on success, 1 on any failure.
  */
 public final class BuildEnglishDict {
     private static final Path DEPS = Path.of(".deps");
-    private static final String WORDLIST_COMMIT = "ff0cd52be8d9530200fefe8b296c53d4f662091e";
-    private static final String WORDLIST_URL = "https://codeberg.org/Helium314/aosp-dictionaries/raw/commit/"
-            + WORDLIST_COMMIT + "/wordlists/main_en_US__experimental.combined";
-    private static final String WORDLIST_SHA256 =
-            "466c2eb4737fa1a9453e5f4a33337db8dd703f75012b70c2534490fd189c9487";
-    private static final String LATINIME_URL =
-            "https://android.googlesource.com/platform/packages/inputmethods/LatinIME";
-    private static final String LATINIME_COMMIT = "127336e9f29d69607eab55982324b210279ae8c5";
-    private static final String MAVEN = "https://repo1.maven.org/maven2/";
-    private static final String JSR305 = "com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.jar";
-    private static final String JSR305_SHA256 =
-            "766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7";
-    private static final String JUNIT = "junit/junit/4.13.2/junit-4.13.2.jar";
-    private static final String JUNIT_SHA256 =
-            "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3";
+    private static boolean offline;
+
+    /** Reads one flat record from the repository lock. Only HTTPS URLs and hexadecimal pins are accepted. */
+    private record Input(String url, String digest) {
+        /** Resolves one dictionary input, rejecting missing or duplicate records. */
+        static Input read(String lock, String id, boolean git) throws IOException {
+            var match = Pattern.compile("\"" + Pattern.quote(id) + "\"\\s*:\\s*\\{([^{}]*)}").matcher(lock);
+            if (!match.find()) throw new IOException("Missing source " + id);
+            String fields = match.group(1);
+            var url = Pattern.compile("\"url\"\\s*:\\s*\"(https://[^\"\\\\]+)\"").matcher(fields);
+            var digest = Pattern.compile("\"" + (git ? "commit" : "sha256") + "\"\\s*:\\s*\"([a-f0-9]{" + (git ? 40 : 64) + "})\"").matcher(fields);
+            if (match.find() || !url.find() || !digest.find()) throw new IOException("Invalid source " + id);
+            return new Input(url.group(1), digest.group(1));
+        }
+
+        /** Resolves a pinned JAR to its versioned cache directory. */
+        Path jar() throws IOException, InterruptedException {
+            String file = url.substring(url.lastIndexOf('/') + 1);
+            return download(url, DEPS.resolve(file.replaceFirst("\\.jar$", "")).resolve(file), digest);
+        }
+    }
 
     /**
      * Fetches the inputs, compiles dicttool and converts the word list into a version 2 binary
@@ -51,15 +58,18 @@ public final class BuildEnglishDict {
      * Side effects: downloads into .deps/ when an input is missing or wrong; writes the output.
      */
     public static void main(String[] args) {
-        Path out = Path.of(args.length > 0 ? args[0] : "build/lexicon/english/main_en_us.dict");
+        offline = List.of(args).contains("--offline");
+        Path out = Path.of(List.of(args).stream().filter(a -> !a.startsWith("--")).findFirst().orElse("build/lexicon/english/main_en_us.dict"));
         try {
-            Path wordlist = download(WORDLIST_URL, DEPS.resolve("aosp-dictionaries-" + WORDLIST_COMMIT
-                    .substring(0, 12)).resolve("main_en_US__experimental.combined"), WORDLIST_SHA256);
-            Path jsr305 = download(MAVEN + JSR305, DEPS.resolve("jsr305-3.0.2/jsr305-3.0.2.jar"),
-                    JSR305_SHA256);
-            Path junit = download(MAVEN + JUNIT, DEPS.resolve("junit-4.13.2/junit-4.13.2.jar"),
-                    JUNIT_SHA256);
-            Path latinime = checkout(DEPS.resolve("aosp-latinime"));
+            String lock = Files.readString(Path.of("build-lock.json"));
+            Input words = Input.read(lock, "english-wordlist", false);
+            var commit = Pattern.compile("/commit/([a-f0-9]{40})/").matcher(words.url());
+            if (!commit.find()) throw new IOException("Unpinned English word list");
+            Path wordlist = download(words.url(), DEPS.resolve("aosp-dictionaries-" + commit.group(1).substring(0, 12))
+                    .resolve(words.url().substring(words.url().lastIndexOf('/') + 1)), words.digest());
+            Path jsr305 = Input.read(lock, "jsr305", false).jar();
+            Path junit = Input.read(lock, "junit", false).jar();
+            Path latinime = checkout(DEPS.resolve("aosp-latinime"), Input.read(lock, "latinime-dicttool", true));
             Path classes = compileDicttool(latinime, List.of(jsr305, junit));
             Files.createDirectories(out.toAbsolutePath().getParent());
             Files.deleteIfExists(out);
@@ -82,6 +92,7 @@ public final class BuildEnglishDict {
     private static Path download(String url, Path target, String sha256)
             throws IOException, InterruptedException {
         if (Files.exists(target) && sha256(target).equals(sha256)) return target;
+        if (offline) throw new IOException("Missing or invalid cached input " + target.getFileName());
         Files.createDirectories(target.getParent());
         Path part = target.resolveSibling(target.getFileName() + ".part");
         HttpResponse<InputStream> response = HttpClient.newBuilder()
@@ -105,14 +116,14 @@ public final class BuildEnglishDict {
      * Makes dir a shallow checkout of LatinIME at the pinned commit.
      * Returns: dir. Side effects: runs git init/fetch/checkout in dir when HEAD differs.
      */
-    private static Path checkout(Path dir) throws IOException, InterruptedException {
-        if (Files.isDirectory(dir.resolve(".git")) && head(dir).equals(LATINIME_COMMIT)) return dir;
+    private static Path checkout(Path dir, Input pin) throws IOException, InterruptedException {
+        if (Files.isDirectory(dir.resolve(".git")) && head(dir).equals(pin.digest())) return dir;
+        if (offline) throw new IOException("Missing or invalid cached LatinIME dicttool checkout");
         Files.createDirectories(dir);
         run(List.of("git", "-C", dir.toString(), "init", "-q"));
-        run(List.of("git", "-C", dir.toString(), "fetch", "-q", "--depth", "1", LATINIME_URL,
-                LATINIME_COMMIT));
+        run(List.of("git", "-C", dir.toString(), "fetch", "-q", "--depth", "1", pin.url(), pin.digest()));
         run(List.of("git", "-C", dir.toString(), "checkout", "-q", "--detach", "FETCH_HEAD"));
-        if (!head(dir).equals(LATINIME_COMMIT)) throw new IOException(dir + ": wrong commit");
+        if (!head(dir).equals(pin.digest())) throw new IOException(dir + ": wrong commit");
         return dir;
     }
 

@@ -12,6 +12,19 @@ Kotomo 支持在 **Linux**、**macOS** 与 **Windows（配合 WSL2）** 开发�
 
 ## 常用命令
 
+Gradle Wrapper 与版本目录分别指定 Gradle、插件和 Android 依赖版本。`build-lock.json` 记录配套 SDK、应用 NDK、CMake、Java、Bazelisk、原生源码与词库输入。Mozc 单独使用上游规定的 NDK。依赖维护命令需要 Python 3.11 或更高版本。`check` 只查找稳定版本，`verify --offline` 核对 Wrapper、版本目录、子模块和已校验缓存。`update` 先预览选定项目的变更，带 `--apply` 才写入。接受更新前应检查差异、许可和兼容性，并重跑完整语料。滚动下载地址返回的文件仍须符合已记录的摘要。
+
+```bash
+python3 scripts/deps.py check
+python3 scripts/deps.py verify --offline
+python3 scripts/deps.py update --source coreKtx
+python3 scripts/deps.py update --source coreKtx --apply
+```
+
+`verify --offline --build-only` 核对构建生成器所用的输入。省略 `--build-only` 还会检查下载词库测试文件与参考词典提取数据。更新器可修改 Maven 版本别名、Gradle 发行包及摘要、应用 NDK、Build Tools 和 CMake 版本。引擎提交、数据归档、解压组件摘要及 Android API 级别需单独审查。校对和改写组件在发布兼容的共同稳定版前继续使用同一预览版。检查还会比较万象归档摘要和两份 Kaikki 提取文件的发布日期。
+
+`scripts/fetch-mozc.sh` 优先验证本地的三个固定文件。无法在本机构建时，可从成功的主分支构建中取回输入一致且文件摘要相符的 Mozc 产物。取不到可信产物时须在支持的主机上重建。CI 对同一次运行产生的文件单独核验，与旧版本地预编译包的摘要分开处理。
+
 ### 从全新克隆完整构建
 
 在仓库根目录按顺序执行以下命令，即可生成全部预编译原生库与未压缩二进制词库资源并打包 APK：

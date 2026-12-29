@@ -3,6 +3,7 @@
 .kotlin/
 build/
 .cxx/
+__pycache__/
 /local.properties
 # IDE state
 .idea/

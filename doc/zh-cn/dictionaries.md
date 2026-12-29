@@ -79,12 +79,12 @@ Kotomo 不自建词库托管服务器（[ADR-011](decisions.md#adr-011-词库直
 |---|---|---|---|
 | `zh-ice-base`、`zh-ice-ext` | `iDvel/rime-ice` 最新发行版 `cn_dicts.zip`（`base.dict.yaml`、`ext.dict.yaml`） | GitHub Release 发布的 SHA-256 摘要与字节大小 | 由 `:deploy` 进程编译为 `kotomo_packs_bin.table.bin` |
 | `zh-web-slang` | `felixonmars/fcitx5-pinyin-zhwiki` 最新发行版 `web-slang-<date>.dict.yaml` | GitHub Release 发布的 SHA-256 摘要与字节大小 | 纯文本表 `kotomo_packs.txt` |
-| `zh-thuocl-it`、`-animal`、`-finance`、`-car`、`-idioms`、`-places`、`-food`、`-law`、`-people`、`-medical`、`-poetry` | `thunlp/THUOCL`（`THUOCL_<domain>.txt`）+ `rime-ice` `8105.dict.yaml` 单字读音表 | HTTPS 传输保护（`raw.githubusercontent.com` 不发布文件摘要） | 纯文本表 `kotomo_packs.txt`（主读音频率未达次读音 `10` 倍以上的多音字词自动丢弃，绝不强赋错音） |
+| `zh-thuocl-it`、`-animal`、`-finance`、`-car`、`-idioms`、`-places`、`-food`、`-law`、`-people`、`-medical`、`-poetry` | `thunlp/THUOCL`（`THUOCL_<domain>.txt`）+ `rime-ice` `8105.dict.yaml` 单字读音表 | HTTPS 传输，按 `build-lock.json` 中的固定提交与 SHA-256 校验 | 纯文本表 `kotomo_packs.txt`（多音字词的主读音频率须达到次读音的 `10` 倍） |
 | `en-ice-tech`、`en-wanxiang`、`en-scowl` | 雾凇、万象和 SCOWL 美式英语 60 级 | GitHub SHA-256 与字节数 | 本地英文拼写索引 |
 | `zh-wanxiang-*` | RIME-LMDG 行政区划、医学、化学、药品、物种、方言和诗词 | GitHub SHA-256 与字节数 | 经校验的中文读音 |
 | `zh-wiki`、`zh-wiktionary`、`zh-ice-41448`、`zh-frost-*` | 维基百科、维基词典、雾凇和白霜 | GitHub SHA-256 与字节数 | 中文编译词表 |
 | `ja-sudachi-*`、`ja-ut-*`、`ja-rail` | SudachiDict、mozcdic-ut 和经读音核对的日本国土交通省铁路站名 | 固定的 SHA-256 | 本地日语读音索引 |
-| `ja-names` | JMnedict 与雾凇 `8105` | JMnedict 使用 GitHub 发布的 SHA-256，`8105` 使用 HTTPS | 按跨语言转换开关匹配日语读音、英语专名与无歧义的拼音别名 |
+| `ja-names` | JMnedict 与雾凇 `8105` | JMnedict 使用 GitHub 发布的 SHA-256，`8105` 按固定提交与 SHA-256 校验 | 按跨语言转换开关匹配日语读音、英语专名与无歧义的拼音别名 |
 
 ### 上游数据源评估结论
 
@@ -93,9 +93,9 @@ Kotomo 不自建词库托管服务器（[ADR-011](decisions.md#adr-011-词库直
 | 数据源 | 上游形态与体积 | 是否发布校验和 | 手机端转换与加载表现 | 是否提供下载 |
 |---|---|---|---|---|
 | `rime-ice` `base`、`ext` | `cn_dicts.zip`（约 14.7 MB） | GitHub SHA-256 | 可在常规 Android 堆内存预算内流式转换，并由 `:deploy` 编译为 `kotomo_packs_bin.table.bin` 实现毫秒级方案加载 | 是（`zh-ice-base`、`zh-ice-ext`） |
-| `rime-ice` `en_ext`、`8105` | `en_dicts.zip`（约 0.2 MB）、`8105.dict.yaml`（约 0.1 MB） | `en_dicts.zip` 有 SHA-256；`8105` 仅 HTTPS | 亚秒级即时完成 | 是（`en-ice-tech`；`8105` 用于推导 THUOCL 拼音） |
+| `rime-ice` `en_ext`、`8105` | `en_dicts.zip`（约 0.2 MB）、`8105.dict.yaml`（约 0.1 MB） | 分别使用 GitHub 发布摘要和锁定的 SHA-256 | 亚秒级即时完成 | 是（`en-ice-tech` 和 THUOCL 拼音推导） |
 | `fcitx5-pinyin-zhwiki` | 网络用语、维基词典与维基百科（约 58 MB，170 万行） | GitHub SHA-256 | 大词表使用磁盘外部排序 | 是 |
-| `THUOCL`（11 个专业领域） | `0.1`–`1 MB` 纯文本词频表 | 仅 HTTPS | 最大的 4.3 万词地名包转换耗时不足 5 秒 | 是 |
+| `THUOCL`（11 个专业领域） | `0.1`–`1 MB` 纯文本词频表 | 锁定的 SHA-256 | 最大的 4.3 万词地名包转换耗时不足 5 秒 | 是 |
 | `rime-frost` | 44 MB 发布包 | 归档 SHA-256 | 基础与扩展词表和雾凇部分重合 | 是 |
 | `SudachiDict`、`mozcdic-ut`、`SCOWLv2` | CSV ZIP、bzip2 与 Hunspell ZIP | 固定或上游发布的 SHA-256 | 流式编入本地查找索引 | 是 |
 
@@ -153,5 +153,5 @@ index[] 12*N  sorted unsigned UTF-8 key slots (keyRelOffset, keyByteLen, count, 
 ## 当前已知缺口
 
 - 扩展输入词库提供精确匹配，英语输入满三个字符后还会补全单词。它们不会重新训练 LatinIME 或 Mozc，也不提供新的活用规则。
-- 取自 `raw.githubusercontent.com` 的原始文本源（`THUOCL` 与 `rime-ice` `8105.dict.yaml`）上游未发布独立校验摘要，依靠强制 HTTPS 传输与逐行模式校验保证安全。
+- THUOCL 与 `rime-ice` 的 `8105.dict.yaml` 使用固定提交的 HTTPS 地址。应用按 `build-lock.json` 生成的 SHA-256 清单核验原始文件，并继续逐行检查解码后的数据格式。
 - 开启密码保护且已解锁期间（以及进程重启后点击**立即锁定**之前），供 `librime` 读取的纯文本运行时表（`custom_phrase.txt`、`kotomo_low.txt`）仍以明文存在于应用私有保护存储内，以避免每次系统回收输入法进程后要求重新输入密码。

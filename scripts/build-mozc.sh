@@ -28,12 +28,13 @@
 
 set -euo pipefail
 
-readonly BAZELISK_VERSION="v1.31.0"
-readonly BAZELISK_SHA256_LINUX_AMD64="37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1"
-readonly BAZELISK_SHA256_LINUX_ARM64="202bd85dfd6b427187ffa0cf4892dbae7796ddd37a66f69c75519260492c4aaf"
-readonly NDK_DIR_NAME="android-ndk-r29"
-
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+read -r BAZELISK_VERSION BAZELISK_SHA256_LINUX_AMD64 BAZELISK_SHA256_LINUX_ARM64 NDK_DIR_NAME < <(
+  python3 -c 'import json, sys
+lock=json.load(open(sys.argv[1]))
+b=lock["toolchain"]["bazelisk"]
+print(b["version"], b["sha256"]["linux-amd64"], b["sha256"]["linux-arm64"], "android-ndk-"+lock["upstreams"]["mozc"]["ndk"]["version"])' "$repo/build-lock.json"
+)
 abis=()
 mozc="$repo/third_party/mozc"
 work="$repo/build/mozc"

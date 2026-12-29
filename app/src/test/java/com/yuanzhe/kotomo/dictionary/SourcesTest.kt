@@ -92,7 +92,11 @@ class SourcesTest {
         assertTrue(Sources.of("zh-ice-base")!!.checked)
         assertTrue(Sources.of("zh-ice-base")!!.compiled)
         assertTrue(Sources.of("zh-ice-ext")!!.compiled)
-        assertTrue(!Sources.of("zh-thuocl-it")!!.checked)
+        assertTrue(Sources.of("zh-thuocl-it")!!.checked)
+        assertTrue(Sources.of("ja-names")!!.checked)
+        assertTrue(CatalogPins.files.values.all { pin ->
+            pin.sha256?.matches(Regex("[a-f0-9]{64}")) == true && "/master/" !in pin.url && "/main/" !in pin.url
+        })
         assertTrue(!Sources.of("zh-thuocl-it")!!.compiled)
         assertEquals(listOf("raw.githubusercontent.com"), Sources.of("zh-thuocl-it")!!.hosts)
     }

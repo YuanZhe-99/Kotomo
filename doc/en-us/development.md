@@ -12,6 +12,19 @@ Kotomo builds and runs verification suites across **Linux**, **macOS**, and **Wi
 
 ## Commands
 
+The Gradle wrapper and version catalog select Gradle, plugins and Android libraries. `build-lock.json` records the compatible SDK, app NDK, CMake, Java, Bazelisk, native sources and dictionary inputs. Mozc uses its own NDK revision. Dependency maintenance uses Python 3.11 or later. `check` discovers stable candidates without editing the checkout. `verify --offline` checks the wrapper, catalog, submodules and verified caches. `update` previews a selected change and requires `--apply` to write it. Review the diff, licenses and compatibility before accepting the change and rerun the complete corpus. Rolling downloads must still match the recorded digest.
+
+```bash
+python3 scripts/deps.py check
+python3 scripts/deps.py verify --offline
+python3 scripts/deps.py update --source coreKtx
+python3 scripts/deps.py update --source coreKtx --apply
+```
+
+`verify --offline --build-only` checks inputs used by the build generators. Omit `--build-only` to include the downloadable pack fixtures and reference extracts. The updater edits Maven aliases, the Gradle distribution and digest, and app NDK, Build Tools or CMake revisions. Engine commits, data archives, codec hashes and Android API levels require a separate review. The proofreading and rewriting artifacts use their shared preview until both publish a compatible stable version. The check also compares the Wanxiang archive digest and the publication dates of both Kaikki extracts.
+
+`scripts/fetch-mozc.sh` verifies the three pinned local files before any download. When rebuilding locally is impractical, it can use a successful main build with matching Mozc inputs and expected file hashes. A missing or unverified artifact requires a fresh build on a supported host. CI authenticates its own same-run outputs separately from older local binary hashes.
+
 ### Full Build from a Fresh Clone
 
 Run the steps below in order from the repository root so every prebuilt engine library and uncompressed binary asset is staged before assembling APKs:

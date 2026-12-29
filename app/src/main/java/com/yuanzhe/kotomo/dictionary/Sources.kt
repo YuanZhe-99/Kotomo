@@ -373,18 +373,15 @@ data class DictionarySource(
  */
 object Sources {
     private const val ICE = "iDvel/rime-ice"
-    private const val ICE_RAW = "https://raw.githubusercontent.com/iDvel/rime-ice/main/"
-    private const val THUOCL_RAW = "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/"
+    private val iceReadings = CatalogPins.files.getValue("8105.dict.yaml")
     private const val ICE_BY = "rime-ice by iDvel and contributors"
     private const val THUOCL_BY = "THUOCL: Tsinghua Open Chinese Lexicon (THUNLP, 2016); readings from rime-ice"
     private const val THUOCL_CITE = "Han Shiyi, Zhang Yuhui, Ma Yunshan, Tu Cunchao, Guo Zhipeng, Liu Zhiyuan, Sun Maosong. THUOCL: Tsinghua Open Chinese Lexicon. Tsinghua University, 2016."
     private const val GPL = "https://www.gnu.org/licenses/gpl-3.0.html"
     private const val BY = "https://creativecommons.org/licenses/by/4.0/"
     private const val BY_SA = "https://creativecommons.org/licenses/by-sa/4.0/"
-    private const val SUDACHI = "https://sudachi.s3.ap-northeast-1.amazonaws.com/sudachidict-raw/20261015/"
-    private const val SUDACHI_LEGAL = "https://github.com/WorksApplications/SudachiDict/blob/830bf9e1313f6f75235ba87ee041e144dbcad8c1/LEGAL"
-    private val smallLex = Input.Plain("${SUDACHI}small_lex.zip", "e14eb78decd7b059218735738a626c618388da3f1faedb62e5509a1ca1657041", "small_lex.csv", "20261015")
-    private val coreLex = Input.Plain("${SUDACHI}core_lex.zip", "32c1dc51db66218fdd68975ec3ecbd806628bc1f027ba4834baabd548fae2bae", "core_lex.csv", "20261015")
+    private val smallLex = CatalogPins.files.getValue("small_lex.zip").copy(member = "small_lex.csv")
+    private val coreLex = CatalogPins.files.getValue("core_lex.zip").copy(member = "core_lex.csv")
 
     private fun titles(en: String, zhCn: String, zhTw: String, ja: String) = mapOf("en" to en, "zh-CN" to zhCn, "zh-TW" to zhTw, "ja" to ja)
 
@@ -444,23 +441,23 @@ object Sources {
         for ((id, title, input) in listOf(
             Triple("small", titles("Sudachi · Basic", "Sudachi · 基础词汇", "Sudachi · 基礎詞彙", "Sudachi · 基本語彙"), smallLex),
             Triple("core", titles("Sudachi · Core additions", "Sudachi · 核心扩展", "Sudachi · 核心擴充", "Sudachi · コア追加語彙"), coreLex),
-        )) add(DictionarySource("ja-sudachi-$id", title, Lang.JA, "general", "Apache-2.0 / BSD-3-Clause", SUDACHI_LEGAL,
+        )) add(DictionarySource("ja-sudachi-$id", title, Lang.JA, "general", "Apache-2.0 / BSD-3-Clause", CatalogPins.SUDACHI_LEGAL,
             "Works Applications and UniDic contributors · surface and kana", listOf(input), SourceFormat.SUDACHI))
         add(DictionarySource("ja-rail", titles("Japan railway stations", "日本铁路车站", "日本鐵路車站", "日本の鉄道駅"), Lang.JA, "places", "CC BY 4.0 + Apache-2.0",
             "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html", "MLIT Japan N02-25 · station names joined with SudachiDict readings",
-            listOf(Input.Plain("https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-25/N02-25_GML.zip", "aaf76af133b2e771e538fabc4646d2e443dc1d5a67b221382a28d744e706cc9f", "N02-25_GML/UTF-8/N02-25_Station.geojson", "2025"), coreLex, smallLex), SourceFormat.STATIONS))
+            listOf(CatalogPins.files.getValue("N02-25_GML.zip").copy(member = "N02-25_GML/UTF-8/N02-25_Station.geojson"), coreLex, smallLex), SourceFormat.STATIONS))
         add(DictionarySource("ja-names", titles("Multilingual names · JMnedict", "中日英专名 · JMnedict", "中日英專名 · JMnedict", "日中英固有名詞 · JMnedict"), Lang.JA, "names",
             "CC BY-SA 4.0 (EDRDG) / GPL-3.0", "https://www.edrdg.org/edrdg/licence.html", "EDRDG JMnedict via scriptin · English spellings and rime-ice readings",
-            listOf(Input.Release("scriptin/jmdict-simplified", Regex("jmnedict-all-.+[.]json[.]zip")), Input.Plain("${ICE_RAW}cn_dicts/8105.dict.yaml")), SourceFormat.NAMES))
-        for ((id, title, rev, sha, license) in listOf(
-            listOf("place-names", "地名", "e2383cdb232f5624db02be8f445f4f63f95ecc43", "229e21c29c9ce5ccffd61183f97700f2625ffc65685d1fc6cdc3bb86b313728e", "Public domain"),
-            listOf("personal-names", "人名", "c2e80bb45d14fb546dc46c8b414662c1eeb73bf5", "fde7081b6ba021d6b3dffcd3f81f82a9cc6811fe62fa18738e9de02f21ee69cc", "Apache-2.0"),
-            listOf("jawiki", "Wikipedia", "365cfde5ccc60a9fd980a15d83d30572f4839e4b", "5095969ed038d497347739f023dd16d93a25dfa0950ec9261a6284636c980396", "CC BY-SA 4.0"),
+            listOf(Input.Release("scriptin/jmdict-simplified", Regex("jmnedict-all-.+[.]json[.]zip")), iceReadings), SourceFormat.NAMES))
+        for ((id, title, license) in listOf(
+            listOf("place-names", "地名", "Public domain"),
+            listOf("personal-names", "人名", "Apache-2.0"),
+            listOf("jawiki", "Wikipedia", "CC BY-SA 4.0"),
         )) {
             val repo = "utuhiro78/mozcdic-ut-$id"
             add(DictionarySource("ja-ut-$id", titles("Mozc UT · ${id.replace('-', ' ')}", "Mozc UT · $title", "Mozc UT · $title", "Mozc UT · $title"),
                 Lang.JA, "names", license, "https://github.com/$repo#license", "utuhiro78 · ${if (id == "jawiki") "Japanese Wikipedia contributors" else if (id == "place-names") "Japan Post" else "mozcdic-ut"}",
-                listOf(Input.Plain("https://raw.githubusercontent.com/$repo/$rev/mozcdic-ut-$id.txt.bz2", sha, revision = "2026-12-16")), SourceFormat.MOZC_UT))
+                listOf(CatalogPins.files.getValue("mozcdic-ut-$id.txt.bz2")), SourceFormat.MOZC_UT))
         }
         add(DictionarySource(
             "zh-web-slang", titles("Web slang (Wikipedia)", "网络用语（维基百科）", "網路用語（維基百科）", "中国語のネットスラング（Wikipedia）"),
@@ -482,7 +479,7 @@ object Sources {
             add(DictionarySource(
                 "zh-thuocl-${l[1]}", titles("${l[2]} (THUOCL)", "${l[3]}（THUOCL）", "${l[4]}（THUOCL）", "中国語の${l[5]}（THUOCL）"),
                 Lang.ZH, "domain", "MIT (THUOCL); readings GPL-3.0 (rime-ice)", "https://github.com/thunlp/THUOCL/blob/master/LICENSE", THUOCL_BY,
-                listOf(Input.Plain("${THUOCL_RAW}THUOCL_${l[0]}.txt"), Input.Plain("${ICE_RAW}cn_dicts/8105.dict.yaml")), SourceFormat.THUOCL,
+                listOf(CatalogPins.files.getValue("THUOCL_${l[0]}.txt"), iceReadings), SourceFormat.THUOCL,
                 notice = THUOCL_CITE, branchTitles = titles(l[2], l[3], l[4], l[5]),
             ))
         }

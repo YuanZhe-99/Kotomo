@@ -1,6 +1,12 @@
 {
   "format": 1,
   "checked": "2026-12-28",
+  "monitored": {
+    "kanjium": "9ebca4589565c696e7c39e089e2e928ad65f678c",
+    "noto-emoji": "v2026-09-24-unicode18_0",
+    "twemoji": "v17.0.3",
+    "tomoshi": "v2026-11-16"
+  },
   "toolchain": {
     "jdk": "21",
     "gradle": {
@@ -81,10 +87,8 @@
         "sha256": "4abbbcdc842f3d4879206e9695d52709603e52dd68d3c1fff04b3b5e7a308ecf"
       },
       "prebuilt": {
-        "source": "scripts/build-mozc.sh --abi arm64-v8a --abi x86_64 on x86_64 Linux (Debian 13, 2026-11-13), with Kotomo's glue at prediction, fixed segment boundaries, the romaji table, candidate costs, the dictionary key lookup and the coordinator's function table (kotomo_mozc_api.h, version 3); the run below is the deleted CI build of the older glue, kept for scripts/fetch-mozc.sh, which will not match these hashes",
+        "source": "scripts/build-mozc.sh --abi arm64-v8a --abi x86_64 on x86_64 Linux (Debian 13). These local bundle hashes do not certify a different build host.",
         "repository": "YuanZhe-99/Kotomo",
-        "run": "41931242062",
-        "commit": "0172e41",
         "sha256": {
           "arm64-v8a/libkotomo_mozc.so": "3c28b792cb30095388ed3b02e650cc0cf430684999253211ce992d4a8c560cf6",
           "x86_64/libkotomo_mozc.so": "928a9c47e91c687d8328060ccf3772566ae7834e859700579e7f8e06d57b6c6e",
@@ -124,6 +128,7 @@
       }
     },
     "mozc-dictionary-oss": {
+      "license": "BSD-3-Clause; dictionary data under the IPAdic (NAIST/ICOT) and Okinawa dictionary terms in README.txt",
       "version": "3.35.6354",
       "commit": "0136c35782536cb43d710575c311cd4185982738",
       "base": "https://raw.githubusercontent.com/google/mozc/3.35.6354/src/data/dictionary_oss/",
@@ -143,6 +148,7 @@
       }
     },
     "opencc-jpshinjitai": {
+      "license": "Apache-2.0",
       "version": "ver.1.4.2",
       "commit": "025f371dc76b598d77384fbdab90c937471844d8",
       "base": "https://raw.githubusercontent.com/BYVoid/OpenCC/ver.1.4.2/data/dictionary/",
@@ -152,6 +158,7 @@
       }
     },
     "unihan": {
+      "license": "Unicode-3.0",
       "version": "18.0.0",
       "url": "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip",
       "sha256": "4c93ea9c1f636451729a840978f1667a53886af37ba854fdcce109721c63d43e"
@@ -179,11 +186,13 @@
       }
     },
     "cc-cedict": {
+      "license": "CC-BY-SA-4.0",
       "version": "2026-12-28T09:15:13Z",
       "url": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip",
       "sha256": "9d2d076eacdb4e28a250b43e031ef04d664db3991c6a7edfae4eda4ad26743e4"
     },
     "jmdict-eng": {
+      "license": "CC-BY-SA-4.0 (EDRDG licence)",
       "version": "jmdict-simplified 3.6.2+20261228215504 (JMdict 2026-12-28)",
       "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261228215504/jmdict-eng-3.6.2%2B20261228215504.json.zip",
       "sha256": "774e75019d483ae92bd1eb8b1065c33b862566bb12c7bc336fec05560dd3f4e4"
