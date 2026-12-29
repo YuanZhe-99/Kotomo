@@ -153,8 +153,8 @@ In **Layout and size**, **Keys and gestures**, **Themes** and **Emoji**, type in
 
 ### Optional Writing Help and Offline Translation (`Settings › Writing help`)
 - Turn on **Writing help** (off by default) to enable three local tools outside sensitive and incognito fields:
-  - **AI button** (foreground Gemini Nano via AICore on supported devices): **Proofread** or rewrite (**Rephrase**, **More formal**, **Friendlier**, **Longer**, **Shorter**) selected English or Japanese text.
-  - **AI Explain** (inside the Japanese Dictionary panel): Generate word meanings, usage nuances, and examples in Simplified Chinese, Traditional Chinese, English, or Japanese.
+  - **Writing help** opens the selected passage or a short field of up to 2,000 characters. Check the language beside the title, especially for a name written only in Han characters. Choose Simplified Chinese, Traditional Chinese, English or Japanese, then **Proofread**, **Rephrase**, **More formal**, **Friendlier**, **Longer** or **Shorter**. The results depend on the device's Gemini Nano model. Use the arrows to compare alternatives and check the exact text before replacing the original.
+  - **AI Explain** opens the Japanese dictionary entry with its reading, part of speech and any available context. Choose one of the four explanation languages. Read the meaning and usage alongside a Japanese example and its translation. Copy the explanation as plain text or return to the dictionary. If the model is unavailable the offline entries still work.
   - **Translate tool** (keyboard panel, ML Kit on-device models ~30 MB per language): Translate offline between Chinese, English, and Japanese.
 - Preview a writing suggestion or translation and tap **Replace** to apply it, or **Copy** to keep it on the clipboard. The candidate bar offers **Undo** after replacement. Word explanations can be copied or regenerated without changing the text you are typing.
 

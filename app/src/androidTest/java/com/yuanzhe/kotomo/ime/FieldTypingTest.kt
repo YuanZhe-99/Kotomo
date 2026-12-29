@@ -13,6 +13,8 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.yuanzhe.kotomo.R
+import com.yuanzhe.kotomo.ai.AiHandoff
+import com.yuanzhe.kotomo.ai.AiLanguage
 import com.yuanzhe.kotomo.dictionary.DictionaryStore
 import com.yuanzhe.kotomo.dictionary.Entry
 import com.yuanzhe.kotomo.dictionary.Lang as PackLang
@@ -962,6 +964,93 @@ class FieldTypingTest {
                         R.string.study_save_sense, R.string.study_remove_sense)) {
                         assertFalse("Sensitive fields cannot change saved words", device.hasObject(By.desc(context.getString(label))))
                     }
+                }
+            }
+        }
+    }
+
+    /** T18 returns from an explanation with the alternate reading and editable kana still in place. */
+    @Test
+    fun japaneseExplanationBackRestoresDictionaryAndComposition() {
+        val context = instrumentation.targetContext
+        inMode(Mode.JAPANESE) {
+            withSettings({ it.copy(ai = it.ai.copy(enabled = true), study = StudySettings(nativeLanguage = PackLang.EN)) }) {
+                val intent = Intent(context, FieldTestActivity::class.java)
+                    .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+                ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
+                    val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)).visibleBounds
+                    "iku".forEach { key(it.toString()) }
+                    assertEquals("いく", read(scenario))
+                    assertTrue(composing(scenario))
+                    val x = firstCandidateX(q.left)
+                    val y = (q.top - 32 * context.resources.displayMetrics.density).toInt()
+                    device.swipe(x, y, x, y, 120)
+                    checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
+                    checkNotNull(device.wait(Until.findObject(By.text("ゆく")), WAIT_MS)).click()
+                    val sense = By.textContains("pass away")
+                    assertTrue(device.wait(Until.hasObject(sense), WAIT_MS))
+                    val explain = By.text(context.getString(R.string.jp_dict_ai_explain))
+                    checkNotNull(device.wait(Until.findObject(explain), WAIT_MS)).click()
+                    val title = By.text(context.getString(R.string.ai_explain_title))
+                    assertTrue(device.wait(Until.hasObject(title), WAIT_MS))
+                    instrumentation.runOnMainSync {
+                        val request = checkNotNull(AiHandoff.explainRequest)
+                        assertEquals("行く", request.word)
+                        assertEquals("ゆく", request.reading)
+                        assertEquals(context.packageName, request.app)
+                    }
+                    device.pressBack()
+                    assertTrue(device.wait(Until.gone(title), WAIT_MS))
+                    assertTrue("Expected the original dictionary after Back", device.wait(Until.hasObject(explain), WAIT_MS))
+                    assertTrue(device.wait(Until.hasObject(sense), WAIT_MS))
+                    assertEquals("いく", read(scenario))
+                    assertTrue(composing(scenario))
+                    checkNotNull(device.findObject(By.desc(context.getString(R.string.jp_dict_back)))).click()
+                    checkNotNull(device.wait(Until.findObject(By.desc("Close candidate details")), WAIT_MS)).click()
+                    key("a")
+                    assertEquals("いくあ", read(scenario))
+                    assertTrue(composing(scenario))
+                }
+            }
+        }
+    }
+
+    /** T18 checks Back, confirmation and Undo on a real editor, supplying a synthetic result without a model. */
+    @Test
+    fun chineseWritingBackReplacementAndUndo() {
+        val context = instrumentation.targetContext
+        val source = "请明天来"
+        val original = "【$source】"
+        val changed = "请明天过来"
+        inMode(Mode.CHINESE) {
+            withSettings({ it.copy(ai = it.ai.copy(enabled = true), clipboard = it.clipboard.copy(quickPaste = false),
+                toolOrder = listOf(Tool.AI) + (Tool.configurable - Tool.AI), hiddenTools = Tool.configurable.toSet() - Tool.AI) }) {
+                ActivityScenario.launch<FieldTestActivity>(Intent(context, FieldTestActivity::class.java)).use { scenario ->
+                    val res = context.resources
+                    val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)).visibleBounds
+                    val barY = q.top - res.getDimensionPixelSize(R.dimen.kb_pad_top) - res.getDimensionPixelSize(R.dimen.bar_height) / 2
+                    val pad = res.getDimensionPixelSize(R.dimen.toolbar_pad) + res.getDimensionPixelSize(R.dimen.toolbar_button) / 2
+                    val title = By.text(context.getString(R.string.ai_title))
+                    scenario.onActivity { it.findViewById<EditText>(FieldTestActivity.FIELD_ID).setText(original) }
+                    for (confirm in listOf(false, true)) {
+                        scenario.onActivity { it.findViewById<EditText>(FieldTestActivity.FIELD_ID).setSelection(1, 1 + source.length) }
+                        device.waitForIdle()
+                        device.click(device.displayWidth - pad, barY)
+                        assertTrue(device.wait(Until.hasObject(title), WAIT_MS))
+                        instrumentation.runOnMainSync {
+                            val request = checkNotNull(AiHandoff.request)
+                            assertEquals(source, request.text)
+                            assertEquals(AiLanguage.ZH_CN, request.language)
+                            if (confirm) AiHandoff.confirm(request, changed)
+                        }
+                        device.pressBack()
+                        assertTrue(device.wait(Until.gone(title), WAIT_MS))
+                        assertTrue(device.wait(Until.hasObject(By.desc("q")), WAIT_MS))
+                        assertEquals(if (confirm) "【$changed】" else original, read(scenario))
+                    }
+                    device.click(firstCandidateX(q.left), barY)
+                    assertEquals(original, read(scenario))
+                    assertFalse(composing(scenario))
                 }
             }
         }

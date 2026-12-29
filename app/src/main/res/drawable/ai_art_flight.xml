@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paper plane from design/Kotomo-AI.html. Gradient axes use viewport coordinates. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="380dp" android:height="156dp"
+    android:viewportWidth="380" android:viewportHeight="156">
+    <path android:pathData="M0 0h380v156H0z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="0" android:endX="13.23" android:endY="161.15"
+                android:startColor="#C5D9FF" android:endColor="#E3EEFF" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.45"
+        android:pathData="M197 39q6-12 20-10 17-34 46-1 14-2 21 11Zm134 41q7-20 30-19 8-21 28-24v43Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.66"
+        android:pathData="M211 159q8-25 42-19 9-24 31-15 25-26 51-6 28-15 52-4v44Z" />
+    <!-- VectorDrawable has no stroke-dasharray. Each quadratic covers four units of the trail. -->
+    <path android:strokeColor="#597DE6" android:strokeWidth="1.65" android:strokeLineCap="round"
+        android:pathData="M231.4 156.68Q233.52 156.08 235.27 155.55 M240.04 154.05Q241.86 153.46 243.89 152.75
+            M248.52 151.07Q250.57 150.29 252.27 149.59 M256.91 147.61Q258.62 146.85 260.46 145.96
+            M264.95 143.67Q266.84 142.65 268.41 141.72 M272.63 139.05Q274.29 137.93 275.93 136.68
+            M279.74 133.51Q281.29 132.1 282.59 130.66 M285.69 126.76Q286.8 125.13 287.69 123.26
+            M289.26 118.55Q289.65 116.56 289.58 114.59 M288.68 109.69Q288.04 107.8 287.03 106.06
+            M283.79 102.23Q282.29 100.98 280.31 100.32 M275.4 99.97Q273.37 100.3 271.58 101.22
+            M267.57 104.16Q266.2 105.53 265.15 107.34 M263.52 112.03Q263.26 114.03 263.72 115.97
+            M265.98 120.41Q267.26 121.96 268.9 123.13 M273.25 125.59Q275.07 126.4 276.99 126.93
+            M281.91 127.77Q283.99 127.9 285.89 127.69 M290.8 126.65Q292.75 126.03 294.51 125.16
+            M298.83 122.61Q300.38 121.52 301.94 120.15 M305.49 116.62Q306.82 115.15 308.04 113.52
+            M310.86 109.39Q311.85 107.77 312.82 105.93 M314.93 101.42Q315.7 99.57 316.36 97.66
+            M317.8 92.86Q318.28 91 318.67 88.94" />
+    <group android:translateX="266" android:translateY="18" android:rotation="-6"
+        android:pivotX="46" android:pivotY="40">
+        <path android:fillColor="#3C5ACA" android:pathData="M2 39 94 6 44 77 36 53Z" />
+        <path android:fillColor="#F9FDFF" android:pathData="M2 39 94 6 36 53Z" />
+        <path android:fillColor="#8FAEFF" android:pathData="M36 53 94 6 48 58 44 77Z" />
+        <path android:fillColor="#304AAC" android:pathData="m44 77 4-19 16 5Z" />
+        <path android:pathData="M48 58 94 6 80 82Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="48" android:startY="21.2" android:endX="100.68" android:endY="37.14"
+                    android:startColor="#749BF9" android:endColor="#3452D0" />
+            </aapt:attr>
+        </path>
+        <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.6" android:strokeWidth="1"
+            android:pathData="M48 58 94 6 80 82" />
+    </group>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M254 56q0 9 8 9-8 1-8 9-1-8-9-9 8 0 9-9m103 32q0 7 7 8-7 0-7 7-1-7-8-7 7-1 8-8
+            M282 22a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" />
+    <path android:fillColor="#87AFFF" android:pathData="M335 120a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+</vector>

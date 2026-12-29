@@ -11,7 +11,7 @@ Kotomo 是面向 **Android** 的本地优先中英日三语输入法，由 Kotli
 | [user-guide.md](user-guide.md) | 一般用户 | 下载安装、输入模式切换、混合模式整句输入、片段编辑、日语词典与活用变形、各语言工具、键盘布局、词库、剪贴板、设备端 AI 与备份同步 |
 | [dictionaries.md](dictionaries.md) | 用户与开发者 | 词库优先级、读音校验、导入导出、密码保护、系列下载、日语词典分层及中英日三语离线释义 |
 | [clipboard.md](clipboard.md) | 用户与开发者 | 文本与图片剪贴板记录规则、Keystore 硬件密钥加密（`KCLP` / `KCLI`）、内容自动分类、验证码提取与等高快捷粘贴条 |
-| [ai.md](ai.md) | 用户与开发者 | 可选设备端 AI 隐私规则、前台 `AiActivity` 内存交接、Gemini Nano 校对/改写与日语词义解析、ML Kit 离线翻译 |
+| [ai.md](ai.md) | 用户与开发者 | 可选的设备端中英日写作、词汇解释、排版预览、输入框安全交接与 ML Kit 离线翻译 |
 | [backup.md](backup.md) | 用户与开发者 | `.kbak` 备份归档格式、可选密码封装、恢复预览与 Keystore 加密撤销快照（`KUND`）、自动文件夹备份与文件夹 / HTTPS WebDAV 同步 |
 | [settings-format.md](settings-format.md) | 开发者 | Preferences DataStore 键值与默认值、主题与主题库 JSON 结构、Emoji 样式文件、键盘记忆、生词本、已学习读法（`KLRN`）与直接启动 |
 | [engine-contract.md](engine-contract.md) | 开发者 | 引擎 ↔ 应用二进制契约（第 15 版）、请求命令、语言证据、候选消费范围、选词、过期更新顺序、Stage-1 取消与引擎 C 函数表 |

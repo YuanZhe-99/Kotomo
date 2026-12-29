@@ -294,15 +294,17 @@ typing in lines 4.2, 4.4 and 8.5 (S3) and 3.1 and 3.2 (S4).
 ## 24. Writing help and translation (G0 S7, G4, T18)
 
 - [ ] 24.1 Settings → Writing help is off at first; with it off the AI button says to turn it on in Kotomo settings and Translate is refused
-- [ ] 24.2 [NANO] Turn it on, select "i has went to the store yesterday" in English and tap the AI button: Kotomo's own screen opens with your text, Language and "What to do" (Proofread, Rephrase, More formal, Friendlier, Longer, Shorter); nothing runs until you choose
+- [ ] 24.2 [NANO] Turn it on, select "i has went to the store yesterday" in English and tap the AI button. Check the original, language picker and six actions. The model should wait until you choose one.
 - [ ] 24.3 [NANO] [NET] The first time it asks to download the Gemini Nano model; after it, Proofread shows suggestions; Replace puts the text back in the original field (exactly the selected part) and the keyboard offers "↶ Undo", which restores it
 - [ ] 24.4 [NANO] Edit the field text before tapping Replace: the suggestion is copied instead ("The text changed, so the suggestion was copied")
 - [ ] 24.5 [NANO] A casual Japanese sentence with More formal gives a more polite one; several suggestions can be chosen between
 - [ ] 24.6 [NANO] [INFO] If the screen says "AI runs only while this screen is open." or any other error, write it down (S7)
-- [ ] 24.7 Chinese text selected: the AI screen says writing help works in English and Japanese; in a password field it says it is off in this field
+- [ ] 24.7 [NANO] Try Simplified and Traditional Chinese with an abbreviation, URL, time and negative sentence. Correct the proposed language for an ambiguous Han-only title. Inspect the exact plain text. Names, numbers, meaning, existing Markdown and code should survive. Check that password, no-learning and incognito fields cannot launch AI.
 - [ ] 24.8 Phone without Gemini Nano: with Writing help on, the AI screen says Gemini Nano is not available and that every typing feature still works; all typing lines in this list pass anyway (mark 24.2–24.5 `NOT_RUN` here)
 - [ ] 24.9 [NET] Translate (toolbar): choose From / To, type "Good morning, see you tomorrow" and translate to Japanese; the first time it names the Google models (about 30 MB per language) and has Download; the translation shows under your text; Replace swaps it in, Undo restores
 - [ ] 24.10 [NET] Chinese → English and English → Chinese work (Chinese comes out in Simplified); Settings → Writing help lists "Translation models" with Delete; in a password field Translate is refused
+- [ ] 24.11 [NANO] From the Japanese dictionary, explain an inflected form with and without a sentence. Switch among four languages, check the meaning, usage, Japanese example and translation, then copy or regenerate. Back should recover the unchanged dictionary and composition. This page has no Replace action.
+- [ ] 24.12 Change language or action mid-request, stop a download, switch apps and go back. No superseded result should become actionable. Try empty, truncated, unchanged and mixed commentary responses. Confirm that a download always waits for consent.
 
 ## 25. Themes and emoji styles (G4)
 
@@ -326,10 +328,10 @@ typing in lines 4.2, 4.4 and 8.5 (S3) and 3.1 and 3.2 (S4).
 - [ ] 26.6 Sync (off at first): Folder → pick a folder; "What is synced" ticks Settings, Themes, Your dictionary by default and not Learned readings or Keyboard memory; the clipboard is never listed; "Sync now" shows "Sent …, received …, conflicts …" and files appear in the folder
 - [ ] 26.7 [2DEV] With the folder synced to another phone: a change on one arrives on the other; a part changed on both is listed as a conflict and waits for "Keep this device's" or "Use the synced copy"
 - [ ] 26.8 [WEBDAV] Choose WebDAV, enter an https:// folder, user and password, "Use this server": a dialog names the host and asks to connect; Sync now works; a wrong password says the server refused it
+- [ ] 26.9 [WEBDAV] On an isolated debug install, run `SyncDeviceTest#loopbackWebDav` through `adb reverse` to an empty, temporary HTTPS WebDAV collection with Basic authentication. Pass the reversed port as `davPort`, the ephemeral server certificate for the IPv4 loopback address as Base64 DER in `davCert`, and the disposable `test` account's password as `davPass`. The test exercises the same upload, download and conflict cases as the memory test and checks refusal of incorrect credentials and unconfirmed hosts. Remove the reverse mapping and temporary collection afterwards. Never use a personal server or password for this fixture.
 
 ## 27. Appearance (G1, G5)
 
-- [ ] 26.9 [WEBDAV] On an isolated debug install, run `SyncDeviceTest#loopbackWebDav` through `adb reverse` to an empty, temporary HTTPS WebDAV collection with Basic authentication. Pass the reversed port as `davPort`, the ephemeral server certificate for the IPv4 loopback address as Base64 DER in `davCert`, and the disposable `test` account's password as `davPass`. The test exercises the same upload, download and conflict cases as the memory test and checks refusal of incorrect credentials and unconfirmed hosts. Remove the reverse mapping and temporary collection afterwards. Never use a personal server or password for this fixture.
 - [ ] 27.1 System dark mode: keyboard and every settings page switch to dark and stay legible; back to light
 - [ ] 27.2 Interface language: Settings → Interface language (Android 13 and later), choose English, 简体中文, 繁體中文 and 日本語 in turn: the settings pages change at once, the keyboard (key descriptions, tool names, hints, the More panel) the next time it opens; no cut-off text. Then "Follow the system" and set the phone to Chinese: both follow it
 - [ ] 27.3 Largest font scale (Android Settings → Display → Font size, and Display size): key labels, candidate bar, the More panel and every settings page stay readable with no overlapping; the PC layout too

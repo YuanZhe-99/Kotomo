@@ -25,7 +25,7 @@ Kotomo 支持运行 **Android 8.0 及以上（API 26–37）** 的手机、平�
   - 开启自动切换后，**键盘主题**跟随系统明暗。Android 12 及以上支持输入法在元数据中声明自行处理 `uiMode`。如果系统在切换时重建键盘，Kotomo 只在输入框和输入连接都未改变时保留组合输入。宿主应用重建输入框时可能结束当前组合输入。
   - **Android 13+ 应用内独立语言（API 33+）**：**设置 › 界面语言**直接委托给系统 `LocaleManager`（`res/xml/locales_config.xml`）。
   - **Android 14+ 手写笔输入框直写（API 34+）**：下载对应语种的 ML Kit 手写模型后，支持在任意普通输入框上方直接落笔手写（`StylusInk` / `StylusInkView`）。
-  - **设备端 Gemini Nano（AICore）**：ML Kit GenAI 校对、改写与 Prompt API 词义解析要求前台 Activity 焦点（独立任务栈的 `AiActivity`）以及锁定 Bootloader 且支持 AICore 的硬件设备；不支持 AICore 的设备仍保留全部输入与离线词典能力。
+  - **设备端 Gemini Nano（AICore）** 要求 `AiActivity` 位于前台，设备支持 AICore 且 Bootloader 已锁定。英文和日文写作使用专用接口，中文写作与日语词汇解释依赖 Prompt API。模型可用性和效果随设备与语言而异。打字和离线查词不依赖 AICore。
 
 ## 构建主机与原生工具链
 

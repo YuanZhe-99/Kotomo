@@ -13,7 +13,7 @@
 
 ## 中文与端侧模型
 
-- 英文、日文保留 Gemini Nano 的[专用校对](https://developers.google.com/ml-kit/genai/proofreading/android)与[改写](https://developers.google.com/ml-kit/genai/rewriting/android)接口。这两项没有列出中文。简繁中文拟复用词汇解释已有的 [Prompt API](https://developers.google.com/ml-kit/genai/prompt/android)，继续在前台处理。这个提议扩展了 [ADR-017](../doc/zh-cn/decisions.md) 的使用范围，落地前一并更新决策与隐私说明。
+- 英文、日文使用 Gemini Nano 的[专用校对](https://developers.google.com/ml-kit/genai/proofreading/android)与[改写](https://developers.google.com/ml-kit/genai/rewriting/android)接口。简繁中文和日语词汇解释共用前台 [Prompt API](https://developers.google.com/ml-kit/genai/prompt/android)。调用范围与数据处理见[架构决策](../doc/zh-cn/decisions.md)和[隐私政策](../PRIVACY_POLICY.md)。
 - 中文夹带英文缩写、网址、数字时保留原有内容。纯汉字可能是日文，允许修正语言。写作保留简繁、语义、专名、时间、换行和引用，只请求改写后的正文。解释语言可以独立选择简中、繁中、英文或日文，日文例句始终保留原文。换语言、换操作、取消或退出后，旧响应不得覆盖新结果。
 - `checkStatus()` 只说明通用模型的状态。按设备查询上下文长度，给输出预留空间。分别实测简繁、混排、专名、否定、歧义词、长句和模型拒答。若设备无法完成，保留原文和离线词典，不自动转到云端或另一种语言。
 

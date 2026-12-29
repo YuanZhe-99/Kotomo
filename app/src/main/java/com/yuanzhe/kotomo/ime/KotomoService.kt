@@ -223,6 +223,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var notice: String? = null
     /** Main thread: the last AI replacement, offered as Undo until the next key, or null. */
     private var aiUndo: AiUndo? = null
+    /** The live dictionary can resume once, on the same editor and unchanged composing span. */
+    private var explainReturn: ExplainReturn? = null
+        set(value) {
+            main.removeCallbacks(explanationTimeout)
+            field = value
+        }
+    /** Discards the suspended panel if the host never regains focus after closing AI. */
+    private val explanationTimeout = Runnable { discardExplanation() }
 
     private val composing = StringBuilder()
     /** Engine thread: Mixed mode's coordinator and the composition it holds. */
@@ -746,6 +754,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             kotlinx.coroutines.flow.combine(store.themeFlow, themeLibrary.state) { _, _ -> Unit }.collect { checkLook() }
         }
         store.flow.collect {
+            if (!it.ai.enabled || it.incognito) {
+                AiHandoff.clear()
+                aiUndo = null
+                discardExplanation()
+            }
+            if (mode !in it.modes) discardExplanation()
             // A new theme repaints everything: rebuild the views and drop the cached panels.
             checkLook()
             // The mode in use was just hidden: move to one the language choice still offers.
@@ -1194,6 +1208,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         quickStripWanted = settings.clipboard.quickPaste &&
             clipboardAllowedHere() &&
             hasChips &&
+            aiUndo == null &&
             notice == null &&
             !composingNow &&
             emojiSearch == null &&
@@ -2340,6 +2355,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         updateQuickStrip()
     }
 
+    /** Rechecks both the live editor flags and the user's current application and global policy. */
+    private fun aiAllowed(info: EditorInfo): Boolean = currentInputStarted && !locked && settings.ai.enabled &&
+        !settings.incognito && !info.packageName.isNullOrBlank() &&
+        !Fields.direct(info.inputType, settings.urlEnglish) && !Fields.sensitive(info.inputType, info.imeOptions) &&
+        memory()?.current?.app(info.packageName)?.incognito != true
+
     /**
      * Reads the text writing help and translation work on: the selection, or the whole field when
      * nothing is selected and it is short enough.
@@ -2353,15 +2374,19 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         when {
             locked -> return null.also { showNotice(getString(R.string.locked_notice)) }
             !settings.ai.enabled -> return null.also { showNotice(getString(R.string.ai_off_notice)) }
-            info == null || direct || sensitive || incognito -> return null.also { showNotice(getString(R.string.ai_not_here)) }
+            info == null || !mayPersonalize || !aiAllowed(info) -> return null.also { showNotice(getString(R.string.ai_not_here)) }
         }
         commitComposition()
         val ic = currentInputConnection ?: return null
         val extracted = ic.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = AI_MAX_CHARS + 1 }, 0)
             ?: return null.also { showNotice(getString(R.string.ai_not_here)) }
         val all = extracted.text?.toString().orEmpty()
-        val selStart = minOf(extracted.selectionStart, extracted.selectionEnd).coerceIn(0, all.length)
-        val selEnd = maxOf(extracted.selectionStart, extracted.selectionEnd).coerceIn(0, all.length)
+        val selStart = minOf(extracted.selectionStart, extracted.selectionEnd)
+        val selEnd = maxOf(extracted.selectionStart, extracted.selectionEnd)
+        if (selStart < 0 || selEnd > all.length || extracted.startOffset !in 0..Int.MAX_VALUE - all.length) {
+            showNotice(getString(R.string.ai_not_here))
+            return null
+        }
         val (from, to) = when {
             selEnd > selStart -> selStart to selEnd
             extracted.startOffset == 0 && all.length <= AI_MAX_CHARS -> 0 to all.length
@@ -2378,26 +2403,31 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /**
      * Hands the selected text, or the whole field when nothing is selected, to the AI screen.
      * Side effects: commits the composition; starts [AiActivity] in its own task.
-     * Notes: refuses where [aiText] does; Chinese-only text is refused because Gemini Nano's
-     * writing tools do not take Chinese (PLAN §11.1).
+     * Notes: the selected script and keyboard mode resolve ambiguous Han text. The person can
+     * correct this initial language before requesting any model action.
      */
     private fun startAi() {
         val (info, text, start, end) = aiText() ?: return
-        val kana = text.any { it in '\u3040'..'\u30ff' }
-        val latin = text.any { it in 'a'..'z' || it in 'A'..'Z' }
-        val han = text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }
-        val language = when {
-            kana || (mode == Mode.JAPANESE && !latin) -> AiLanguage.JAPANESE
-            han && !latin -> return showNotice(getString(R.string.ai_chinese))
-            else -> AiLanguage.ENGLISH
+        val language = AiLanguage.guess(text, mode == Mode.JAPANESE, activeChineseScript() != ChineseScript.SIMPLIFIED)
+        val request = AiRequest(info.packageName.orEmpty(), info.fieldId, text, start, end, language)
+        AiHandoff.begin(request)
+        launchAi(request)
+    }
+
+    /** Opens only the in-process AI UI and releases the request if Android rejects the launch. */
+    private fun launchAi(owner: Any) {
+        try {
+            startActivity(Intent(this, AiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: RuntimeException) {
+            AiHandoff.dropUnconfirmed(owner)
+            explainReturn = null
+            showNotice(getString(R.string.ai_not_here))
         }
-        AiHandoff.begin(AiRequest(info.packageName.orEmpty(), info.fieldId, text, start, end, language))
-        startActivity(Intent(this, AiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Updates whether Japanese dictionary AI explanation may be shown for the current field and settings. */
     private fun updateAiExplainVisibility() {
-        canExplainWithAiState.value = !locked && settings.ai.enabled && !direct && !sensitive && !incognito
+        canExplainWithAiState.value = mayPersonalize && currentInputEditorInfo?.let(::aiAllowed) == true
     }
 
     /**
@@ -2408,8 +2438,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * locked, and incognito fields.
      */
     private fun startAiExplain(word: String, reading: String, pos: String, context: String) {
-        if (locked || !settings.ai.enabled || direct || sensitive || incognito) return
-        if (word.isBlank()) return
+        val info = currentInputEditorInfo ?: return
+        if (explainReturn != null || !mayPersonalize || !aiAllowed(info) || word.isBlank() ||
+            formsPanel == null || panelHost.getChildAt(0) !== formsPanel
+        ) return
         japaneseSpeaker?.stop()
         val loc = resources.configuration.locales.get(0) ?: Locale.getDefault()
         val outputLang = when {
@@ -2418,8 +2450,65 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             loc.language == "zh" -> ExplainLanguage.ZH_CN
             else -> ExplainLanguage.ENGLISH
         }
-        AiHandoff.beginExplain(AiExplainRequest(word, reading, pos, context, outputLang))
-        startActivity(Intent(this, AiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val request = AiExplainRequest(word, reading, pos, context, outputLang, info.packageName)
+        val pending = captureExplanation(info)
+        explainReturn = pending
+        // The activity can outlive this service, including when Android moves the IME to another display.
+        val service = java.lang.ref.WeakReference(this)
+        AiHandoff.beginExplain(request) {
+            if (pending != null) service.get()?.expireExplanation(pending)
+        }
+        launchAi(request)
+    }
+
+    /** Records only the visible preedit and its absolute position, without retaining the surrounding field. */
+    private fun captureExplanation(info: EditorInfo): ExplainReturn? {
+        val shown = spaceFocus?.let { candidates.getOrNull(it) } ?: when {
+            mode == Mode.JAPANESE && japaneseReading.isNotEmpty() ->
+                if (japaneseSegments.any { it.pinned }) japaneseCandidates.firstOrNull()?.text ?: japaneseReading else japaneseReading
+            else -> composing.toString()
+        }
+        if (shown.isEmpty() || composing.isEmpty() || mixedAwaiting) return null
+        val extracted = currentInputConnection?.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = AI_MAX_CHARS + 1 }, 0)
+            ?: return null
+        val text = extracted.text ?: return null
+        val end = extracted.selectionEnd
+        if (end != extracted.selectionStart || end !in shown.length..text.length ||
+            extracted.startOffset !in 0..Int.MAX_VALUE - end || !text.regionMatches(end - shown.length, shown, 0, shown.length)
+        ) return null
+        return ExplainReturn(info.packageName, info.fieldId, info.inputType, info.imeOptions, currentInputBinding?.pid,
+            fieldSerial, shown, extracted.startOffset + end)
+    }
+
+    /** Reattaches only composing spans Android removed during focus loss. Never writes or replays text. */
+    private fun resumeExplanation(info: EditorInfo, pending: ExplainReturn): Boolean {
+        explainReturn = null
+        if (!pending.sameEditor(info, currentInputBinding?.pid) || !mayPersonalize || !aiAllowed(info) ||
+            formsPanel == null || panelHost.getChildAt(0) !== formsPanel || captureExplanation(info) != pending
+        ) return false
+        if (currentInputConnection?.setComposingRegion(pending.end - pending.shown.length, pending.end) != true) return false
+        updateAiExplainVisibility()
+        updateQuickStrip()
+        return true
+    }
+
+    /** Gives Android time to resume the host after Back, then releases an abandoned composition. */
+    private fun expireExplanation(pending: ExplainReturn) {
+        if (explainReturn === pending) main.postDelayed(explanationTimeout, AI_RETURN_TIMEOUT_MS)
+    }
+
+    /** Releases suspended keyboard state without sending commands to the next editor. */
+    private fun discardExplanation() {
+        if (explainReturn == null) return
+        explainReturn = null
+        showKeyboard()
+        composing.clear()
+        taps.clear()
+        clearJapanese()
+        leaveChosen(false)
+        fieldSerial++
+        resetFieldState()
+        refresh(0)
     }
 
     /**
@@ -2432,6 +2521,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun showTranslate() {
         val (info, text, start, end) = aiText() ?: return
+        val serial = fieldSerial
         refresh(0)
         val height = keyboard.height
         val panel = ComposeView(this).apply {
@@ -2439,11 +2529,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 TranslatePanel(
                     text = text,
                     onReplace = { result ->
+                        if (serial != fieldSerial) return@TranslatePanel
                         showKeyboard()
                         val now = currentInputEditorInfo ?: return@TranslatePanel
                         replaceAi(now, AiRequest(info.packageName.orEmpty(), info.fieldId, text, start, end, AiLanguage.ENGLISH), result)
                     },
                     onCopy = { result ->
+                        if (serial != fieldSerial || !mayPersonalize || currentInputEditorInfo?.let(::aiAllowed) != true) return@TranslatePanel
                         clipboard.setPrimaryClip(ClipData.newPlainText(null, result))
                         showKeyboard()
                         showNotice(getString(R.string.ai_copied))
@@ -2458,41 +2550,26 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     }
 
     /**
-     * Puts the suggestion the person confirmed in the AI screen into the field it came from.
-     * Side effects: replaces the original range and offers Undo; when the field is another one or
-     * its text changed meanwhile, copies the suggestion to the clipboard instead and says so.
-     */
-    private fun applyAiResult(info: EditorInfo) {
-        val (request, result) = AiHandoff.take() ?: return
-        replaceAi(info, request, result)
-    }
-
-    /**
      * Replaces [request]'s range in the field with [result] when AI is still enabled, the field is
      * unrestricted and unchanged, and both `setSelection` and `commitText` succeed (T18-C01).
      * Side effects: the replacement, Undo offered until the next key; copies to the clipboard only
      * when the target field is unrestricted and its text or identity changed meanwhile.
      */
     private fun replaceAi(info: EditorInfo, request: AiRequest, result: String) {
-        if (!settings.ai.enabled || !mayPersonalize || Fields.direct(info.inputType, settings.urlEnglish) ||
-            Fields.sensitive(info.inputType, info.imeOptions)
-        ) {
-            return refresh(0)
-        }
+        if (info !== currentInputEditorInfo || !aiAllowed(info) || !mayPersonalize ||
+            memory()?.current?.app(request.app)?.incognito == true || result.isBlank() || result == request.text ||
+            request.start !in 0..Int.MAX_VALUE - result.length || composing.isNotEmpty() || chinesePreedit.isNotEmpty()
+        ) return
         val ic = currentInputConnection ?: return
-        val same = info.packageName == request.app && info.fieldId == request.fieldId &&
-            textAt(request.start, request.end) == request.text
-        if (!same) {
+        if (info.packageName != request.app || info.fieldId != request.fieldId ||
+            !(matchesAiSpan(request.start, request.end, request.text) ?: return)
+        ) {
             clipboard.setPrimaryClip(ClipData.newPlainText(null, result))
             return showNotice(getString(R.string.ai_changed_copied))
         }
-        ic.beginBatchEdit()
-        val selOk = ic.setSelection(request.start, request.end)
-        val commitOk = if (selOk) ic.commitText(result, 1) else false
-        ic.endBatchEdit()
+        if (!ic.replaceAiSpan(request.start, request.end, result)) return refresh(0)
         previousWord = null
         contextTracker.reset()
-        if (!commitOk) return refresh(0)
         aiUndo = AiUndo(fieldSerial, request.start, request.start + result.length, request.text, result)
         showNotice(getString(R.string.ai_replaced))
     }
@@ -2500,38 +2577,62 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Restores the text an AI replacement took away, if the field, permissions, and replacement still match (T18-C01). */
     private fun undoAi(undo: AiUndo) {
         aiUndo = null
-        if (undo.fieldSerial != fieldSerial || !settings.ai.enabled || !mayPersonalize) return refresh(0)
+        if (undo.fieldSerial != fieldSerial || !mayPersonalize || currentInputEditorInfo?.let(::aiAllowed) != true) return refresh(0)
         val ic = currentInputConnection ?: return
-        if (textAt(undo.start, undo.end) == undo.replacement) {
-            ic.beginBatchEdit()
-            val selOk = ic.setSelection(undo.start, undo.end)
-            val commitOk = if (selOk) ic.commitText(undo.original, 1) else false
-            ic.endBatchEdit()
+        if (matchesAiSpan(undo.start, undo.end, undo.replacement) == true && ic.replaceAiSpan(undo.start, undo.end, undo.original)) {
             contextTracker.reset()
-            if (commitOk) showNotice(getString(R.string.ai_undone)) else refresh(0)
+            showNotice(getString(R.string.ai_undone))
         } else {
             refresh(0)
         }
     }
 
-    /** Reads the field's text between absolute offsets [start] and [end], or null if out of reach. */
-    private fun textAt(start: Int, end: Int): String? {
-        val extracted = currentInputConnection?.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = end + 1 }, 0) ?: return null
-        val text = extracted.text?.toString() ?: return null
-        val from = start - extracted.startOffset
-        val to = end - extracted.startOffset
-        return if (from >= 0 && to <= text.length && from <= to) text.substring(from, to) else null
+    /** Keeps selection and commit together and balances the batch even on a rejected edit. */
+    private fun InputConnection.replaceAiSpan(start: Int, end: Int, text: String): Boolean {
+        beginBatchEdit()
+        return try {
+            setSelection(start, end) && commitText(text, 1)
+        } finally {
+            endBatchEdit()
+        }
     }
 
-    /** Initializes a field unless Android is only rebuilding the same editor's views for night mode. */
+    /** Compares the original range, distinguishing a changed or shortened field from a failed read. */
+    private fun matchesAiSpan(start: Int, end: Int, expected: String): Boolean? {
+        if (start < 0 || end <= start || end == Int.MAX_VALUE || end - start != expected.length) return null
+        val extracted = currentInputConnection?.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = end + 1 }, 0) ?: return null
+        val text = extracted.text ?: return null
+        if (extracted.startOffset !in 0..start) return null
+        if (extracted.startOffset != 0 && end - extracted.startOffset > text.length) return null
+        return text.regionMatches(start - extracted.startOffset, expected, 0, expected.length)
+    }
+
+    /** Rejects intervening editors even if a physical keyboard prevents their input views from opening. */
+    override fun onStartInput(info: EditorInfo, restarting: Boolean) {
+        super.onStartInput(info, restarting)
+        aiUndo = null
+        // The foreground AI activity has no editor. Android may still start a dummy input for it.
+        if (isAiPlaceholder(info)) return
+        explainReturn?.let {
+            if (!it.sameEditor(info, currentInputBinding?.pid) || !aiAllowed(info)) discardExplanation()
+        }
+        if ((AiHandoff.request != null || AiHandoff.explainRequest != null) && !aiAllowed(info)) AiHandoff.clear()
+    }
+
+    /** Android can open an editorless input view for AiActivity before hiding the keyboard. */
+    private fun isAiPlaceholder(info: EditorInfo): Boolean = info.inputType == InputType.TYPE_NULL &&
+        info.packageName == packageName && (explainReturn != null || AiHandoff.explainRequest != null || AiHandoff.request != null)
+
+    /** Initializes a field unless repainting the editor or resuming its verified dictionary session. */
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (isAiPlaceholder(info)) return
         repaintingEditor?.let { (editor, connection) ->
             if (editor === info && connection === currentInputConnection) return
         }
+        explainReturn?.let { if (resumeExplanation(info, it)) return }
         direct = Fields.direct(info.inputType, settings.urlEnglish)
         sensitive = Fields.sensitive(info.inputType, info.imeOptions)
-        updateAiExplainVisibility()
         field = Fields.of(info.inputType, info.hintText ?: info.label)
         punctuation.reset()
         pc.reset()
@@ -2557,6 +2658,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val app = info.packageName?.takeIf { !direct && !sensitive }
         val remembered = app?.let { memory()?.current?.app(it) }
         appSettings.value = remembered ?: AppMemory()
+        updateAiExplainVisibility()
         field = appField(field)
         mode = when {
             remembered?.pinned != null -> settings.usable(remembered.pinned)
@@ -2588,7 +2690,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         onClip()
         // Back from the AI screen with a confirmed suggestion; after the field's connection settles.
         val serial = fieldSerial
-        main.post { if (serial == fieldSerial) applyAiResult(info) }
+        AiHandoff.take()?.let { (request, result) ->
+            main.post { if (serial == fieldSerial) replaceAi(info, request, result) }
+        }
         // Back from allowing the microphone: voice typing opens again.
         if (VoicePermissionActivity.reopen.getAndSet(false)) main.post { if (serial == fieldSerial) showVoice() }
         // T15-L01: lazily refresh decayed learning weights every 6 hours off the key path.
@@ -2637,9 +2741,17 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (!locked) Probe.save(this)
     }
 
+    /** Suspends the dictionary during an explanation and invalidates outstanding conversion callbacks. */
     override fun onFinishInputView(finishingInput: Boolean) {
         popupOverlayActive = false
         japaneseSpeaker?.stop()
+        if (explainReturn != null) {
+            extraSuggestions?.cancel()
+            // The retained list is already usable. Space must not wait for another engine reply.
+            takes(++generation, 1)
+            mixedLatest = generation
+            return
+        }
         if (::panelHost.isInitialized && formsPanel != null && panelHost.getChildAt(0) === formsPanel) {
             showKeyboard()
         } else {
@@ -2654,6 +2766,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         super.onFinishInputView(finishingInput)
     }
 
+    /** Avoids the default finishComposingText while the dictionary belongs to an explanation. */
+    override fun onFinishInput() {
+        if (explainReturn == null) super.onFinishInput()
+    }
+
     /** True while a physical key acts through [onKey]. */
     private var fromHardKey = false
 
@@ -2666,6 +2783,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * Notes: main thread; keys Kotomo does not take go to the app unchanged.
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (explainReturn != null) return super.onKeyDown(keyCode, event)
         val open = composing.isNotEmpty() || chinesePreedit.isNotEmpty()
         val info = currentInputEditorInfo
         if (currentInputConnection == null || info == null) return super.onKeyDown(keyCode, event)
@@ -2734,6 +2852,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Matches the editor's confirmed boundary, excluding the variable-length composing preview. */
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (explainReturn != null) return
         // The cursor left the composition (a tap elsewhere in the field): keep the text as typed.
         if ((composing.isNotEmpty() || chinesePreedit.isNotEmpty()) && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
             currentInputConnection?.finishComposingText()
@@ -3561,7 +3680,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * that is dropped if anything changed in between.
      */
     private fun refresh(downTime: Long) {
-        if (!::keyboard.isInitialized) return
+        if (!::keyboard.isInitialized || explainReturn != null) return
         extraSuggestions?.cancel()
         if (composing.isEmpty() || mode != Mode.MIXED || direct) matchedWords = emptyMap()
         // Whatever redraws the candidates ends the space key's choice: its list is gone.
@@ -3730,6 +3849,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         return Core.Options(
             level = m.level.ordinal,
             pinyinToJapanese = m.cross.pinyinToKanji,
+            pinyinToKatakana = m.cross.pinyinToKatakana,
             englishToKanji = m.cross.englishToKanji,
             englishToKatakana = m.cross.englishToKatakana,
             wholeSentence = m.cross.wholeSentence,
@@ -3862,7 +3982,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             ),
             ::canDraw,
         )
-            pinyinToKatakana = m.cross.pinyinToKatakana,
         val rerankedEntries = if (mayPersonalize && contextTracker.hasPairs && raw.isNotEmpty() && snapshot != null) {
             val keys = contextTracker.currentLookupKeys()
             val normalized = Learned.letters(raw)
@@ -4329,6 +4448,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (!c.pinyinToKanji && !c.pinyinToKatakana && !c.englishToKanji && !c.englishToKatakana && fuzzy == 0) return null
         return Core.Options(
             pinyinToJapanese = c.pinyinToKanji,
+            pinyinToKatakana = c.pinyinToKatakana,
             englishToKanji = c.englishToKanji,
             englishToKatakana = c.englishToKatakana,
             wholeSentence = c.wholeSentence,
@@ -4461,7 +4581,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 else -> R.string.segment_lang_en
             },
         )
-            pinyinToKatakana = c.pinyinToKatakana,
         return if (reading.isEmpty() || lang == Lang.ENGLISH) label
         else getString(R.string.segment_card_meta, label, reading)
     }
@@ -5174,6 +5293,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Flushes per-field and native personalization state immediately whenever [mayPersonalize] drops to false. */
     private fun syncPrivacyState() {
         val now = mayPersonalize
+        updateAiExplainVisibility()
         if (lastMayPersonalize && !now) {
             fieldSerial++
             resetFieldState()
@@ -5641,6 +5761,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         const val DOUBLE_SPACE_MS = 400L
         /** The most text handed to the AI screen at once. */
         const val AI_MAX_CHARS = 2000
+        /** Grace period for the original editor to regain focus after the explanation closes. */
+        const val AI_RETURN_TIMEOUT_MS = 10_000L
         // X11 keysyms that librime takes.
         const val SPACE = 0x20
         const val BACKSPACE = 0xff08
@@ -5650,6 +5772,16 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
 /** The text writing help or translation works on: the field, the text and its absolute range in it. */
 private data class AiText(val info: EditorInfo, val text: String, val start: Int, val end: Int)
+
+/** Identifies the interrupted dictionary session and exact preedit, without holding an InputConnection. */
+private data class ExplainReturn(
+    val app: String, val fieldId: Int, val inputType: Int, val imeOptions: Int, val pid: Int?,
+    val serial: Int, val shown: String, val end: Int,
+) {
+    /** Checks the target before asking the editor for any text. */
+    fun sameEditor(info: EditorInfo, process: Int?): Boolean = info.packageName == app && info.fieldId == fieldId &&
+        info.inputType == inputType && info.imeOptions == imeOptions && process == pid
+}
 
 /** One AI replacement that Undo can take back: the range it now fills and both texts. */
 private data class AiUndo(val fieldSerial: Int, val start: Int, val end: Int, val original: String, val replacement: String)

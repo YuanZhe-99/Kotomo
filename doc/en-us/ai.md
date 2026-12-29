@@ -12,13 +12,13 @@ Kotomo's writing help proofreads and rewrites text and explains Japanese diction
 | Never in sensitive or non-personalizing contexts | Refused whenever personalization is disallowed (`Fields.sensitive` passwords and `IME_FLAG_NO_PERSONALIZED_LEARNING`, direct-typing URL/e-mail fields, global incognito, per-app no-learning mode, or before first device unlock) |
 | Preview, confirm, and undo | Generated suggestions are previewed first; field text changes only when the user taps **Replace**, after which the candidate bar offers one-tap **Undo** bound to that exact field session until the next edit |
 | Nothing typed is uploaded by Kotomo | Kotomo transmits zero user text over the network (ML Kit's own operational diagnostics are documented in [upstream.md](upstream.md#ml-kit) and `PRIVACY_POLICY.md`) |
-| Nothing is logged or persisted | Prompts, selected text, and generated outputs live exclusively in transient memory and are cleared immediately when `AiActivity` or the Translate panel closes |
+| In-memory requests | Kotomo never logs prompts or stores a suggestion history. A preview survives rotation in memory. Closing the screen discards unconfirmed work. A confirmed replacement expires after ten seconds if the keyboard cannot claim it. Undo retains the original only for the current edit. |
 
 ## The hand-off
 
 1. Tapping the **AI** toolbar button reads the focused editor via `getExtractedText`: the current selection, or the entire field when nothing is selected and its length is at most 2,000 characters (longer fields prompt the user to select a passage first).
-2. Writing help selects Japanese for text containing kana or for Japanese mode with no Latin letters. Otherwise it declines Han text with no Latin letters and defaults to English for the rest, including mixed Chinese and Latin text. Kotomo offers English and Japanese. Neither Google's [Proofreading](https://developers.google.com/ml-kit/genai/proofreading/android) nor [Rewriting](https://developers.google.com/ml-kit/genai/rewriting/android) API lists Chinese.
-3. `AiActivity` launches in a dedicated task (`taskAffinity=""`), so closing or confirming returns directly to the host app being typed in.
+2. Check the language next to the title. Kana suggests Japanese. For text in Han characters, Japanese mode helps resolve ambiguous titles and names. Chinese writing can include English abbreviations, numbers and URLs. The picker offers Simplified Chinese, Traditional Chinese, English and Japanese. Choosing a writing language clears prior suggestions and waits for an action.
+3. `AiActivity` launches in a dedicated task (`taskAffinity=""`). Android may briefly start an editorless input view for that activity. This placeholder cannot consume a confirmation or release the dictionary. On return from an explanation, only the same eligible editor with an unchanged cursor and composing text can resume the dictionary. The keyboard reattaches the composing span without inserting text.
 4. On **Replace**, when focus returns, `KotomoService` checks that AI is still enabled and the editor still permits the operation. A restricted editor receives nothing, including no clipboard copy. In an eligible editor, a changed package, field ID or original text at the target range sends the suggestion to the clipboard with a notice. Otherwise, a successful replacement enables `AiUndo`.
 5. **Undo** restores the original text only while the active field serial and replaced span remain unchanged.
 
@@ -26,10 +26,17 @@ Kotomo's writing help proofreads and rewrites text and explains Japanese diction
 
 | Action | ML Kit GenAI API |
 |---|---|
-| Proofread (**Beta**) | Proofreading (`InputType.KEYBOARD`) |
-| Rephrase, More formal, Friendlier, Longer, Shorter (**Beta**) | Rewriting (`REPHRASE`, `PROFESSIONAL`, `FRIENDLY`, `ELABORATE`, `SHORTEN`) |
+| English and Japanese proofreading (**Beta**) | Proofreading (`InputType.KEYBOARD`) |
+| English and Japanese rewrites (**Beta**) | Rewriting (`REPHRASE`, `PROFESSIONAL`, `FRIENDLY`, `ELABORATE`, `SHORTEN`) |
+| Simplified and Traditional Chinese writing (**Beta**) | Prompt API with a script-specific instruction for proofreading, rephrasing, a formal or friendly tone, expansion or shortening |
 
-Each proofreading or rewriting request accepts under 256 tokens. Passages longer than 400 characters are split at sentence boundaries and line breaks, processed sequentially, and rejoined; a single unbroken sentence exceeding the token limit reports **Too long**.
+The dedicated English and Japanese APIs take fewer than 256 input tokens per call. Longer passages are split at sentence boundaries and line breaks where possible. A missing answer for any part invalidates the entire edit. The Prompt API shares a device-specific token budget between the request and response. Kotomo checks the prompt size against that budget and reserves space for the answer. A passage that will not fit needs a shorter selection. Availability and quality depend on the installed model. There is no automatic fallback to another language or to a cloud service.
+
+## Preview and transfer
+
+The source stays literal. Suggestions and explanations use native text for headings, paragraphs, emphasis, lists, quotes and inline code. Unclosed markers remain visible. The display does not execute HTML, fetch images or open links. **Show text** reveals the exact writing suggestion used for copying and replacement, including markup that belongs to the source. Switching suggestions changes both the preview and the text to transfer. Unchanged text, incomplete responses and suggestions that cannot be separated reliably from commentary are ineligible for replacement. Check names, numbers and meaning before confirming.
+
+Switching languages or actions, stopping generation or leaving the screen cancels the active request. A late result cannot replace the next one. A copy is an explicit transfer to the Android clipboard and is subject to [clipboard history settings](clipboard.md).
 
 ## Word explanation
 
@@ -37,7 +44,7 @@ The Japanese Dictionary view (`FormsPanel` → `Dict`) displays an inline **`AI 
 
 - Tapping `AI Explain` passes the inspected lemma (base dictionary form or active conjugated form), selected kana reading, part of speech, and optional current composition context in memory via `AiHandoff.beginExplain`, opening `AiActivity` (`AiExplainScreen`).
 - Users can switch explanation output among **Simplified Chinese**, **Traditional Chinese**, **English**, and **Japanese** (`ExplainLanguage`). Inference uses `com.google.mlkit:genai-prompt` (`GenAiPrompt`); if AICore reports that the Gemini Nano model needs downloading, inference waits for an explicit tap on **Download**.
-- Gemini Nano receives the requested explanation language in a [custom prompt](https://developers.google.com/ml-kit/genai/prompt/android). Output quality depends on the on-device model. Both explanations and writing suggestions are displayed and copied as plain text, so Markdown markers can appear literally.
+- The [custom prompt](https://developers.google.com/ml-kit/genai/prompt/android) asks for the meaning in context, usage, a Japanese example and its translation. Without a source sentence it asks for a common meaning. Copy preserves paragraphs in plain text. Explanations can be regenerated and never replace editor text.
 - No headwords, context strings, or explanations are logged or written to disk, and transient state clears as soon as `AiActivity` closes.
 
 ## Translation

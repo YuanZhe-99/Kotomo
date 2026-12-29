@@ -1,43 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ai_title">文章アシスト</string>
-    <string name="ai_original">入力した文章</string>
-    <string name="ai_language">言語</string>
+    <string name="ai_back">入力欄に戻る</string>
+    <string name="ai_original">原文</string>
+    <string name="ai_count">%1$d 文字を選択中</string>
+    <string name="ai_language">文章の言語</string>
     <string name="ai_lang_english">English</string>
     <string name="ai_lang_japanese">日本語</string>
-    <string name="ai_action">操作</string>
+    <string name="ai_action">どう直しますか？</string>
     <string name="ai_action_proofread">校正</string>
     <string name="ai_action_rephrase">言い換え</string>
     <string name="ai_action_professional">丁寧に</string>
     <string name="ai_action_friendly">親しみやすく</string>
     <string name="ai_action_elaborate">詳しく</string>
     <string name="ai_action_shorten">短く</string>
-    <string name="ai_pick">操作を選んでください。選ぶまで何も実行されません。</string>
-    <string name="ai_working">処理中…</string>
-    <string name="ai_download_desc">端末上の Gemini Nano モデルが必要です。Android が Google からダウンロードします。文章は送信されず、この端末に残ります。</string>
+    <string name="ai_pick">操作を選んでください</string>
+    <string name="ai_pick_desc">原文を変更する前に候補を確認できます。</string>
+    <string name="ai_checking">モデルが使えるか確認中…</string>
+    <string name="ai_working">候補を作成中…</string>
+    <string name="ai_keep_open">Gemini Nano がこの端末で処理しています。画面を開いたままにしてください。</string>
+    <string name="ai_download_title">端末用のモデルが必要です</string>
+    <string name="ai_download_desc">Android AICore が Google から Gemini Nano をダウンロードします。Wi-Fi の使用をおすすめします。文章は端末から送信されません。</string>
     <string name="ai_download">ダウンロード</string>
     <string name="ai_downloading">モデルをダウンロード中…</string>
-    <string name="ai_suggestions">候補</string>
-    <string name="ai_no_change">直すところはありません。</string>
+    <string name="ai_resume">ダウンロードが完了すると処理を再開します。</string>
+    <string name="ai_suggestions">書き換え候補</string>
+    <string name="ai_proof_suggestion">校正案</string>
+    <string name="ai_previous">前の候補</string>
+    <string name="ai_next">次の候補</string>
+    <string name="ai_page">%1$d / %2$d</string>
+    <string name="ai_regenerate">再生成</string>
+    <string name="ai_show_text">本文を表示</string>
+    <string name="ai_preview">プレビュー</string>
+    <string name="ai_body">置き換え後の文章</string>
+    <string name="ai_no_change">修正はありません</string>
+    <string name="ai_no_change_desc">別の操作もお試しください。</string>
+    <string name="ai_replace_original">原文を置き換え</string>
     <string name="ai_replace">置き換え</string>
     <string name="ai_copy">コピー</string>
     <string name="ai_copied">コピーしました</string>
     <string name="ai_cancel">キャンセル</string>
     <string name="ai_retry">再試行</string>
-    <string name="ai_footer">Gemini Nano でこの端末上で実行します。「置き換え」をタップするまで文章は変わらず、置き換え後はキーボードで元に戻せます。</string>
-    <string name="ai_fail_unavailable">この端末では Gemini Nano を使えません。入力機能はすべてそのまま使えます。</string>
+    <string name="ai_footer">Gemini Nano は端末上で動作 · 置き換え後も元に戻せます</string>
+    <string name="ai_fail_unavailable">この端末では Gemini Nano を使えません</string>
+    <string name="ai_offline_available">文字入力とオフライン辞書は引き続き使えます。</string>
+    <string name="ai_stopped">生成を停止しました</string>
+    <string name="ai_unchanged">原文は変更されていません。</string>
+    <string name="ai_explain_recovery">もう一度試すか、辞書に戻ってオフラインで意味を確認してください。</string>
     <string name="ai_fail_background">AI はこの画面を開いている間だけ動きます。</string>
     <string name="ai_fail_busy">AI が混み合っています。少し待ってから再試行してください。</string>
     <string name="ai_fail_quota">電池節約のため Android が Kotomo の AI を一時停止しました。あとで再試行してください。</string>
     <string name="ai_fail_too_long">文章が長すぎます。短い部分を選んでください。</string>
     <string name="ai_fail_filtered">AI はこの文章を処理しませんでした。</string>
-    <string name="ai_fail_failed">問題が発生しました。再試行してください。</string>
+    <string name="ai_fail_failed">完全な結果を取得できませんでした。もう一度お試しください。</string>
 
     <string name="ai_off_notice">Kotomo の設定で文章アシストをオンにしてください</string>
     <string name="ai_not_here">この入力欄では文章アシストはオフです</string>
     <string name="ai_empty">先に文章を入力するか選択してください</string>
     <string name="ai_select_shorter">短い部分を選択してください</string>
-    <string name="ai_chinese">文章アシストは英語と日本語に対応しています</string>
     <string name="ai_replaced">置き換えました</string>
     <string name="ai_undo">↶ 元に戻す</string>
     <string name="ai_undone">元に戻しました</string>
@@ -48,10 +68,10 @@
     <string name="page_ai_desc_off">オフ · Gemini Nano で校正と書き換え</string>
     <string name="ai_enable">文章アシスト</string>
     <string name="ai_enable_desc">キーボードの AI ボタンで文章を校正・書き換えし、日本語辞書で Gemini Nano による単語解説を使えるようにします</string>
-    <string name="ai_note_how">AI ボタンをタップすると、選択した文章（選択がなければ入力欄全体）を処理します。先に候補を表示し、「置き換え」をタップしたときだけ文章が変わります。元に戻すこともできます。</string>
+    <string name="ai_note_how">AI ボタンをタップすると、選択した文章（選択がなければ入力欄全体）を表示します。言語を確認して操作を選び、候補を確認します。「原文を置き換え」をタップすると文章が変わります。後で元に戻すこともできます。</string>
     <string name="ai_note_device">Android の AICore を通じて Gemini Nano でこの端末上で実行します。Kotomo は文章をどこにも送りません。Gemini Nano のない端末でも入力機能はすべて使えます。</string>
     <string name="ai_note_fields">パスワード欄、学習しないよう求める入力欄、シークレットモードでは文章アシストは動きません。</string>
-    <string name="ai_note_languages">校正と書き換えは英語と日本語に対応し、中国語には対応していません。翻訳は中国語にも対応しています。</string>
+    <string name="ai_note_languages">校正、書き換え、単語の解説は簡体中国語、繁体中国語、英語、日本語に対応しています。利用できる機能や精度は端末のモデルによって異なります。</string>
 
     <!-- Translation (the keyboard's translate panel and the AI page). -->
     <string name="translate_from">翻訳元</string>
@@ -71,13 +91,15 @@
 
     <!-- 日本語辞書 単語解説（Gemini Nano Prompt API） -->
     <string name="ai_explain_title">単語の解説</string>
-    <string name="ai_explain_context">文脈</string>
+    <string name="ai_explain_language">解説の言語</string>
     <string name="ai_explain_lang_zh_cn">簡体中国語</string>
     <string name="ai_explain_lang_zh_tw">繁体中国語</string>
     <string name="ai_explain_lang_en">English</string>
     <string name="ai_explain_lang_ja">日本語</string>
     <string name="ai_explain_working">解説を作成中…</string>
-    <string name="ai_explain_close">閉じる</string>
-    <string name="ai_explain_empty">解説を生成できませんでした。再試行してください。</string>
-    <string name="ai_explain_footer">Gemini Nano Prompt API によりこの端末上で実行されます。AI の解説には誤りが含まれる場合があり、内容は記録・保存されません。</string>
+    <string name="ai_explain_close">辞書に戻る</string>
+    <string name="ai_explain_again">もう一度解説</string>
+    <string name="ai_explain_copy">解説をコピー</string>
+    <string name="ai_explain_empty">解説を生成できませんでした</string>
+    <string name="ai_explain_footer">Gemini Nano は端末上で動作 · AI の解説は参考情報です</string>
 </resources>

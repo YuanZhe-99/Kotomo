@@ -1,5 +1,9 @@
 package com.yuanzhe.kotomo.ai
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
+
 /**
  * One request the keyboard hands to the AI screen: the text, where it sits in the field, and the
  * field it came from.
@@ -16,15 +20,16 @@ data class AiRequest(
     val language: AiLanguage,
 )
 
-/** Preferred explanation output language shown in [AiActivity]'s word explanation screen. */
-enum class ExplainLanguage { ZH_CN, ZH_TW, ENGLISH, JAPANESE }
+/** Shares the four writing languages with the independent word explanation picker. */
+typealias ExplainLanguage = AiLanguage
 
 /**
  * One Japanese word explanation request handed from Kotomo's dictionary view to [AiActivity].
  *
  * Inputs: [word] is the headword (base lemma), [reading] its kana reading, [pos] its localized
  * part of speech, [context] an optional surrounding sentence/surface from the composition, and
- * [outputLanguage] the initial explanation language.
+ * [outputLanguage] the initial explanation language. [app] identifies the source for privacy
+ * checks in the foreground activity and is never part of the prompt.
  */
 data class AiExplainRequest(
     val word: String,
@@ -32,6 +37,7 @@ data class AiExplainRequest(
     val pos: String,
     val context: String,
     val outputLanguage: ExplainLanguage,
+    val app: String = "",
 )
 
 /**
@@ -43,6 +49,10 @@ data class AiExplainRequest(
  * it closes for good.
  */
 object AiHandoff {
+    /** Invalidates retained screens and late callbacks without capturing a previous editor's text. */
+    internal var generation by mutableLongStateOf(0L)
+        private set
+
     /** The writing-help request the AI screen works on, or null. */
     var request: AiRequest? = null
         private set
@@ -55,22 +65,25 @@ object AiHandoff {
     var result: String? = null
         private set
 
+    /** Lets the keyboard release a suspended dictionary if closing the activity never restores focus. */
+    private var explanationClosed: (() -> Unit)? = null
+
     /** Starts a new writing-help hand-off with [r], dropping any older one. */
     fun begin(r: AiRequest) {
+        clear()
         request = r
-        explainRequest = null
-        result = null
     }
 
     /** Starts a new dictionary word-explanation hand-off with [r], dropping any older one. */
-    fun beginExplain(r: AiExplainRequest) {
+    fun beginExplain(r: AiExplainRequest, onClosed: (() -> Unit)? = null) {
+        clear()
         explainRequest = r
-        request = null
-        result = null
+        explanationClosed = onClosed
     }
 
-    /** Records the text the person confirmed. */
-    fun confirm(text: String) {
+    /** Accepts the first changed suggestion from this exact screen request, even across equal inputs. */
+    fun confirm(owner: AiRequest, text: String) {
+        if (request !== owner || result != null || text.isBlank() || text == owner.text) return
         result = text
     }
 
@@ -81,25 +94,31 @@ object AiHandoff {
     fun take(): Pair<AiRequest, String>? {
         val r = request ?: return null
         val text = result ?: return null
-        request = null
-        result = null
+        clear()
         return r to text
     }
 
-    /** Drops every in-flight hand-off (the person cancelled or closed). */
+    /** Forgets an unclaimed confirmation if its editor never resumed. */
+    internal fun expireConfirmation(id: Long) {
+        if (id == generation && result != null) clear()
+    }
+
+    /** Discards all transient input and output when the session is invalidated. */
     fun clear() {
+        if (request != null || explainRequest != null) generation++
         request = null
         explainRequest = null
         result = null
+        val notify = explanationClosed
+        explanationClosed = null
+        notify?.invoke()
     }
 
     /**
-     * Drops any unconfirmed hand-off unless a Replace result is waiting for [take].
-     * Notes: called when the AI screen is destroyed for good (not for a configuration change), so
-     * the text or word does not stay in memory after the screen is gone.
+     * Drops only the closing screen's unconfirmed input. A delayed close from an older screen
+     * cannot cancel a newer request, even when its content is identical.
      */
-    fun dropUnconfirmed() {
-        explainRequest = null
-        if (result == null) request = null
+    fun dropUnconfirmed(owner: Any) {
+        if (explainRequest === owner || (request === owner && result == null)) clear()
     }
 }

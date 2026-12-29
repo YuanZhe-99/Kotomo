@@ -25,7 +25,7 @@ Kotomo runs on **Android 8.0+ (API 26–37)** across phones, tablets, foldables,
   - **Keyboard appearance** follows the system night mode when automatic switching is enabled. Android 12 and later support `uiMode` in the input method metadata. If Android rebuilds the keyboard during the change, Kotomo keeps the composition only for the same editor and input connection. A host app that recreates its editor may end the composition.
   - **Android 13+ per-app language (API 33+)**: Settings › Interface language delegates directly to `LocaleManager` (`res/xml/locales_config.xml`).
   - **Android 14+ stylus handwriting (API 34+)**: Supports direct-in-field stylus handwriting windows (`StylusInk` / `StylusInkView`) once the user has downloaded the corresponding ML Kit digital-ink model.
-  - **On-device Gemini Nano (AICore)**: ML Kit GenAI proofreading, rewriting, and Prompt API word explanation require foreground application focus (`AiActivity` with independent `taskAffinity`) and an AICore-capable Android device with a locked bootloader; devices without AICore keep every typing and offline dictionary feature unaffected.
+  - **On-device Gemini Nano (AICore)** requires a foreground `AiActivity`, a compatible Android device and a locked bootloader. English and Japanese writing use specialised clients. Chinese writing and Japanese word explanations depend on the Prompt API. Model availability and results vary by device and language. Typing and offline dictionaries work independently of AICore.
 
 ## Build hosts and native toolchains
 

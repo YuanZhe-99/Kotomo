@@ -20,7 +20,7 @@ Architecture Decision Records (ADRs) documenting Kotomo's core technical choices
 | ADR-014 | Handwriting uses ML Kit on-device digital ink recognition | Accepted |
 | ADR-015 | Voice typing uses Android's system on-device `SpeechRecognizer` exclusively | Accepted |
 | ADR-016 | Chinese mode uses `librime` near-key search rather than touch-coordinate proximity | Accepted |
-| ADR-017 | Japanese dictionary word explanation uses Gemini Nano via ML Kit GenAI Prompt API | Accepted |
+| ADR-017 | Chinese writing and Japanese word explanation use the on-device Gemini Nano Prompt API | Accepted |
 
 ## ADR-001 Engines
 
@@ -162,6 +162,8 @@ For Chinese, the unaugmented `luna_pinyin` dictionary misses common modern expre
 
 **Decision.** When `ai.enabled` is turned on outside sensitive, direct-typing, locked, and incognito contexts, the Japanese Dictionary view (`FormsPanel` → `Dict`) offers an inline `AI Explain` pill that opens foreground `AiActivity` (`AiExplainScreen`) and queries Gemini Nano via `com.google.mlkit:genai-prompt` for meanings, usage nuances, and examples in Simplified Chinese, Traditional Chinese, English, or Japanese.
 
-**Why.** Offline JMdict layers provide concise English glosses, and ML Kit's fixed rewriting presets cannot explain lexical nuance across Chinese, English, and Japanese; scoping the Prompt API strictly to foreground dictionary headword explanations preserves all on-device privacy and zero-key-path invariants under the single `ai.enabled` master toggle.
+**Chinese writing.** The same foreground client handles Simplified and Traditional Chinese writing after the user selects an action. English and Japanese retain the dedicated proofreading and rewriting clients. The keyboard receives only the chosen body after confirmation.
+
+**Why.** The dedicated APIs omit Chinese and cannot tailor explanations to the surrounding sentence. A foreground prompt can request a particular script and style without involving a network service or the typing path. Device capability checks cannot establish linguistic accuracy, so preview and undo remain essential.
 
 **Reopens when.** Comprehensive permissively licensed Chinese–Japanese offline dictionary datasets remove the need for generative explanations, or AICore changes foreground/token constraints.

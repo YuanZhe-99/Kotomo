@@ -2,44 +2,64 @@
 <resources>
     <!-- The AI writing help screen. -->
     <string name="ai_title">Writing help</string>
-    <string name="ai_original">Your text</string>
-    <string name="ai_language">Language</string>
+    <string name="ai_back">Back to the editor</string>
+    <string name="ai_original">Original</string>
+    <string name="ai_count">Characters selected · %1$d</string>
+    <string name="ai_language">Writing language</string>
     <string name="ai_lang_english">English</string>
     <string name="ai_lang_japanese">日本語</string>
-    <string name="ai_action">What to do</string>
+    <string name="ai_action">How would you like to edit it?</string>
     <string name="ai_action_proofread">Proofread</string>
     <string name="ai_action_rephrase">Rephrase</string>
     <string name="ai_action_professional">More formal</string>
     <string name="ai_action_friendly">Friendlier</string>
     <string name="ai_action_elaborate">Longer</string>
     <string name="ai_action_shorten">Shorter</string>
-    <string name="ai_pick">Choose what to do. Nothing runs until you do.</string>
-    <string name="ai_working">Working on it…</string>
-    <string name="ai_download_desc">This needs a Gemini Nano model on your device. Android downloads it from Google; your text is not sent and stays on this device.</string>
+    <string name="ai_pick">Choose a writing tool</string>
+    <string name="ai_pick_desc">You can review suggestions before changing the original.</string>
+    <string name="ai_checking">Checking model availability…</string>
+    <string name="ai_working">Generating a suggestion…</string>
+    <string name="ai_keep_open">Keep this screen open while Gemini Nano processes your text on this device.</string>
+    <string name="ai_download_title">Download the on-device model</string>
+    <string name="ai_download_desc">Android AICore will download Gemini Nano from Google. Wi-Fi is recommended. Your text stays on this device.</string>
     <string name="ai_download">Download</string>
     <string name="ai_downloading">Downloading the model…</string>
-    <string name="ai_suggestions">Suggestions</string>
-    <string name="ai_no_change">Nothing to change.</string>
+    <string name="ai_resume">Processing will continue after the download.</string>
+    <string name="ai_suggestions">Rewrite suggestion</string>
+    <string name="ai_proof_suggestion">Proofreading suggestion</string>
+    <string name="ai_previous">Previous suggestion</string>
+    <string name="ai_next">Next suggestion</string>
+    <string name="ai_page">%1$d / %2$d</string>
+    <string name="ai_regenerate">Regenerate</string>
+    <string name="ai_show_text">Show text</string>
+    <string name="ai_preview">Preview</string>
+    <string name="ai_body">Replacement text</string>
+    <string name="ai_no_change">No changes suggested</string>
+    <string name="ai_no_change_desc">You can try another writing tool.</string>
+    <string name="ai_replace_original">Replace original</string>
     <string name="ai_replace">Replace</string>
     <string name="ai_copy">Copy</string>
     <string name="ai_copied">Copied</string>
     <string name="ai_cancel">Cancel</string>
     <string name="ai_retry">Try again</string>
-    <string name="ai_footer">Runs on this device with Gemini Nano. Your text replaces nothing until you tap Replace, and the keyboard offers Undo afterwards.</string>
-    <string name="ai_fail_unavailable">Gemini Nano is not available on this device. Every typing feature still works.</string>
+    <string name="ai_footer">Gemini Nano runs locally · You can undo a replacement</string>
+    <string name="ai_fail_unavailable">Gemini Nano is unavailable on this device</string>
+    <string name="ai_offline_available">You can still type and use the offline dictionary.</string>
+    <string name="ai_stopped">Generation stopped</string>
+    <string name="ai_unchanged">Your original text is unchanged.</string>
+    <string name="ai_explain_recovery">Try again or return to the offline dictionary.</string>
     <string name="ai_fail_background">AI runs only while this screen is open.</string>
     <string name="ai_fail_busy">The AI is busy. Try again in a moment.</string>
     <string name="ai_fail_quota">Android paused AI for Kotomo to save battery. Try again later.</string>
     <string name="ai_fail_too_long">This text is too long. Select a shorter part.</string>
     <string name="ai_fail_filtered">The AI did not work on this text.</string>
-    <string name="ai_fail_failed">Something went wrong. Try again.</string>
+    <string name="ai_fail_failed">Couldn’t get a complete result. Try again.</string>
 
     <!-- Keyboard notices for the AI button. -->
     <string name="ai_off_notice">Turn on writing help in Kotomo settings</string>
     <string name="ai_not_here">Writing help is off in this field</string>
     <string name="ai_empty">Type or select some text first</string>
     <string name="ai_select_shorter">Select a shorter part</string>
-    <string name="ai_chinese">Writing help works in English and Japanese</string>
     <string name="ai_replaced">Replaced</string>
     <string name="ai_undo">↶ Undo</string>
     <string name="ai_undone">Restored</string>
@@ -51,10 +71,10 @@
     <string name="page_ai_desc_off">Off · proofreading and rewriting with Gemini Nano</string>
     <string name="ai_enable">Writing help</string>
     <string name="ai_enable_desc">Lets the keyboard\'s AI button proofread/rewrite and lets Japanese Dictionary explain words on-device</string>
-    <string name="ai_note_how">Tap the AI button to work on the selected text, or the whole field. You see the suggestions first; your text changes only when you tap Replace, and Undo restores it.</string>
+    <string name="ai_note_how">Tap AI to review the selection or the whole field. Check the language and choose a tool. Tap Replace original to apply a suggestion or Undo to restore your text.</string>
     <string name="ai_note_device">It runs on this device with Gemini Nano through Android\'s AICore. Kotomo sends your text nowhere. Devices without Gemini Nano keep every typing feature.</string>
     <string name="ai_note_fields">Writing help never runs in password fields, in fields that ask not to be learned from, or in incognito mode.</string>
-    <string name="ai_note_languages">Proofreading and rewriting work in English and Japanese; Chinese is not supported. Translation covers Chinese too.</string>
+    <string name="ai_note_languages">Proofreading, rewriting and word explanations are available in Simplified Chinese, Traditional Chinese, English and Japanese. Support and quality depend on the model on your device.</string>
 
     <!-- Translation (the keyboard's translate panel and the AI page). -->
     <string name="translate_from">From</string>
@@ -74,13 +94,15 @@
 
     <!-- Japanese dictionary word explanation (Gemini Nano Prompt API). -->
     <string name="ai_explain_title">Word explanation</string>
-    <string name="ai_explain_context">Context</string>
+    <string name="ai_explain_language">Explanation language</string>
     <string name="ai_explain_lang_zh_cn">简体中文</string>
     <string name="ai_explain_lang_zh_tw">繁體中文</string>
     <string name="ai_explain_lang_en">English</string>
     <string name="ai_explain_lang_ja">日本語</string>
     <string name="ai_explain_working">Generating explanation…</string>
-    <string name="ai_explain_close">Close</string>
-    <string name="ai_explain_empty">No explanation returned. Try again.</string>
-    <string name="ai_explain_footer">Runs on this device with Gemini Nano Prompt API. AI explanations may contain inaccuracies; nothing is logged or stored.</string>
+    <string name="ai_explain_close">Back to the dictionary</string>
+    <string name="ai_explain_again">Explain again</string>
+    <string name="ai_explain_copy">Copy explanation</string>
+    <string name="ai_explain_empty">No explanation returned</string>
+    <string name="ai_explain_footer">Gemini Nano runs locally · AI can make mistakes</string>
 </resources>
