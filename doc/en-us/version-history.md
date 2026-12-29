@@ -1,5 +1,14 @@
 # Version history
 
+## 0.4.2 (2026-12-29)
+
+- In Mixed mode, keep typing after committing a prefix, or return to the whole sentence after inspecting a segment. When two choices have the same text, the prefix shows which letters it consumes. Fixed missed selections after editing a segment or undoing a commit.
+- Improved the order of pinyin candidates in the expanded list. Hong Kong Traditional Chinese gives local words such as `的士` more prominence. Mixed mode can suggest a correction for swapped letters or one missed or extra repeated letter. The original first choice remains available.
+- Mixed English suggestions use touch positions and the previous word when available. Capitalized abbreviations such as `API` keep their spelling. In Japanese, `shi` and `si` put `し` near the top, and typing or deleting after a confirmed segment preserves its conversion.
+- Choose separate light and dark keyboard themes and switch automatically with Android. The Settings home screen uses Kotomo’s launcher icon. Opening clipboard history now picks up eligible copies missed while the keyboard was disconnected, without duplicating entries.
+- For developers, the engine contract is version `14`. The build uses CMake `4.4.5`, checks dictionary downloads against shared source records and reuses the verified main build for release signing. See the [development guide](development.md).
+- **Checked, unchanged.** librime `1.19.0`, Mozc `3.35.6354`, OpenCC `1.4.2`, HeliBoard `4.2`, LevelDB `1.23`, marisa-trie `0.3.1`, yaml-cpp `0.9.0`, Boost `1.93.0`, Bazelisk `1.31.0`, Gradle `9.9.4`, AGP `9.5.3`, Kotlin `2.5.0`, NDK `30.0.16248370` (Mozc `r29`), SDK `37.2` (target `37`), Build Tools `37.0.0`, Compose BOM `2026.12.00`, AndroidX and ML Kit versions in `gradle/libs.versions.toml`, Commons Compress `1.28.0`, Commons IO `2.22.0`, zstd-jni `1.6.0-3`, JMdict/JMnedict/KANJIDIC2 `3.6.2+20261228215504`, CC-CEDICT `2026-12-28T09:15:13Z`, Unicode/Unihan/Emoji `18.0`, CLDR `49.1.0`, Kaikki `2026-10-30`, Rime schemas and data, Wanxiang, rime-ice `2026.06.30`, rime-frost `1.0.6`, zhwiki `0.3.1`, THUOCL, SudachiDict `20261015`, NEologd, MLIT, mozcdic-ut `2026-12-16`, SCOWLv2 `2026.02.25`, Kanjium, Tomoshi `2026-11-16`, Noto Emoji `2026-09-24`, Twemoji `17.0.3`, AOSP dicttool and the Leipzig/AOSP word list.
+
 ## 0.4.1 (2026-12-28)
 
 - Try the keyboard in a day or night conversation on the redesigned Settings home screen. The layout, gesture, theme and emoji pages show changes as you adjust them. Sample text stays out of your typing history.
