@@ -82,6 +82,8 @@ class RimeFiles(context: Context) {
     }
 
     private val sharedStamp = File(shared, ".stamp")
+    /** Identifies a complete shared installation, including builds without precompiled tables. */
+    private val sharedReady get() = sharedStamp.isFile && sharedStamp.readText() == stamp
     private val checkFile = File(root, "check.txt")
 
     /** Records what the keyboard found when it opened librime (keyboard process). */
@@ -97,23 +99,23 @@ class RimeFiles(context: Context) {
     val prebuilt get() = File(shared, "build/default.yaml").isFile
 
     /**
-     * Unpacks the bundled data into shared/ unless this version is already there.
+     * Unpacks the bundled data into shared/ on the keyboard's engine thread, its only writer.
      * Returns: the milliseconds spent, or 0 when nothing had to be unpacked.
      * Side effects: replaces shared/; when the data is prebuilt, removes a user/build compiled on
      * the phone earlier, which librime would otherwise read first.
      */
     fun unpack(context: Context): Long {
-        if (sharedStamp.isFile && sharedStamp.readText() == stamp) return 0
+        if (sharedReady) return 0
         val start = android.os.SystemClock.uptimeMillis()
         shared.deleteRecursively()
         // Builds before Direct Boot kept the shared data in credential-protected storage.
         File(root, "shared").deleteRecursively()
         copyAssets(context, "rime", shared)
-        sharedStamp.writeText(stamp)
         if (prebuilt) {
             File(user, "build").deleteRecursively()
             deployed.delete()
         }
+        sharedStamp.writeText(stamp)
         return android.os.SystemClock.uptimeMillis() - start
     }
 
@@ -171,10 +173,14 @@ class RimeFiles(context: Context) {
     }
 
     /**
-     * Copies the rule file and any compiled-pack dictionary in `user/` into the staging directory,
-     * where the deploy reads them as librime's user directory, and records their fingerprints (deploy process).
+     * Stages rules and compiled-pack sources only after the IME has published all shared tables.
+     * The deploy process must never truncate a file that the keyboard may already be mapping.
      */
-    fun stageFuzzy() {
+    internal fun prepareStaging() {
+        check(sharedReady) { "Shared Rime data is incomplete" }
+        staging.deleteRecursively()
+        // librime only logs a failure if it cannot create the build directory itself.
+        check(File(staging, "build").mkdirs()) { "Cannot create the Rime staging directory" }
         val text = runCatching { fuzzy.readText() }.getOrNull()
         val staged = File(staging, Fuzzy.FILE)
         if (text == null) staged.delete() else staged.writeText(text)
@@ -236,8 +242,8 @@ class RimeFiles(context: Context) {
  *
  * Notes: the keyboard binds to it when the bundled data changed; the work starts on bind, runs on a
  * worker thread (this process's only librime caller) and ends with a broadcast [ACTION_DONE] to
- * this package. It extracts the assets into `shared/`, copies the fuzzy-pinyin rule file into
- * `staging/` ([RimeFiles.stageFuzzy]), deploys there and writes the report; the keyboard then
+ * this package. It reads the completed `shared/` assets, copies rules and pack sources into
+ * `staging/` ([RimeFiles.prepareStaging]), deploys there and writes the report; the keyboard then
  * promotes the staged build, and deploys again if the rules changed meanwhile.
  */
 class RimeDeployService : Service() {
@@ -262,16 +268,11 @@ class RimeDeployService : Service() {
         files.writeStatus(RimeFiles.Status.Running)
         val start = SystemClock.uptimeMillis()
         // Each step names itself, so a failure on a device can be read off the diagnostics page.
-        var step = "extract"
+        var step = "stage"
         var failedTasks = ""
         val failure: String? = try {
-            files.unpack(this)
+            files.prepareStaging()
             step = "load"
-            files.staging.deleteRecursively()
-            // librime creates build/ with std::filesystem before compiling default.yaml and only
-            // logs a failure; on a device build/ stayed empty, so it is created here first.
-            File(files.staging, "build").mkdirs()
-            files.stageFuzzy()
             // initialize may fail to open a session before anything is deployed; deploy anyway.
             try {
                 Rime.initialize(files.shared.path, files.staging.path)

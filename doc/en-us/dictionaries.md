@@ -110,6 +110,8 @@ Upstream datasets evaluated for on-device conversion:
 
 `KotomoService` and Settings share a singleton `DictionaryStore`. On every dictionary mutation, `DictionaryStore` concatenates enabled plain packs into `kotomo_packs.txt`, updates or removes `kotomo_packs_bin.dict.yaml` for enabled compiled packs, increments its generation counter, reloads `librime`'s active session tables, and triggers `KotomoService.syncRimeBuild` when `:deploy` compilation is needed. In sensitive fields (`luna_pinyin_simp_private`), user and downloaded tables remain readable while user-dictionary learning stays completely disabled.
 
+Only the keyboard's engine thread extracts the shared Rime assets. It writes the installation stamp after the last file is complete. The initial build check uses the latest settings and pack files, including any changes that arrived during extraction. The deployment process checks that stamp before preparing a separate working directory and never rewrites a shared table while the keyboard maps it.
+
 ## Tests
 
 Automated coverage spans `FormatsTest` (readings, encodings, TSV/CSV/JSON/Rime parsing, log-weight scaling, previews, exports), `DictionaryStoreTest` (versioning, rollback, pack state), `ProtectionTest` (`KDIC` sealing, wrong passwords, tampering, lock/unlock lifecycle), `SourcesTest` (converter rules), `DownloadsTest` (local TLS server testing digests, redirects, truncation, and cancellation), host `librime` integration (`DictionaryRimeTest`, `DictionaryPacksTest` with `KOTOMO_PACKS=1`), emulator end-to-end suites (`DictionaryKeyboardTest`, `DictionaryDownloadTest`), and Japanese reference suites (`JapaneseDictTest`, `JpRefDictTest`, `JapaneseResolverTest`, `PitchAccentTest`, `VocabStoreTest`, `GrammarPatternsTest`).

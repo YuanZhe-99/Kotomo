@@ -604,8 +604,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val files = RimeFiles(this)
         val beforeUnlock = locked
         val check = StringBuilder()
+        var unpacked = false
         try {
             val unpackMs = files.unpack(this)
+            unpacked = true
             check.append("unpack=").append(if (unpackMs > 0) "${unpackMs}ms" else "kept")
             val user = if (beforeUnlock) files.lockedUser.apply { deleteRecursively() } else files.user
             user.mkdirs()
@@ -632,7 +634,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             rimeOpen = open
             applyEngineSettings()
             // The settings watch then deploys if this version's data or the fuzzy rules need it.
-            if (!beforeUnlock) rimeChecked.value = true
+            if (!beforeUnlock) rimeChecked.value = unpacked
             lifecycleScope.launch(Dispatchers.IO) {
                 val loaded = KanjiScript.load(sharedOpencc)
                 withContext(Dispatchers.Main) {
@@ -791,6 +793,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * build until the new one is swapped in. Never before the first unlock.
      */
     private suspend fun syncRimeBuild(rules: Set<FuzzyRule>, double: DoublePinyin?, correction: Boolean) = rimeBuildLock.withLock {
+        // DictionaryStore can publish before openRime finishes. The first checked emission above
+        // reconciles the latest rules and pack files, including changes during extraction.
+        if (locked || !rimeChecked.value) return@withLock
         val files = RimeFiles(this)
         val (drop, deploy) = withContext(Dispatchers.IO) {
             val text = Fuzzy.yaml(rules, double, correction)

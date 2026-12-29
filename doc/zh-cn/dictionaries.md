@@ -110,6 +110,8 @@ Kotomo 不自建词库托管服务器（[ADR-011](decisions.md#adr-011-词库直
 
 输入法服务与设置界面在同一进程内共享单例 `DictionaryStore`。每次词库变更后，`DictionaryStore` 会将已启用的非编译词包 `table.txt` 合并写入 `kotomo_packs.txt`，为已启用的编译词包生成或清理 `kotomo_packs_bin.dict.yaml`，递增词库代号并刷新 `librime` 当前会话，同时在需要重编二进制包时触发 `KotomoService.syncRimeBuild` 交由 `:deploy` 后台进程编译。敏感输入框使用的 `luna_pinyin_simp_private` 方案同样可读取上述词表，但绝不向用户词典写入新记录。
 
+只有输入法的引擎线程负责解包 Rime 共享资源，全部文件写完后才写入本次安装的完成标记。首次检查编译需求时会读取最新设置和词库文件，包含解包期间发生的变更。部署进程先核对完成标记，再准备独立的工作目录，避免改写键盘正在映射的共享词表。
+
 ## 测试覆盖
 
 自动化测试覆盖 `FormatsTest`（读音、编码、四类导入导出格式、对数权重缩放与冲突预览）、`DictionaryStoreTest`（版本控制、回滚、开关与 `pack.json`）、`ProtectionTest`（`KDIC` 加密格式、错误密码、篡改检测与锁定生命周期）、`SourcesTest`（各上游格式转换器）、`DownloadsTest`（本地自签 TLS 服务器模拟摘要核验、重定向拦截、截断与取消）、主机 `librime` 信任分层测试（`DictionaryRimeTest` 及 `KOTOMO_PACKS=1` 全量 `DictionaryPacksTest`）、模拟器端到端测试（`DictionaryKeyboardTest`、`DictionaryDownloadTest`）以及日语参考词典测试集（`JapaneseDictTest`、`JpRefDictTest`、`JapaneseResolverTest`、`PitchAccentTest`、`VocabStoreTest`、`GrammarPatternsTest`）。
