@@ -37,7 +37,12 @@ class KeyboardPerformanceTest {
         check(active?.substringBefore('/') == context.packageName) { "Select the tested Kotomo keyboard first" }
         timingField(Mode.MIXED) { scenario ->
             val animation = ImeAnimation()
-            scenario.onActivity { it.findViewById<EditText>(FieldTestActivity.FIELD_ID).setWindowInsetsAnimationCallback(animation) }
+            scenario.onActivity { activity ->
+                // Insets requests do not count as user activity during the 100 visibility cycles.
+                val field = activity.findViewById<EditText>(FieldTestActivity.FIELD_ID)
+                field.keepScreenOn = true
+                field.setWindowInsetsAnimationCallback(animation)
+            }
             val show = LatencyStats()
             val hide = LatencyStats()
             visibility(scenario, animation, false)
