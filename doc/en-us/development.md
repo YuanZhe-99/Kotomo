@@ -109,7 +109,9 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 
 Many emulator profiles report an attached hardware keyboard by default, which causes Android to hide soft keyboards until `show_ime_with_hard_keyboard` is set to `1`. Emulator runs validate layouts, UI flows, and functional logic; physical devices are required for latency, memory, and on-device AI hardware verification.
 
-With another keyboard selected, run `EngineSessionTest` for native teardown and startup across service instances. `NativeStressTest` replays synthetic Chinese, English and Japanese input on an isolated profile without opening an editor. The instrumentation argument `-e longReplay true` extends the replay to 30 minutes. It reports engine time in microseconds and process PSS in KiB. Use `LatencyTest` separately for key-to-draw timing.
+With another keyboard selected, run `EngineSessionTest` for native teardown and startup across service instances. `NativeStressTest` replays synthetic Chinese, English and Japanese input on an isolated profile without opening an editor. The instrumentation argument `-e longReplay true` extends the replay to 30 minutes. It reports engine time in microseconds and process PSS in KiB. `-e extendedEdits true` also measures long pinyin input, backspace, segment selection and undo with zero and 2,000 learning entries. Use `LatencyTest` for key-to-draw timing and `KeyboardPerformanceTest` for 100 visibility cycles. See [device timing and display handoff](../../tests/device/performance.md) for conditions and commands.
+
+On a dedicated debug profile, `AiDeviceTest` exercises the preview and transfer controls with synthetic input. Use `-e expectNoNano true` on an unsupported emulator. On an unlocked device with AICore, `-e liveNano true` explicitly enables the foreground inference test. It checks the installed models without initiating downloads and reports status without the prompt or response. Inspect linguistic quality separately using the [device checklist](../../tests/device/checklist.md).
 
 ## Release signing
 

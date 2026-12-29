@@ -38,7 +38,7 @@ manager that fills inline.
 
 Tap Clear first. Then type for about a minute in one mode (ordinary words, sentences), tap Refresh and
 write the row down. Repeat for each mode, clearing in between, because the page keeps one series.
-These numbers are read, not judged line by line; the budgets are `PLAN.md` §13.4.
+Use the [device timing procedure](performance.md) to separate time spent in the engine, waiting in the queue and drawing candidates.
 
 | Value on the page | Budget | Chinese | English | Japanese | Mixed |
 |---|---|---|---|---|---|
