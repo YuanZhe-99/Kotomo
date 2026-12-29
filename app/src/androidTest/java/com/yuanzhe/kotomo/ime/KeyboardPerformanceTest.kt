@@ -7,7 +7,6 @@ import android.provider.Settings
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.widget.EditText
-import androidx.annotation.RequiresApi
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -25,7 +24,6 @@ import org.junit.runner.RunWith
 /** T15 measures actual keyboard visibility, process memory and Mixed candidate draws on request. */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 30)
-@RequiresApi(30)
 class KeyboardPerformanceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext

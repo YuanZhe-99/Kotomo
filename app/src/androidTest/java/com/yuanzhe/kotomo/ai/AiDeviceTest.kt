@@ -3,11 +3,14 @@ package com.yuanzhe.kotomo.ai
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.InputType
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -151,7 +154,12 @@ class AiDeviceTest {
                 .putExtra(FieldTestActivity.EXTRA_INPUT_TYPE, InputType.TYPE_CLASS_TEXT)
                 .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
             ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
-                checkNotNull(device.wait(Until.findObject(By.desc("q")), wait))
+                scenario.onActivity { activity ->
+                    val field = activity.findViewById<EditText>(FieldTestActivity.FIELD_ID)
+                    field.requestFocus()
+                    WindowCompat.getInsetsController(activity.window, field).show(WindowInsetsCompat.Type.ime())
+                }
+                check(device.wait(Until.hasObject(By.desc("q")), 15_000L)) { "The test keyboard did not open" }
                 scenario.onActivity { activity ->
                     activity.findViewById<EditText>(FieldTestActivity.FIELD_ID).apply {
                         setText(originalText)
@@ -199,8 +207,14 @@ class AiDeviceTest {
         try {
             runBlocking { store.update { it.copy(ai = it.ai.copy(enabled = true)) } }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                device.waitForIdle()
-                scenario.onActivity { check(it.hasWindowFocus()) }
+                scenario.onActivity { it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+                val deadline = SystemClock.uptimeMillis() + 15_000L
+                var focused = false
+                do {
+                    scenario.onActivity { focused = it.hasWindowFocus() }
+                    if (!focused) SystemClock.sleep(100)
+                } while (!focused && SystemClock.uptimeMillis() < deadline)
+                check(focused) { "The foreground model test needs a focused, unlocked activity" }
                 runBlocking {
                     val failures = mutableListOf<String>()
                     /** Keeps independent probes running if a device lacks a single model or quota. */
