@@ -75,11 +75,15 @@ Tap the expand arrow (`⌄`) at the right end of the candidate bar while composi
 
 ### Shared `中日` Kanji Script Switching
 
-Long-press any candidate carrying the `中日` badge (or any Chinese/Japanese Han candidate) to open the two-row details bar above the keys. Tap **`→ 日`** or **`→ 中`** to convert between Chinese character forms and Japanese Shinjitai (`図書館` ↔ `图书馆`) on the spot.
+Long-press a candidate carrying the `中日` badge to check its Chinese and Japanese meanings. When a different character form is available, tap **`→ 日`** or **`→ 中`** in the candidate details to switch between Chinese characters and Japanese Shinjitai (`図書館` ↔ `图书馆`). Japanese fragments without a dictionary entry or conjugation keep the short details bar above the keys so you can continue typing.
 
 ### Japanese Dictionary, Pitch Accent, Forms, and Patterns
 
-Use **Search settings** to find a page by name. Open **Saved words** to search bookmarked Japanese words by spelling, reading or meaning. Tap a saved word's star to remove it. The list and the keyboard share the same local vocabulary book.
+Use **Search settings** to find a page by name. In **Learning and definitions**, choose which languages you read definitions in, independently of the interface language. Long-press a Chinese, English or Japanese candidate to look up the word offline. Chinese entries can include pinyin, English entries can include pronunciation and forms, and Japanese entries can include kana and pitch. Available details depend on the dictionary. A spelling shared by Chinese and Japanese can have different readings and meanings.
+
+Set the first definition language separately for each input language. You can show the other language too, or turn definitions off for that input language. **Auto** puts your native language first when available. The speaker uses an installed offline voice for the word's language.
+
+Tap the star to save a whole word or the bookmark beside one meaning to save just that sense. In **Saved words**, search by spelling, reading or meaning and filter by language. Tap a word to look it up again, or tap its star or bookmark to remove it. The keyboard and Settings share the same local vocabulary book, including existing Japanese bookmarks.
 
 Long-pressing a Japanese word or conjugable sentence in Japanese or Mixed mode opens the full-height Japanese inspection panel without shifting keyboard height:
 

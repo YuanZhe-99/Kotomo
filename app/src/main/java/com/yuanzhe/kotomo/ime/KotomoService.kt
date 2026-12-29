@@ -99,6 +99,9 @@ import com.yuanzhe.kotomo.R
 import com.yuanzhe.kotomo.dictionary.DictionaryStore
 import com.yuanzhe.kotomo.dictionary.InputWords
 import com.yuanzhe.kotomo.dictionary.JpRefStore
+import com.yuanzhe.kotomo.dictionary.Lang as StudyLang
+import com.yuanzhe.kotomo.dictionary.StudyLexicon
+import com.yuanzhe.kotomo.settings.resolved
 import com.yuanzhe.kotomo.engine.Core
 import com.yuanzhe.kotomo.engine.English
 import com.yuanzhe.kotomo.engine.Lang
@@ -167,7 +170,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private lateinit var content: LinearLayout
     private var emojiPanel: ComposeView? = null
     private var candidatesPanel: ComposeView? = null
-    /** Main thread: the forms panel of a Japanese word or sentence (PLAN §10.1) and what it shows. */
+    /** Main thread: the active word inspection panel, including Japanese forms and patterns. */
     private var formsPanel: ComposeView? = null
     private val formsView = androidx.compose.runtime.mutableStateOf<FormsView?>(null)
     private var currentFormsTarget: Inflection.Target? = null
@@ -1342,8 +1345,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private val shownTags = androidx.compose.runtime.mutableStateOf(emptyList<String>())
 
     /**
-     * Shows candidate [index]'s details in [detailsBar] (a long press on it): its reading, source,
-     * and conflict-free action pills (`→ 日` / `→ 中`, Forget, Forms).
+     * Routes a long press on candidate [index] to offline word inspection or the compact details bar.
+     * Retains the source-specific script and Forget actions alongside the candidate's reading.
      * Notes: main thread, from what the last engine update carried; Mozc POS/forms arrive later.
      */
     private fun showDetails(index: Int, overrideText: String? = null) {
@@ -1430,6 +1433,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             )
             return
         }
+        if (!emoji && !direct && (chinese || mode == Mode.ENGLISH) && text.any(Char::isLetter)) {
+            val lang = if (chinese && text.any { it.code > 0x2fff }) StudyLang.ZH else StudyLang.EN
+            openStudy(lang, text, reading, fallbackState.copy(info = source), index)
+            return
+        }
         detailsBar.show(fallbackState)
         updateHeaderVisibility()
     }
@@ -1437,10 +1445,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /**
      * Shows Mixed-mode details for [text] (reading, source/shared label, and optional `→ 日` / `→ 中`
      * script switch), opening the fused Japanese conjugation/dictionary panel directly for Category A/B
-     * Japanese candidates while keeping [CandidateDetailsBar] for Chinese, English, emoji, and phrases.
+     * Japanese candidates and the offline study panel for single Chinese and English words.
      */
     private fun showMixedDetails(
-        @Suppress("UNUSED_PARAMETER") index: Int,
+        index: Int,
         text: String,
         candidate: SnapshotCandidate?,
         emoji: Boolean = false,
@@ -1501,6 +1509,16 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             JapaneseResolver.isJapaneseCandidate(prelimInfo) &&
             (reading.isNotEmpty() || (candidate?.pieces?.size ?: 0) > 1 || focusPiece != null || candidate?.target == Lang.JAPANESE)
         if (!hasJapaneseCandidate) {
+            if (!emoji && text.any(Char::isLetter) && candidate?.pieces.orEmpty().size <= 1) {
+                val lang = when (candidate?.target) {
+                    Lang.CHINESE -> StudyLang.ZH
+                    Lang.JAPANESE -> StudyLang.JA
+                    Lang.ENGLISH -> StudyLang.EN
+                    null -> if (KanjiScript.isPureHan(text)) StudyLang.ZH else StudyLang.EN
+                }
+                openStudy(lang, text, reading, fallbackState.copy(info = source), index, shared)
+                return
+            }
             detailsBar.show(fallbackState)
             updateHeaderVisibility()
             return
@@ -1618,6 +1636,67 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
     }
 
+    /** Opens word details in the existing panel slot. Index actions require the original word and field. */
+    private fun openStudy(lang: StudyLang, text: String, reading: String, details: CandidateDetailsState, index: Int,
+        shared: Boolean = false, japanesePick: (() -> Unit)? = null) {
+        val segments = segmentPanel != null && panelHost.getChildAt(0) === segmentPanel
+        val expanded = candidatesPanel != null && panelHost.getChildAt(0) === candidatesPanel
+        val serial = fieldSerial
+        val raw = composing.toString()
+        val askedMode = mode
+        val chineseInputAtOpen = chineseInput
+        val actions = listOf(CandidateAction(getString(R.string.preview_insert)) {
+            if (japanesePick != null) {
+                japanesePick()
+            } else if (segments) {
+                val current = mixedFocus?.let { mixedPieces().getOrNull(it) }
+                val surface = if (current == null) mixedSentences().getOrNull(index)?.first
+                    else mixedChoices(current, raw).getOrNull(index)?.first?.text
+                if (surface == text) pickSegment(index)
+            } else if (candidates.getOrNull(index) == text) {
+                if (expanded) showKeyboard()
+                pick(index)
+            }
+        }) + details.actions
+        val guarded = actions.map { action ->
+            CandidateAction(action.label) {
+                if (serial == fieldSerial && mode == askedMode && raw == composing.toString() && chineseInputAtOpen == chineseInput &&
+                    (segments || japanesePick != null || candidates.getOrNull(index) == text)) action.onClick()
+            }
+        }
+        clearDetails()
+        formsView.value = null
+        val vocab = ensureVocabStore()
+        val speaker = ensureSpeaker()
+        speaker.clearNotice()
+        val canSwitch = shared || (lang != StudyLang.EN && kanjiScript?.isSharedJapaneseKanji(text, activeChineseScript()) == true)
+        val panel = ComposeView(this).also { formsPanel = it }
+        panel.setContent {
+            val prefs by store.flow.collectAsState()
+            val canSave = mayPersonalize && vocab?.ready?.collectAsState()?.value == true
+            StudyPanel(lang, text, reading, details.copy(actions = guarded), canSwitch, prefs.study.resolved(), kanjiScript,
+                if (canSave) savedVocabState.value else emptyList(),
+                if (canSave) ({ item -> if (serial == fieldSerial && mayPersonalize) vocab.toggle(item) }) else null,
+                speakerState.value, speaker::speak) {
+                speaker.stop()
+                when {
+                    segments -> restoreSegmentHost()
+                    expanded -> { showKeyboard(); toggleCandidates() }
+                    else -> showKeyboard()
+                }
+            }
+        }
+        attachInspection(panel)
+    }
+
+    /** Replaces the keyboard and bar with one study panel without resizing the input window. */
+    private fun attachInspection(panel: ComposeView) {
+        val barH = barContainer.height.takeIf { it > 0 } ?: resources.getDimensionPixelSize(R.dimen.bar_height)
+        panelHost.removeAllViews()
+        panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboard.height + barH))
+        updateQuickStrip()
+    }
+
     /** Lazily opens the credential-encrypted local vocabulary bookmark store when unlocked. */
     private fun ensureVocabStore(): VocabStore? {
         if (locked) return null
@@ -1633,7 +1712,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         return created
     }
 
-    /** Lazily constructs the Japanese pronunciation speaker and observes its state on the main thread. */
+    /** Shares one offline pronunciation speaker across languages and observes its state on the main thread. */
     private fun ensureSpeaker(): JapaneseSpeaker {
         val existing = japaneseSpeaker
         if (existing != null) return existing
@@ -1648,8 +1727,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     }
 
     /**
-     * Resolves a long-pressed Japanese or Mixed candidate on the engine thread and either opens
-     * [FormsPanel] directly for Category A/B candidates or falls back to [fallback] on [detailsBar].
+     * Resolves a long-pressed Japanese or Mixed candidate on the engine thread. Words with Mozc or
+     * Japanese reference matches use [FormsPanel]. A bilingual-only match opens [StudyPanel].
+     * Unknown fragments keep the keys available under [fallback].
      */
     private fun resolveAndOpenJapanese(
         token: Int,
@@ -1692,6 +1772,24 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 } else {
                     detailsBar.show(fallback)
                     updateHeaderVisibility()
+                    if (info.segments.size == 1 && info.text.any(Char::isLetter) && !info.isEmoji) {
+                        // Mozc can return an entire phrase as one segment. Only replace the keys for a real entry.
+                        val targets = settings.study.languages(StudyLang.JA).map { it.code }
+                        if (targets.isEmpty()) return@post
+                        lifecycleScope.launch {
+                            val found = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    StudyLexicon.lookup(applicationContext, StudyLang.JA.code, info.text, normalizedReading)
+                                        .any { it.target in targets }
+                                }.getOrDefault(false)
+                            }
+                            if (!found || token != detailsToken) return@launch
+                            openStudy(StudyLang.JA, info.text, normalizedReading,
+                                fallback.copy(info = getString(R.string.source_japanese)), index = -1) {
+                                onPick(info.text, normalizedReading)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1850,14 +1948,17 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     ) {
         clearDetails()
         updateAiExplainVisibility()
-        ensureVocabStore()
+        val vocab = ensureVocabStore()
         ensureSpeaker().clearNotice()
-        val barH = barContainer.height.takeIf { it > 0 } ?: resources.getDimensionPixelSize(R.dimen.bar_height)
-        val height = keyboard.height + barH
-        val panel = formsPanel ?: ComposeView(this).also { view ->
+        val panel = (formsPanel ?: ComposeView(this)).also { view ->
             formsPanel = view
             view.setContent {
+                val prefs by store.flow.collectAsState()
                 FormsPanel(
+                    study = prefs.study.resolved(),
+                    script = kanjiScript,
+                    canSave = mayPersonalize && vocab?.ready?.collectAsState()?.value == true,
+                    speakChinese = { text -> ensureSpeaker().speak(text, if (prefs.study.traditional) java.util.Locale.TAIWAN else java.util.Locale.CHINA) },
                     view = formsView,
                     patterns = grammarPatternsState,
                     savedVocab = savedVocabState,
@@ -1877,7 +1978,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                         formsSwitchChineseAction?.invoke()
                     },
                     onToggleBookmark = { item ->
-                        ensureVocabStore()?.toggle(item)
+                        if (mayPersonalize) vocab?.toggle(item)
                     },
                     onSpeak = { kana ->
                         ensureSpeaker().speak(kana)
@@ -1900,9 +2001,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         formsPickAction = onPick
         formsSwitchChineseAction = onSwitchChinese
         formsView.value = FormsView(resolved)
-        panelHost.removeAllViews()
-        panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
-        updateQuickStrip()
+        attachInspection(panel)
     }
 
     /** Enriches a segment [target] with dictionary & pitch metadata on the engine thread and opens [FormsPanel]. */
@@ -2013,6 +2112,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private fun restoreSegmentHost() {
         japaneseSpeaker?.stop()
         formsView.value = null
+        formsPanel = null
         val panel = segmentPanel ?: return showKeyboard()
         if (panelHost.getChildAt(0) !== panel) {
             panelHost.removeAllViews()
@@ -5119,6 +5219,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         popupOverlayActive = false
         japaneseSpeaker?.stop()
         formsView.value = null
+        formsPanel = null
+        formsPickAction = null
+        formsSwitchChineseAction = null
         clearDetails()
         voicePanel = null
         voiceFieldSerial = -1

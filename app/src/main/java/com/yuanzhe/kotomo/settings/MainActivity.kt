@@ -343,35 +343,6 @@ private fun SettingsSearch(query: String, change: (String) -> Unit) {
         } }})
 }
 
-/** Shows the same saved readings and glosses as the star in the Japanese inspector. */
-@Composable
-private fun VocabularyPage() {
-    val context = LocalContext.current
-    val store = remember { com.yuanzhe.kotomo.ime.VocabStore.get(context) }
-    val saved by store.items.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    var limit by remember(query) { mutableStateOf(50) }
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.dict_search)) })
-    val matches = remember(saved, query) { saved.filter { it.lemma.contains(query) || it.reading.contains(query) || it.zhSummary.contains(query, true) } }
-    Section(null) {
-        if (matches.isEmpty()) Inset { Note(stringResource(R.string.vocabulary_note)) }
-        matches.take(limit).forEachIndexed { index, item ->
-            if (index > 0) RowDivider()
-            Row(Modifier.fillMaxWidth().padding(horizontal = dimensionResource(R.dimen.settings_card_pad), vertical = dimensionResource(R.dimen.settings_group_gap)),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(item.lemma, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Note(listOf(item.reading, item.pos, item.zhSummary).filter(String::isNotBlank).joinToString(" · "))
-                }
-                IconButton(onClick = { store.remove(item.lemma, item.reading) }) {
-                    Icon(painterResource(R.drawable.ic_dict_bookmark), stringResource(R.string.jp_dict_bookmark_remove), tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-        if (matches.size > limit) androidx.compose.material3.TextButton(onClick = { limit += 50 }) { Text(stringResource(R.string.vocabulary_more)) }
-    }
-}
-
 /**
  * Draws the setup card: the two setup steps until Kotomo is enabled and selected, then the
  * "Kotomo is on" note; below either, the fields to try typing.

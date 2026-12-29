@@ -292,7 +292,8 @@
     <string name="use_rime_ice">現代漢語常用與流行詞（已編入內建詞庫，亦可下載擴充詞庫）、技術英文，以及 THUOCL 詞庫的單字讀音</string>
     <string name="use_thuocl">中文領域詞表（IT、醫學、法律、財經等）</string>
     <string name="page_vocabulary">生詞本</string>
-    <string name="vocabulary_note">長按日文候選詞，點選星號即可收藏到這裡。</string>
+    <string name="vocabulary_note">長按候選詞，點選星號即可收藏到這裡。</string>
+    <string name="vocabulary_search">搜尋詞語、讀音或釋義</string>
     <string name="vocabulary_more">顯示更多</string>
     <string name="settings_search">搜尋設定</string>
     <string name="note_download">經你同意後從發行者下載和更新，在本機轉換。</string>

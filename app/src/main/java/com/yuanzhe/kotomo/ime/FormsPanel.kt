@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yuanzhe.kotomo.R
+import com.yuanzhe.kotomo.dictionary.Lang
+import com.yuanzhe.kotomo.settings.StudySettings
 import com.yuanzhe.kotomo.ime.GrammarPatterns.JlptLevel
 import com.yuanzhe.kotomo.ime.Inflection.ConjugationForm
 import com.yuanzhe.kotomo.ime.Inflection.Form
@@ -245,6 +247,10 @@ fun FormsPanel(
     onSpeak: (kana: String) -> Unit,
     onClearSpeakerNotice: () -> Unit,
     onBack: () -> Unit,
+    study: StudySettings = StudySettings(),
+    script: KanjiScript? = null,
+    canSave: Boolean = true,
+    speakChinese: (String) -> Unit = {},
 ) {
     val current = view.value ?: return
     val resolved = current.resolved
@@ -311,6 +317,8 @@ fun FormsPanel(
                         if (!(activeTab == PanelTab.PATTERNS && selectedPattern != null)) {
                             SharedWordHeader(
                                 conjugable = conjugable,
+                                study = study,
+                                script = script,
                                 inkColor = inkColor,
                                 secondaryColor = secondaryColor,
                                 fnColor = fnColor,
@@ -369,13 +377,17 @@ fun FormsPanel(
             PanelTab.DICTIONARY -> {
                 DictionaryDetailView(
                     resolved = resolved,
+                    study = study,
+                    script = script,
+                    canSave = canSave,
+                    speakChinese = speakChinese,
+                    onPick = onPick,
                     activeConjugationText = activeDisplayCell?.primary?.text,
                     activeConjugationReading = activeDisplayCell?.primary?.reading,
                     dictLookup = dictLookup,
                     canExplainWithAi = canExplainWithAi.value,
-                    savedVocab = savedVocab.value,
+                    savedVocab = if (canSave) savedVocab.value else emptyList(),
                     speakerState = speakerState.value,
-                    keyColor = keyColor,
                     fnColor = fnColor,
                     inkColor = inkColor,
                     secondaryColor = secondaryColor,
@@ -404,9 +416,12 @@ fun FormsPanel(
     }
 }
 
+/** Shows the active word and reading with a short gloss in the preferred target language. */
 @Composable
 private fun SharedWordHeader(
     conjugable: JapaneseResolver.ResolvedPanel.Conjugation,
+    study: StudySettings,
+    script: KanjiScript?,
     inkColor: Color,
     secondaryColor: Color,
     fnColor: Color,
@@ -415,7 +430,6 @@ private fun SharedWordHeader(
     onSwitchChinese: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val word = conjugable.target.word
     val closeSize = dimensionResource(R.dimen.jp_icon_circle)
     val closeDesc = stringResource(R.string.candidate_details_close)
 
@@ -482,7 +496,7 @@ private fun SharedWordHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (conjugable.headerReading.isNotEmpty()) {
+            if (study.readings && conjugable.headerReading.isNotEmpty()) {
                 PitchAccentText(
                     kana = conjugable.headerReading,
                     pitches = conjugable.pitches,
@@ -491,9 +505,14 @@ private fun SharedWordHeader(
                     contourHeight = 6.dp,
                 )
             }
-            if (conjugable.summaryZh.isNotEmpty()) {
+            val summary = when (study.languages(Lang.JA).firstOrNull()) {
+                Lang.ZH -> conjugable.dictEntry?.summaryZh(conjugable.headerReading)?.let { script?.gloss(it, study.traditional) ?: it }.orEmpty()
+                Lang.EN -> conjugable.dictEntry?.summaryEn(conjugable.headerReading).orEmpty()
+                else -> ""
+            }
+            if (summary.isNotEmpty()) {
                 Text(
-                    text = conjugable.summaryZh,
+                    text = summary,
                     fontSize = 12.sp,
                     color = secondaryColor,
                     maxLines = 1,
@@ -1114,17 +1133,22 @@ private fun GrammarPatternsBody(
     }
 }
 
+/** Preserves reading, form, pitch and script actions while presenting independently sourced meanings. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DictionaryDetailView(
     resolved: JapaneseResolver.ResolvedPanel,
+    study: StudySettings,
+    script: KanjiScript?,
+    canSave: Boolean,
+    speakChinese: (String) -> Unit,
+    onPick: (String, String) -> Unit,
     activeConjugationText: String? = null,
     activeConjugationReading: String? = null,
     dictLookup: (surface: String, reading: String) -> List<JapaneseDict.LayeredEntry> = { _, _ -> emptyList() },
     canExplainWithAi: Boolean = false,
     savedVocab: List<VocabItem>,
     speakerState: JapaneseSpeaker.State,
-    keyColor: Color,
     fnColor: Color,
     inkColor: Color,
     secondaryColor: Color,
@@ -1144,7 +1168,6 @@ private fun DictionaryDetailView(
     val posBadge: PosBadge
     val transitivity: Transitivity?
     val baseEntry: JapaneseDict.Entry?
-    val baseSummaryZh: String
     val chineseSwitch: String?
 
     when (resolved) {
@@ -1155,7 +1178,6 @@ private fun DictionaryDetailView(
             posBadge = resolved.posBadge
             transitivity = resolved.transitivity
             baseEntry = resolved.dictEntry
-            baseSummaryZh = resolved.summaryZh
             chineseSwitch = resolved.chineseSwitch
         }
         is JapaneseResolver.ResolvedPanel.Dictionary -> {
@@ -1165,7 +1187,6 @@ private fun DictionaryDetailView(
             posBadge = resolved.posBadge
             transitivity = resolved.transitivity
             baseEntry = resolved.dictEntry
-            baseSummaryZh = resolved.summaryZh
             chineseSwitch = resolved.chineseSwitch
         }
     }
@@ -1221,11 +1242,6 @@ private fun DictionaryDetailView(
     } else {
         JapaneseDict.JapaneseDictStack.preferredReading(activeHits, defaultReading)?.pitches.orEmpty()
     }
-    val summaryZh = if (queryVariant == 0) {
-        baseSummaryZh
-    } else {
-        JapaneseDict.JapaneseDictStack.bestSummary(activeHits, defaultReading)
-    }
 
     val readings = remember(activeHits) {
         val byHira = LinkedHashMap<String, JapaneseDict.Reading>()
@@ -1253,15 +1269,15 @@ private fun DictionaryDetailView(
     }
     val activeKana = activeReadingObj?.kana ?: selectedKana
     val activePitches = activeReadingObj?.pitches?.takeIf { it.isNotEmpty() } ?: defaultPitches
-    val showSourceHeaders = remember(activeHits) {
-        activeHits.size > 1 || activeHits.any { !it.builtIn }
-    }
-    val senseSections = remember(activeHits, activeKana) {
-        activeHits.mapNotNull { hit ->
-            val filtered = hit.entry.sensesFor(activeKana).filter { it.zh.isNotEmpty() || it.en.isNotEmpty() }
-            // A reading-specific sense should stay visible even in a short inspection panel.
-            if (filtered.isEmpty()) null else hit to filtered.sortedBy { it.readings.isEmpty() }
-        }
+    val lines = studyResults(Lang.JA, lemma, activeKana, study, script, activeHits)
+    val shared = remember(lemma, script) { script?.isSharedJapaneseKanji(lemma, com.yuanzhe.kotomo.settings.ChineseScript.SIMPLIFIED) == true }
+    var chinese by remember(lemma) { mutableStateOf(false) }
+    if (chinese) {
+        val back = CandidateAction(stringResource(R.string.segment_lang_ja)) { chinese = false }
+        StudyPanel(Lang.ZH, lemma, "", CandidateDetailsState(stringResource(R.string.source_chinese), listOf(back)), false,
+            study, script, savedVocab, if (canSave) onToggleBookmark else null, speakerState,
+            { text, _ -> speakChinese(text) }, { chinese = false })
+        return
     }
 
     val posText = stringResource(posBadge.labelRes)
@@ -1269,8 +1285,7 @@ private fun DictionaryDetailView(
     val posFullText = if (transText != null) "$posText・$transText" else posText
 
     val isBookmarked = remember(savedVocab, lemma, activeKana) {
-        val hira = JapaneseDict.toHiragana(activeKana)
-        savedVocab.any { it.lemma == lemma && JapaneseDict.toHiragana(it.reading) == hira }
+        savedVocab.any { it.matches(lemma, activeKana, "ja") }
     }
 
     val circleSize = dimensionResource(R.dimen.jp_icon_circle)
@@ -1333,7 +1348,7 @@ private fun DictionaryDetailView(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (activeKana.isNotEmpty()) {
+                    if (study.readings && activeKana.isNotEmpty()) {
                         PitchAccentText(
                             kana = activeKana,
                             pitches = activePitches,
@@ -1349,11 +1364,12 @@ private fun DictionaryDetailView(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (alternateQuery != null || (chineseSwitch != null && queryVariant == 0)) {
+                if (alternateQuery != null || shared || (chineseSwitch != null && queryVariant == 0)) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        if (shared) StudyChip(stringResource(R.string.segment_lang_zh)) { chinese = true }
                         if (alternateQuery != null) {
                             listOf(
                                 0 to stringResource(R.string.jp_dict_query_base, baseLemma),
@@ -1403,33 +1419,32 @@ private fun DictionaryDetailView(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleIconButton(
+                if (canSave && lines != null) CircleIconButton(
                     size = circleSize,
                     bgColor = if (isBookmarked) accentBg else fnColor,
-                    iconRes = if (isBookmarked) R.drawable.ic_dict_bookmark else R.drawable.ic_dict_bookmark_outline,
+                    iconRes = if (isBookmarked) R.drawable.study_star_filled else R.drawable.art_star,
                     iconTint = if (isBookmarked) accentSolid else inkColor,
                     contentDesc = stringResource(
                         if (isBookmarked) R.string.jp_dict_bookmark_remove else R.string.jp_dict_bookmark_add,
                     ),
                     onClick = {
-                        onToggleBookmark(
-                            VocabItem(
-                                lemma = lemma,
-                                reading = activeKana,
-                                pos = posText,
-                                zhSummary = entry?.summaryZh(activeKana)?.ifEmpty { summaryZh } ?: summaryZh,
-                            ),
-                        )
+                        onToggleBookmark(savedWord(Lang.JA, lemma, activeKana, posText, lines))
                     },
                 )
                 CircleIconButton(
                     size = circleSize,
                     bgColor = if (speakerState.active) accentBg else fnColor,
-                    iconRes = R.drawable.ic_dict_speaker,
+                    iconRes = R.drawable.art_audio,
                     iconTint = if (speakerState.active) accentFg else inkColor,
                     contentDesc = stringResource(R.string.jp_dict_speak),
                     onClick = { onSpeak(activeKana.ifEmpty { lemma }) },
                 )
+                CircleIconButton(circleSize, accentBg, R.drawable.art_enter, accentFg, stringResource(R.string.preview_insert)) {
+                    val target = (resolved as? JapaneseResolver.ResolvedPanel.Conjugation)?.target
+                    val text = if (target == null) lemma else target.prefix +
+                        (if (queryVariant == 1) lemma else target.currentSurface) + target.suffix
+                    onPick(text, activeKana)
+                }
                 CircleIconButton(
                     size = circleSize,
                     bgColor = fnColor,
@@ -1458,7 +1473,7 @@ private fun DictionaryDetailView(
             }
         }
 
-        if (readings.size > 1) {
+        if (study.readings && readings.size > 1) {
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1493,92 +1508,7 @@ private fun DictionaryDetailView(
 
         HorizontalHairline(secondaryColor)
 
-        if (senseSections.isEmpty()) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.jp_dict_senses_empty),
-                        fontSize = 13.sp,
-                        color = secondaryColor,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = stringResource(R.string.jp_dict_install_hint),
-                        fontSize = 11.sp,
-                        color = secondaryColor.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(dimensionResource(R.dimen.settings_preview_radius))).background(keyColor),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                senseSections.forEachIndexed { hitIdx, (hit, sectionSenses) ->
-                    if (showSourceHeaders && hit.sourceTitle.isNotEmpty()) {
-                        item(key = "hdr-$hitIdx-${hit.sourceId}") {
-                            BadgePill(
-                                text = hit.sourceTitle,
-                                bgColor = fnColor,
-                                fgColor = secondaryColor,
-                            )
-                        }
-                    }
-                    itemsIndexed(
-                        sectionSenses,
-                        key = { idx, _ -> "s-$hitIdx-$idx-${hit.sourceId}" },
-                    ) { idx, sense ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = (idx + 1).toString(),
-                                modifier = Modifier.clip(CircleShape).background(accentBg).padding(horizontal = 7.dp, vertical = 2.dp),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = accentFg,
-                            )
-                            Column(
-                                Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                if (sense.zh.isNotEmpty()) {
-                                    Text(
-                                        text = sense.zh,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = inkColor,
-                                    )
-                                }
-                                if (sense.en.isNotEmpty()) {
-                                    val primaryEn = sense.zh.isEmpty()
-                                    Text(
-                                        text = sense.en,
-                                        fontSize = if (primaryEn) 14.sp else 12.sp,
-                                        fontWeight = if (primaryEn) FontWeight.Medium else FontWeight.Normal,
-                                        color = if (primaryEn) inkColor else secondaryColor,
-                                        modifier = if (primaryEn) Modifier else Modifier.padding(start = 6.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        StudyMeanings(Lang.JA, lemma, activeKana, lines, study, savedVocab, if (canSave) onToggleBookmark else null)
     }
 }
 
@@ -1642,8 +1572,9 @@ private fun BadgePill(
     }
 }
 
+/** Draws a labeled action in the word panel with the keyboard's current foreground and fill. */
 @Composable
-private fun CircleIconButton(
+internal fun CircleIconButton(
     size: Dp,
     bgColor: Color,
     iconRes: Int,

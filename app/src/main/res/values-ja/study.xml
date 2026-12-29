@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="study_native">母語</string>
+    <string name="study_native_note">下で別の順序を選ばない限り、この言語の語義を優先します。システムに合わせる場合は端末の言語を使用します。</string>
+    <string name="study_auto">自動</string>
+    <string name="study_name">固有名詞</string>
+    <string name="study_pronoun">代名詞</string>
+    <string name="study_preposition">前置詞</string>
+    <string name="study_numeral">数詞</string>
+    <string name="study_determiner">限定詞</string>
+    <string name="study_languages">語義の表示言語</string>
+    <string name="study_languages_note">1 つ以上の言語を選んでください。表示できる言語は辞書によって異なります。</string>
+    <string name="study_instructions">候補を長押しするとオフラインで意味を調べられます。星をタップすると単語帳に追加されます。</string>
+    <string name="study_empty">選択した言語の語義がオフライン辞書にありません。</string>
+    <string name="study_disabled">この言語の単語の語義は「学習と語義」でオフになっています。</string>
+    <string name="study_forms">その他の語形</string>
+    <string name="study_primary">%1$sの単語で優先する言語</string>
+    <string name="study_secondary">%1$sも表示</string>
+    <string name="study_script">中国語の語義の字体</string>
+    <string name="study_readings">発音</string>
+    <string name="study_readings_note">単語の詳細にピンイン、発音記号、かなを表示します。</string>
+    <string name="study_examples">例文</string>
+    <string name="study_examples_note">例文やその訳がある場合に表示します。</string>
+    <string name="study_voice_missing">この言語のオフライン音声は利用できません。</string>
+    <string name="study_save_sense">この語義を保存</string>
+    <string name="study_remove_sense">この語義の保存を解除</string>
+    <string name="study_reopen">もう一度調べる</string>
+</resources>

@@ -1,6 +1,6 @@
 # 设置与存储格式
 
-用户在 Kotomo 设置应用中调整的首选项统一存放在应用凭据保护存储目录下的 Preferences DataStore 文件 `files/datastore/settings.preferences_pb` 中。结构更复杂的个性化数据（键盘主题、Emoji 字体样式、键盘自动记忆、日语生词本与混合模式已学习读法）则存放在下文定义的带版本号 JSON 文件或 Keystore 加密容器文件中。
+用户在 Kotomo 设置应用中调整的首选项统一存放在应用凭据保护存储目录下的 Preferences DataStore 文件 `files/datastore/settings.preferences_pb` 中。键盘主题、Emoji 字体样式、键盘自动记忆、中英日三语生词及义项收藏、混合模式已学习读法则存放在下文定义的带版本号 JSON 文件或 Keystore 加密容器文件中。
 
 ## 读写机制
 
@@ -56,6 +56,10 @@
 | `layout.number_row`, `layout.mirrored`, `layout.floating` | boolean | `false`, `false`, `false` | 顶部独立数字行、功能键左右镜像、可自由拖动的悬浮键盘 |
 | `keys.gap_dp`, `keys.text_percent` | int `2..12`, `80..140` | `6`, `100` | 按键间距（`dp`）与按键字符字号比例 |
 | `theme.expressive`, `keys.preview` | boolean, boolean | `true`, `true` | Expressive 设置与键帽样式，以及按下按键时的字符气泡。外观预览复用实际键位布局，配色相互独立。 |
+| `theme.appearance` | int `0..2` | `0` | 设置和写作助手的明暗模式。`0` 跟随系统，`1` 为浅色，`2` 为深色。键盘主题保留独立配色。 |
+| `study.native` | string | `system` | 首选释义语言。默认跟随设备语言，与应用界面语言无关。也可指定为 `zh`、`en` 或 `ja`。 |
+| `study.zh`、`study.en`、`study.ja` | string | 未设置 | 按显示顺序记录另外一种或两种语言，以逗号分隔。空字符串表示关闭该输入语言的释义，移除该项可恢复自动排序。 |
+| `study.readings`、`study.examples`、`study.traditional` | boolean | `true`、`true`、`false` | 显示读音、显示例句，以及用繁体字显示中文释义。 |
 | `keys.long_press_symbols`, `keys.corner_hints`, `keys.long_press_custom` | boolean, boolean, string | `true`, `true`, `""` | 长按输入次级符号、按键角标提示及自定义 `字母=符号串` 映射 |
 | `keys.shift_separator` | boolean | `true` | 小写拼音组合期间将 Shift 键临时切换为音节分隔符 `'`（`分词`） |
 | `keys.backspace_restores_commit` | boolean | `false` | 混合模式整句上屏后紧接着按退格键可撤回上屏并恢复带分段锁定的组合串 |
@@ -127,15 +131,15 @@
 
 该文件仅记录宿主包名与枚举状态，绝不保存任何输入文字；在敏感输入框、直输框与无痕模式下停止写入按应用记录与 Emoji 历史。
 
-## 日语生词本文件（`vocab.json`）
+## 生词本文件（`vocab.json`）
 
-在内置日语词典面板中加星收藏的日语单词保存在 `files/keyboard/vocab.json`（`ime/VocabStore.kt`），在独立后台单线程上原子写入：
+收藏保存在 `files/keyboard/vocab.json`（`ime/VocabStore.kt`），由独立后台线程原子写入。没有 `language` 字段的词条按日语处理。编辑时保留未知字段，除整个词条外还可单独收藏某个义项。
 
 | 键名 | 类型 | 含义 |
 |---|---|---|
 | `format_version` | int | 格式版本（`1`） |
 | `updated_utc_ms` | long | UTC 毫秒写入时间戳 |
-| `items` | list | 按收藏时间倒序排列的词条列表（`lemma`、`reading`、`pos`、`zh_summary`、`saved_utc_ms`） |
+| `items` | list | 按收藏时间倒序排列，包含 `lemma`、`reading`、`pos`、`language`、`saved_utc_ms` 和 `zh_summary`、`en_summary` 或 `ja_summary` 中的释义摘要。单独收藏的义项可另含 `sense_target`、`sense_gloss`、`source`、`example` 和 `translation`。 |
 
 ## 混合模式已学习读法文件（`learned.json` / `learned.kenc`）
 

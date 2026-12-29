@@ -56,6 +56,9 @@ class KanjiScript private constructor(
         }
     }
 
+    /** Converts a Chinese gloss or sentence without applying Japanese glyph rules to mixed text. */
+    fun gloss(text: String, traditional: Boolean): String = if (traditional) s2t.convert(text) else t2s.convert(text)
+
     /**
      * Converts a pure-Han Chinese word [text] into Japanese Shinjitai, or returns null when [text]
      * is not pure Han or has the exact same form in Japanese.

@@ -308,7 +308,8 @@
     <string name="use_rime_ice">Modern Chinese vocabulary (compiled into the built-in dictionary and downloadable as updates), technical English, and THUOCL character readings</string>
     <string name="use_thuocl">Chinese domain word lists (IT, medicine, law, finance and more)</string>
     <string name="page_vocabulary">Saved words</string>
-    <string name="vocabulary_note">Long-press a Japanese candidate and tap the star to save it here.</string>
+    <string name="vocabulary_note">Long-press a candidate and tap the star to save it here.</string>
+    <string name="vocabulary_search">Search words, readings or meanings</string>
     <string name="vocabulary_more">Show more</string>
     <string name="settings_search">Search settings</string>
     <string name="note_download">Downloaded and updated from the publisher with your approval and converted on this device.</string>

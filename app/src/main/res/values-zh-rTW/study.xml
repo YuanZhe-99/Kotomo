@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="study_native">母語</string>
+    <string name="study_native_note">預設優先顯示母語釋義，也可在下方分別調整順序。跟隨系統時以裝置語言為準。</string>
+    <string name="study_auto">自動</string>
+    <string name="study_name">專有名詞</string>
+    <string name="study_pronoun">代名詞</string>
+    <string name="study_preposition">介系詞</string>
+    <string name="study_numeral">數詞</string>
+    <string name="study_determiner">限定詞</string>
+    <string name="study_languages">釋義語言</string>
+    <string name="study_languages_note">可選擇一種或多種語言。能顯示哪些譯文取決於字典收錄的內容。</string>
+    <string name="study_instructions">長按候選詞即可離線查詢，點選星號可將詞語加入生詞本。</string>
+    <string name="study_empty">離線字典中暫無所選語言的釋義。</string>
+    <string name="study_disabled">已在「學習與釋義」中關閉此語言的詞條釋義。</string>
+    <string name="study_forms">其他詞形</string>
+    <string name="study_primary">%1$s詞條 · 優先顯示的釋義語言</string>
+    <string name="study_secondary">同時顯示%1$s釋義</string>
+    <string name="study_script">中文釋義字形</string>
+    <string name="study_readings">讀音</string>
+    <string name="study_readings_note">在詞條詳情中顯示拼音、音標和假名。</string>
+    <string name="study_examples">例句</string>
+    <string name="study_examples_note">有例句和譯文時一併顯示。</string>
+    <string name="study_voice_missing">此語言沒有可用的離線語音。</string>
+    <string name="study_save_sense">收藏這條釋義</string>
+    <string name="study_remove_sense">取消收藏這條釋義</string>
+    <string name="study_reopen">重新查詢</string>
+</resources>

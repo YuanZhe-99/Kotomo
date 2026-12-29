@@ -18,7 +18,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Lazy Japanese pronunciation reader backed by Android's offline-capable [TextToSpeech] engine.
+ * Lazy pronunciation reader using only installed, offline voices for Japanese, Chinese and English.
  *
  * Notes:
  * - Instantiates [TextToSpeech] lazily on first [speak] request so keyboard startup pays zero cost.
@@ -41,8 +41,9 @@ class JapaneseSpeaker(private val context: Context) {
     private var initializing = false
     private var ready = false
     private var unavailable = false
-    private var pendingKana: String? = null
-    private var activeKana: String? = null
+    private var pending: Pair<String, Locale>? = null
+    private var active: Pair<String, Locale>? = null
+    @Volatile private var activeId: String? = null
     private var focusRequest: AudioFocusRequest? = null
     private val nextId = AtomicLong(0L)
 
@@ -54,18 +55,19 @@ class JapaneseSpeaker(private val context: Context) {
     }
 
     /**
-     * Pronounces [kana] in Japanese (`ja-JP`). Repeated taps while the same [kana] is speaking stop
+     * Pronounces a Japanese reading or a Chinese or English word. Tapping the active word again stops
      * playback instead of queuing duplicate speech; switching to a different reading flushes and
      * speaks immediately.
      */
-    fun speak(kana: String) {
+    fun speak(kana: String, locale: Locale = Locale.JAPAN) {
         val text = kana.trim()
         if (text.isEmpty()) return
-
-        if (_state.value.active && activeKana == text) {
+        val request = text to locale
+        if (_state.value.active && (active == request || pending == request)) {
             stop()
             return
         }
+        if (_state.value.active) stop()
 
         if (isMediaMuted()) {
             _state.value = State(active = false, noticeResId = R.string.jp_dict_tts_muted)
@@ -73,31 +75,32 @@ class JapaneseSpeaker(private val context: Context) {
         }
 
         if (unavailable) {
-            _state.value = State(active = false, noticeResId = R.string.jp_dict_tts_unavailable)
+            _state.value = State(noticeResId = R.string.study_voice_missing)
             return
         }
 
         if (tts == null && !initializing) {
             initializing = true
-            pendingKana = text
+            pending = request
             _state.value = State(active = true, noticeResId = null)
             startEngine()
             return
         }
 
         if (!ready) {
-            pendingKana = text
+            pending = request
             _state.value = State(active = true, noticeResId = null)
             return
         }
 
-        performSpeak(text)
+        performSpeak(request)
     }
 
     /** Stops ongoing speech and abandons transient audio focus. */
     fun stop() {
-        pendingKana = null
-        activeKana = null
+        pending = null
+        active = null
+        activeId = null
         runCatching { tts?.stop() }
         abandonFocus()
         _state.value = State(active = false, noticeResId = null)
@@ -112,6 +115,7 @@ class JapaneseSpeaker(private val context: Context) {
         tts = null
     }
 
+    /** Connects to Android speech services on the first explicit request. */
     private fun startEngine() {
         val created = runCatching {
             TextToSpeech(context.applicationContext) { status ->
@@ -121,32 +125,24 @@ class JapaneseSpeaker(private val context: Context) {
         if (created == null) {
             initializing = false
             unavailable = true
-            pendingKana = null
-            _state.value = State(active = false, noticeResId = R.string.jp_dict_tts_unavailable)
+            pending = null
+            _state.value = State(noticeResId = R.string.study_voice_missing)
         } else {
             tts = created
         }
     }
 
+    /** Plays the pending request only if the panel has not already canceled it. */
     private fun onInit(status: Int) {
         initializing = false
         val engine = tts
         if (status != TextToSpeech.SUCCESS || engine == null) {
             unavailable = true
-            pendingKana = null
-            _state.value = State(active = false, noticeResId = R.string.jp_dict_tts_unavailable)
+            pending = null
+            _state.value = State(noticeResId = R.string.study_voice_missing)
             return
         }
 
-        val langStatus = runCatching { engine.setLanguage(Locale.JAPAN) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-        if (langStatus == TextToSpeech.LANG_MISSING_DATA || langStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-            unavailable = true
-            pendingKana = null
-            _state.value = State(active = false, noticeResId = R.string.jp_dict_tts_unavailable)
-            return
-        }
-
-        selectBestJapaneseVoice(engine)
         runCatching {
             engine.setAudioAttributes(
                 AudioAttributes.Builder()
@@ -157,11 +153,14 @@ class JapaneseSpeaker(private val context: Context) {
         }
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
+                if (utteranceId == null || utteranceId != activeId) return
                 _state.value = State(active = true, noticeResId = null)
             }
 
             override fun onDone(utteranceId: String?) {
-                activeKana = null
+                if (utteranceId == null || utteranceId != activeId) return
+                activeId = null
+                active = null
                 abandonFocus()
                 _state.value = State(active = false, noticeResId = null)
             }
@@ -172,55 +171,64 @@ class JapaneseSpeaker(private val context: Context) {
             }
 
             override fun onError(utteranceId: String?, errorCode: Int) {
-                activeKana = null
+                if (utteranceId == null || utteranceId != activeId) return
+                activeId = null
+                active = null
                 abandonFocus()
-                _state.value = State(active = false, noticeResId = R.string.jp_dict_tts_unavailable)
+                _state.value = State(noticeResId = R.string.study_voice_missing)
             }
         })
 
         ready = true
-        val queued = pendingKana
-        pendingKana = null
-        if (!queued.isNullOrEmpty()) {
+        val queued = pending
+        pending = null
+        if (queued != null) {
             performSpeak(queued)
         } else {
             _state.value = State(active = false, noticeResId = null)
         }
     }
 
-    private fun performSpeak(kana: String) {
+    /** Refuses playback before passing any text to a speech engine lacking an installed local voice. */
+    private fun performSpeak(request: Pair<String, Locale>) {
         val engine = tts ?: return
+        if (!selectOfflineVoice(engine, request.second)) {
+            _state.value = State(noticeResId = R.string.study_voice_missing)
+            return
+        }
         requestFocus()
-        val id = "kotomo-jp-${nextId.incrementAndGet()}"
+        val id = "kotomo-study-${nextId.incrementAndGet()}"
         val params = Bundle().apply {
             putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
         }
-        activeKana = kana
+        activeId = id
+        active = request
         _state.value = State(active = true, noticeResId = null)
         val result = runCatching {
-            engine.speak(kana, TextToSpeech.QUEUE_FLUSH, params, id)
+            engine.speak(request.first, TextToSpeech.QUEUE_FLUSH, params, id)
         }.getOrDefault(TextToSpeech.ERROR)
         if (result == TextToSpeech.ERROR) {
-            activeKana = null
+            activeId = null
+            active = null
             abandonFocus()
-            _state.value = State(active = false, noticeResId = R.string.jp_dict_tts_unavailable)
+            _state.value = State(noticeResId = R.string.study_voice_missing)
         }
     }
 
-    private fun selectBestJapaneseVoice(engine: TextToSpeech) {
-        val voices = runCatching { engine.voices }.getOrNull() ?: return
+    /** Prefers an exact region match and never falls back to a network or uninstalled voice. */
+    private fun selectOfflineVoice(engine: TextToSpeech, locale: Locale): Boolean {
+        val voices = runCatching { engine.voices }.getOrNull() ?: return false
         val best = voices
             .asSequence()
-            .filter { it.locale?.language == "ja" }
+            .filter { it.locale?.language == locale.language && !it.isNetworkConnectionRequired &&
+                it.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) != true }
             .sortedWith(
-                compareBy<Voice> { it.isNetworkConnectionRequired }
+                compareByDescending<Voice> { it.locale == locale }
                     .thenByDescending { it.quality }
                     .thenBy { it.latency },
             )
-            .firstOrNull()
-        if (best != null) {
-            runCatching { engine.voice = best }
-        }
+            .firstOrNull() ?: return false
+        return runCatching { engine.setVoice(best) == TextToSpeech.SUCCESS && engine.voice?.name == best.name }.getOrDefault(false)
     }
 
     private fun isMediaMuted(): Boolean {

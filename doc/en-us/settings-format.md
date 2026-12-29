@@ -1,6 +1,6 @@
 # Settings format
 
-User preferences edited in Kotomo's Settings app live in a single Preferences DataStore file, `files/datastore/settings.preferences_pb`, inside credential-protected app storage. Complex structured state (themes, emoji styles, automatic keyboard memory, Japanese vocabulary bookmarks, and Mixed-mode learned readings) lives in companion versioned JSON or Keystore-sealed container files documented below.
+User preferences edited in Kotomo's Settings app live in a single Preferences DataStore file, `files/datastore/settings.preferences_pb`, inside credential-protected app storage. Themes, emoji styles, automatic keyboard memory, saved words and meanings in all three languages, and Mixed-mode learned readings live in the versioned JSON or Keystore-sealed files documented below.
 
 ## Reading and writing
 
@@ -56,6 +56,10 @@ User preferences edited in Kotomo's Settings app live in a single Preferences Da
 | `layout.number_row`, `layout.mirrored`, `layout.floating` | boolean | `false`, `false`, `false` | Dedicated top digit row, mirrored function keys, and draggable floating keyboard mode |
 | `keys.gap_dp`, `keys.text_percent` | int `2..12`, `80..140` | `6`, `100` | Inter-key gap in `dp` and key label font scale percentage |
 | `theme.expressive`, `keys.preview` | boolean, boolean | `true`, `true` | Expressive settings and key shapes, and the transient character bubble on press. The appearance preview uses the same key layout and an isolated palette. |
+| `theme.appearance` | int `0..2` | `0` | Settings and Writing help follow Android (`0`), use light surfaces (`1`) or use dark surfaces (`2`). Keyboard presets retain their own palette. |
+| `study.native` | string | `system` | Preferred definition language, using the device language independently of the app locale, or `zh`, `en` or `ja`. |
+| `study.zh`, `study.en`, `study.ja` | string | absent | An optional comma-separated list of the other one or two languages in display order. An empty string hides definitions for this input language. Removing the override restores automatic ordering. |
+| `study.readings`, `study.examples`, `study.traditional` | boolean | `true`, `true`, `false` | Show pronunciations and examples, and use Traditional Chinese for Chinese definitions. |
 | `keys.long_press_symbols`, `keys.corner_hints`, `keys.long_press_custom` | boolean, boolean, string | `true`, `true`, `""` | Long-press secondary symbols, corner hint glyphs, and custom `letter=symbols` overrides |
 | `keys.shift_separator` | boolean | `true` | Repurpose Shift as the pinyin syllable separator `'` (`分词`) during active lowercase pinyin compositions |
 | `keys.backspace_restores_commit` | boolean | `false` | Let immediate Backspace after a Mixed-mode commit undo the commit and reopen the segmented composition |
@@ -129,13 +133,13 @@ Only host package names and enum settings are recorded — never typed text — 
 
 ## Vocabulary bookmarks file
 
-Bookmarked Japanese dictionary entries live in `files/keyboard/vocab.json` (`ime/VocabStore.kt`), written atomically on a dedicated background thread:
+Bookmarks live in `files/keyboard/vocab.json` (`ime/VocabStore.kt`). A dedicated background thread publishes changes atomically. A bookmark without `language` is Japanese. Extra fields survive editing and the optional sense fields allow a person to save one meaning separately from the headword.
 
 | Key | Type | Meaning |
 |---|---|---|
 | `format_version` | int | Schema version (`1`) |
 | `updated_utc_ms` | long | UTC write timestamp in milliseconds |
-| `items` | list | Bookmarked headwords newest first (`lemma`, `reading`, `pos`, `zh_summary`, `saved_utc_ms`) |
+| `items` | list | Newest first. Each item has `lemma`, `reading`, `pos`, `language`, `saved_utc_ms`, and summaries in `zh_summary`, `en_summary` or `ja_summary`. A particular meaning can also carry `sense_target`, `sense_gloss`, `source`, `example` and `translation`. |
 
 ## Learned readings file
 

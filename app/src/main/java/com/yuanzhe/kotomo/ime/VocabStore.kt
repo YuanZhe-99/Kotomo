@@ -1,6 +1,8 @@
 package com.yuanzhe.kotomo.ime
 
 import com.yuanzhe.kotomo.dictionary.Json
+import com.yuanzhe.kotomo.dictionary.Lang
+import com.yuanzhe.kotomo.dictionary.Readings
 import com.yuanzhe.kotomo.dictionary.list
 import com.yuanzhe.kotomo.dictionary.long
 import com.yuanzhe.kotomo.dictionary.str
@@ -12,7 +14,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.util.concurrent.Executors
 
-/** One Japanese word saved to the user's local vocabulary bookmark list. */
+/** Groups pinyin and kana spellings and treats English IPA conventions as variants of a word. */
+internal fun studyReading(lang: Lang, reading: String): String = when (lang) {
+    Lang.ZH -> Readings.pinyin(reading)?.joinToString("") ?: reading
+    Lang.JA -> Readings.kana(reading) ?: reading
+    Lang.EN -> ""
+}
+
+/** One saved headword. Existing Japanese bookmarks predate the optional language and extra summaries. */
 data class VocabItem(
     val lemma: String,
     val reading: String,
@@ -20,7 +29,30 @@ data class VocabItem(
     val zhSummary: String = "",
     val savedUtcMs: Long = 0L,
     val extra: Map<String, Any?> = emptyMap(),
-)
+    val language: String = "ja",
+    val enSummary: String = "",
+    val jaSummary: String = "",
+    val senseTarget: String = "",
+    val senseGloss: String = "",
+    val source: String = "",
+    val example: String = "",
+    val translation: String = "",
+) {
+    /** Matches an exact bookmark within its own language, treating both Japanese kana scripts alike. */
+    fun matches(word: String, pronunciation: String, lang: String, target: String = "", gloss: String = ""): Boolean {
+        if (language != lang || lemma != word || target != senseTarget || gloss != senseGloss) return false
+        val key = pronunciation.ifBlank { word }
+        val stored = reading.ifBlank { lemma }
+        if (key == stored) return true
+        val sourceLang = Lang.of(lang) ?: return false
+        return studyReading(sourceLang, stored) == studyReading(sourceLang, key)
+    }
+
+    /** Searches the saved spelling, pronunciation or gloss in the selected language, or all languages. */
+    fun contains(query: String, lang: String?): Boolean = (lang == null || lang == language) &&
+        (query.isEmpty() || lemma.contains(query, true) || reading.contains(query, true) ||
+            senseGloss.contains(query, true) || zhSummary.contains(query, true) || enSummary.contains(query, true) || jaSummary.contains(query, true))
+}
 
 /** Versioned local vocabulary book persisted in `files/keyboard/vocab.json`. */
 data class VocabBook(
@@ -38,7 +70,8 @@ object VocabFormat {
     const val FORMAT_VERSION = 1
 
     private val BOOK_KEYS = setOf("format_version", "updated_utc_ms", "items")
-    private val ITEM_KEYS = setOf("lemma", "reading", "pos", "zh_summary", "saved_utc_ms")
+    private val ITEM_KEYS = setOf("lemma", "reading", "pos", "zh_summary", "saved_utc_ms", "language", "en_summary", "ja_summary",
+        "sense_target", "sense_gloss", "source", "example", "translation")
 
     /**
      * Parses [text] into a [VocabBook], returning null if JSON is malformed or `format_version` is
@@ -59,7 +92,11 @@ object VocabFormat {
             val zhSummary = m.str("zh_summary").orEmpty()
             val savedUtcMs = m.long("saved_utc_ms") ?: 0L
             val extra = m.filterKeys { it !in ITEM_KEYS }
-            VocabItem(lemma, reading, pos, zhSummary, savedUtcMs, extra)
+            VocabItem(lemma, reading, pos, zhSummary, savedUtcMs, extra,
+                language = m.str("language") ?: "ja", enSummary = m.str("en_summary").orEmpty(),
+                jaSummary = m.str("ja_summary").orEmpty(), senseTarget = m.str("sense_target").orEmpty(),
+                senseGloss = m.str("sense_gloss").orEmpty(), source = m.str("source").orEmpty(),
+                example = m.str("example").orEmpty(), translation = m.str("translation").orEmpty())
         }
         val extra = root.filterKeys { it !in BOOK_KEYS }
         return VocabBook(version, updated, items, extra)
@@ -76,6 +113,14 @@ object VocabFormat {
             m["reading"] = item.reading
             m["pos"] = item.pos
             m["zh_summary"] = item.zhSummary
+            m["language"] = item.language
+            if (item.enSummary.isNotEmpty()) m["en_summary"] = item.enSummary
+            if (item.jaSummary.isNotEmpty()) m["ja_summary"] = item.jaSummary
+            if (item.senseTarget.isNotEmpty()) m["sense_target"] = item.senseTarget
+            if (item.senseGloss.isNotEmpty()) m["sense_gloss"] = item.senseGloss
+            if (item.source.isNotEmpty()) m["source"] = item.source
+            if (item.example.isNotEmpty()) m["example"] = item.example
+            if (item.translation.isNotEmpty()) m["translation"] = item.translation
             m["saved_utc_ms"] = item.savedUtcMs
             for ((k, v) in item.extra) m.putIfAbsent(k, v)
             m
@@ -109,7 +154,9 @@ class VocabStore(
     }
     private val lock = Any()
     private var book = VocabBook()
-    private var mutated = false
+    private val _ready = MutableStateFlow(false)
+    /** Enables the save action only once previously saved words have been read. */
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
     private val _items = MutableStateFlow<List<VocabItem>>(emptyList())
 
     /** Observable list of saved vocabulary items, newest first. */
@@ -117,24 +164,22 @@ class VocabStore(
 
     init {
         executor.execute {
-            val loaded = readVersioned(file, VocabFormat::parse) ?: return@execute
+            val loaded = readVersioned(file, VocabFormat::parse) ?: if (file.exists()) return@execute else VocabBook()
             synchronized(lock) {
-                if (!mutated) {
-                    book = loaded
-                    _items.value = loaded.items
-                }
+                book = loaded
+                _items.value = loaded.items
+                _ready.value = true
             }
         }
     }
 
-    /** Returns true if `(lemma, reading)` (or lemma alone when [reading] is blank) is bookmarked. */
-    fun isSaved(lemma: String, reading: String = ""): Boolean {
+    /** Checks bookmarks within [language], matching all pronunciations if [reading] is blank. */
+    fun isSaved(lemma: String, reading: String = "", language: String = "ja"): Boolean {
         val cleanLemma = lemma.trim()
-        val cleanReading = JapaneseDict.toHiragana(reading.trim())
         if (cleanLemma.isEmpty()) return false
         return _items.value.any { item ->
-            item.lemma == cleanLemma &&
-                (cleanReading.isEmpty() || JapaneseDict.toHiragana(item.reading) == cleanReading)
+            if (reading.isBlank()) item.lemma == cleanLemma && item.language == language && item.senseTarget.isEmpty()
+            else item.matches(cleanLemma, reading.trim(), language)
         }
     }
 
@@ -145,14 +190,12 @@ class VocabStore(
     fun toggle(item: VocabItem): Boolean {
         val cleanLemma = item.lemma.trim()
         if (cleanLemma.isEmpty()) return false
-        val cleanReading = JapaneseDict.toHiragana(item.reading.trim())
+        val cleanReading = item.reading.trim()
         val savedNow: Boolean
-        val snapshot: VocabBook
         synchronized(lock) {
-            mutated = true
+            if (!_ready.value) return false
             val existingIdx = book.items.indexOfFirst {
-                it.lemma == cleanLemma &&
-                    (cleanReading.isEmpty() || JapaneseDict.toHiragana(it.reading) == cleanReading)
+                it.matches(cleanLemma, cleanReading, item.language, item.senseTarget, item.senseGloss)
             }
             val nextItems = if (existingIdx >= 0) {
                 savedNow = false
@@ -161,7 +204,7 @@ class VocabStore(
                 savedNow = true
                 val normalized = item.copy(
                     lemma = cleanLemma,
-                    reading = item.reading.trim().ifEmpty { cleanLemma },
+                    reading = cleanReading.ifEmpty { cleanLemma },
                     savedUtcMs = if (item.savedUtcMs > 0L) item.savedUtcMs else nowMs(),
                 )
                 listOf(normalized) + book.items
@@ -172,52 +215,46 @@ class VocabStore(
                 items = nextItems,
             )
             _items.value = nextItems
-            snapshot = book
+            persist(book)
         }
-        persist(snapshot)
         return savedNow
     }
 
-    /** Removes the saved item identified by ([lemma], [reading]) if present; returns whether removed. */
-    fun remove(lemma: String, reading: String = ""): Boolean {
+    /** Removes matching bookmarks in one language, optionally across all readings of the word. */
+    fun remove(lemma: String, reading: String = "", language: String = "ja", target: String = "", gloss: String = ""): Boolean {
         val cleanLemma = lemma.trim()
-        val cleanReading = JapaneseDict.toHiragana(reading.trim())
-        val snapshot: VocabBook
+        val cleanReading = reading.trim()
         synchronized(lock) {
             val nextItems = book.items.filterNot {
-                it.lemma == cleanLemma &&
-                    (cleanReading.isEmpty() || JapaneseDict.toHiragana(it.reading) == cleanReading)
+                it.matches(cleanLemma, cleanReading.ifEmpty { it.reading }, language, target, gloss)
             }
             if (nextItems.size == book.items.size) return false
-            mutated = true
             book = book.copy(
                 formatVersion = VocabFormat.FORMAT_VERSION,
                 updatedUtcMs = nowMs(),
                 items = nextItems,
             )
             _items.value = nextItems
-            snapshot = book
+            persist(book)
         }
-        persist(snapshot)
         return true
     }
 
     /** Clears all saved vocabulary items and persists the empty book. */
     fun clear() {
-        val snapshot: VocabBook
         synchronized(lock) {
-            mutated = true
+            if (!_ready.value) return
             book = book.copy(
                 formatVersion = VocabFormat.FORMAT_VERSION,
                 updatedUtcMs = nowMs(),
                 items = emptyList(),
             )
             _items.value = emptyList()
-            snapshot = book
+            persist(book)
         }
-        persist(snapshot)
     }
 
+    /** Queues an atomic save without blocking the UI. */
     private fun persist(snapshot: VocabBook) {
         executor.execute {
             writeAtomically(file, VocabFormat.write(snapshot))

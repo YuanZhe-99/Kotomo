@@ -9,19 +9,23 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.yuanzhe.kotomo.R
 import com.yuanzhe.kotomo.dictionary.DictionaryStore
 import com.yuanzhe.kotomo.dictionary.Entry
 import com.yuanzhe.kotomo.dictionary.Lang as PackLang
 import com.yuanzhe.kotomo.dictionary.PackInfo
 import com.yuanzhe.kotomo.dictionary.Source
+import com.yuanzhe.kotomo.dictionary.StudyLexicon
 import com.yuanzhe.kotomo.fieldtest.FieldTestActivity
 import com.yuanzhe.kotomo.settings.EnterKey
 import com.yuanzhe.kotomo.settings.OneHanded
 import com.yuanzhe.kotomo.settings.SpaceKey
 import com.yuanzhe.kotomo.settings.Settings
 import com.yuanzhe.kotomo.settings.SettingsStore
+import com.yuanzhe.kotomo.settings.StudySettings
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +33,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+
+/** G3 targets the first candidate after the pinned More button using the actual bar dimensions. */
+internal fun firstCandidateX(left: Int): Int {
+    val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+    return left + resources.getDimensionPixelSize(R.dimen.toolbar_button) + 2 * resources.getDimensionPixelSize(R.dimen.bar_pad_start)
+}
 
 /**
  * Types through Kotomo's own keys into fields of each kind (T12, T13; PLAN §8.7, §14) on an
@@ -56,6 +66,51 @@ class FieldTypingTest {
     @Test
     fun ordinaryFieldConvertsPinyin() {
         inMode(Mode.CHINESE) { assertEquals("你好", typeInto(InputType.TYPE_CLASS_TEXT, 0, "nihao", expected = "你好")) }
+    }
+
+    /** G3 inspects Chinese and English words offline, then returns to the unmodified composition. */
+    @Test
+    fun chineseAndEnglishStudyPreserveComposition() {
+        val context = instrumentation.targetContext
+        for ((mode, input, word) in listOf(Triple(Mode.CHINESE, "nihao", "你好"), Triple(Mode.ENGLISH, "apple", "apple"))) {
+            val source = if (mode == Mode.ENGLISH) PackLang.EN else PackLang.ZH
+            val target = if (mode == Mode.ENGLISH) PackLang.JA else PackLang.EN
+            val gloss = StudyLexicon.lookup(context, source.code, word).first { it.target == target.code }.gloss
+            inMode(mode) {
+                val prefs = if (mode == Mode.CHINESE) StudySettings() else StudySettings(nativeLanguage = target)
+                withSettings({ it.copy(englishAutoCapitalize = false, defaultMode = mode, study = prefs) }) {
+                    val intent = Intent(context, FieldTestActivity::class.java)
+                        .putExtra(FieldTestActivity.EXTRA_INPUT_TYPE, InputType.TYPE_CLASS_TEXT)
+                        .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+                    ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
+                        val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)).visibleBounds
+                        input.forEach { device.findObject(By.desc(it.toString())).click() }
+                        Thread.sleep(READ_MS * 3)
+                        val before = read(scenario)
+                        val y = q.top - context.resources.getDimensionPixelSize(R.dimen.bar_height) / 2
+                        device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
+                        check(device.wait(Until.hasObject(By.text(gloss)), WAIT_MS)) { "Missing offline $source definition" }
+                        val save = By.desc(context.getString(R.string.study_save_sense))
+                        val remove = By.desc(context.getString(R.string.study_remove_sense))
+                        val button = checkNotNull(device.wait(Until.findObject(save), WAIT_MS))
+                        if (!device.hasObject(remove)) {
+                            button.click()
+                            val saved = checkNotNull(device.wait(Until.findObject(remove), WAIT_MS)) { "Sense did not stay visible after saving" }
+                            assertTrue(device.hasObject(By.text(gloss)))
+                            saved.click()
+                            assertTrue(device.wait(Until.gone(remove), WAIT_MS))
+                            assertTrue(device.hasObject(By.text(gloss)))
+                        }
+                        assertEquals(before, read(scenario))
+                        checkNotNull(device.findObject(By.desc(context.getString(R.string.jp_dict_back)))).click()
+                        val returned = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS))
+                        assertEquals(q.top, returned.visibleBounds.top)
+                        assertEquals(before, read(scenario))
+                        assertTrue(composing(scenario))
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -130,13 +185,13 @@ class FieldTypingTest {
                     res.getDimensionPixelSize(com.yuanzhe.kotomo.R.dimen.bar_height) / 2
                 device.click(device.displayWidth - res.getDimensionPixelSize(com.yuanzhe.kotomo.R.dimen.bar_expand) / 2, barY)
                 checkNotNull(device.wait(Until.findObject(By.desc(BACK)), WAIT_MS)) { "the expanded panel did not open" }
-                checkNotNull(device.wait(Until.findObject(By.text("语")), WAIT_MS)) { "no 语" }
+                checkNotNull(device.wait(Until.findObject(By.text(ideograph)), WAIT_MS)) { "no ideographs" }
                 val seen = LinkedHashSet<String>()
                 Thread.sleep(READ_MS * 3)
                 // The list may still be redrawn (the later stage): a cell gone meanwhile is skipped.
-                val panel = device.findObjects(By.text(ideograph)).mapNotNull { runCatching { it.visibleBounds }.getOrNull() }
-                val top = panel.minOf { it.top }
-                val bottom = panel.maxOf { it.bottom }
+                val panel = candidateGrid(barY).visibleBounds
+                val top = panel.top
+                val bottom = panel.bottom
                 // Scrolls until three swipes in a row show nothing new: the end of the list.
                 var idle = 0
                 for (i in 0 until SCROLLS) {
@@ -149,6 +204,7 @@ class FieldTypingTest {
                     Thread.sleep(READ_MS)
                 }
                 assertTrue("only ${seen.size} candidates were listed", seen.size > SCROLLED_PAST)
+                assertTrue("语 was missing from the expanded list", "语" in seen)
                 val boxes = seen.filter { t -> t.codePoints().anyMatch { Character.isIdeographic(it) && !paint.hasGlyph(String(Character.toChars(it))) } }
                 assertTrue("shown without a glyph: ${boxes.joinToString(" ") { t -> t.codePoints().toArray().joinToString("+") { "U+%X".format(it) } }}", boxes.isEmpty())
                 device.findObject(By.desc(BACK)).click()
@@ -259,6 +315,10 @@ class FieldTypingTest {
         }
     }
 
+    /** Finds the vertical candidate area below the bar, excluding the row of segment chips. */
+    private fun candidateGrid(barY: Int) = checkNotNull(device.findObjects(By.scrollable(true))
+        .filter { it.visibleBounds.top >= barY }.maxByOrNull { it.visibleBounds.height() }) { "no scrollable candidates" }
+
     /**
      * Opens the expand arrow's panel once the candidates are shown, picks [text] there and checks
      * that the keys came back in the panel's place.
@@ -271,7 +331,12 @@ class FieldTypingTest {
             res.getDimensionPixelSize(com.yuanzhe.kotomo.R.dimen.bar_height) / 2
         device.click(device.displayWidth - res.getDimensionPixelSize(com.yuanzhe.kotomo.R.dimen.bar_expand) / 2, barY)
         checkNotNull(device.wait(Until.findObject(By.desc(BACK)), WAIT_MS)) { "the expanded panel did not open" }
-        checkNotNull(device.wait(Until.findObject(By.text(text)), WAIT_MS)) { "no $text" }
+        // Supplemental suggestions follow the native list, often below the first screen of tiles.
+        val target = By.text(text)
+        if (!device.hasObject(target)) {
+            candidateGrid(barY).scrollUntil(Direction.DOWN, Until.hasObject(target))
+        }
+        checkNotNull(device.wait(Until.findObject(target), WAIT_MS)) { "no $text" }
         // The segment panel lists the sentence's pieces above its candidates: take the lowest.
         device.findObjects(By.text(text)).maxBy { it.visibleBounds.top }.click()
         assertTrue("the panel stayed open after picking $text", device.wait(Until.gone(By.desc(BACK)), WAIT_MS))
@@ -724,7 +789,7 @@ class FieldTypingTest {
                 // Long-press the first candidate directly to open the fused 2D conjugation panel.
                 val dp = instrumentation.targetContext.resources.displayMetrics.density
                 val y = (q.top - 32 * dp).toInt()
-                device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
                 checkNotNull(device.wait(Until.findObject(By.text("-nai")), WAIT_MS)) { "no 2D conjugation panel" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("Plain")), WAIT_MS)) { "no Plain register tab" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("食べない")), WAIT_MS)) { "食べない card missing" }.click()
@@ -750,7 +815,7 @@ class FieldTypingTest {
                 Thread.sleep(READ_MS * 3)
                 val dp = instrumentation.targetContext.resources.displayMetrics.density
                 val y = (q.top - 32 * dp).toInt()
-                device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
                 checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)) { "no Dict capsule" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("ゆく")), WAIT_MS)) { "alternate reading ゆく missing" }.click()
                 checkNotNull(device.wait(Until.findObject(By.textContains("pass away")), WAIT_MS)) { "ゆく-scoped sense missing" }
@@ -790,14 +855,18 @@ class FieldTypingTest {
                 Thread.sleep(READ_MS * 3)
                 val dp = instrumentation.targetContext.resources.displayMetrics.density
                 val y = (q.top - 32 * dp).toInt()
-                device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
                 checkNotNull(device.wait(Until.findObject(By.text("Beta")), WAIT_MS)) { "Beta indicator missing" }
                 checkNotNull(device.wait(Until.findObject(By.text("勉強する")), WAIT_MS)) { "勉強する alt chip missing" }
                 assertTrue("勉強 card should be shown cleanly without auto-mutating", device.findObjects(By.text("勉強")).isNotEmpty())
                 checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
+                val context = instrumentation.targetContext
+                val dictionary = By.desc(context.getString(R.string.jp_dict_speak)).pkg(context.packageName)
+                check(device.wait(Until.hasObject(dictionary), WAIT_MS)) { "Dictionary did not open" }
                 checkNotNull(device.wait(Until.findObject(By.text("勉強")), WAIT_MS)) { "Dictionary header did not preserve 勉強" }
                 checkNotNull(device.wait(Until.findObject(By.textContains("study")), WAIT_MS)) { "Built-in definition for 勉強 missing" }
-                checkNotNull(device.findObject(By.desc("Back"))).click()
+                checkNotNull(device.findObject(By.desc(context.getString(R.string.jp_dict_back)).pkg(context.packageName))).click()
+                check(device.wait(Until.gone(dictionary), WAIT_MS)) { "Dictionary did not close" }
                 check(device.wait(Until.hasObject(By.text("勉強する")), WAIT_MS))
                 checkNotNull(device.wait(Until.findObject(By.text("Beta")), WAIT_MS))
                 device.findObjects(By.text("勉強")).last().click()
@@ -825,7 +894,7 @@ class FieldTypingTest {
                     Thread.sleep(READ_MS * 3)
                     val dp = instrumentation.targetContext.resources.displayMetrics.density
                     val y = (q.top - 32 * dp).toInt()
-                    device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                    device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
                     checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
                     checkNotNull(device.wait(Until.findObject(By.text("勉強")), WAIT_MS))
                     assertTrue(
@@ -835,14 +904,15 @@ class FieldTypingTest {
                 }
             }
 
-            withSettings({ it.copy(ai = it.ai.copy(enabled = true)) }) {
+            withSettings({ it.copy(ai = it.ai.copy(enabled = true), defaultMode = Mode.JAPANESE,
+                study = StudySettings(nativeLanguage = PackLang.EN)) }) {
                 ActivityScenario.launch<FieldTestActivity>(normal).use {
                     val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)).visibleBounds
                     "benkyou".forEach { device.findObject(By.desc(it.toString())).click() }
                     Thread.sleep(READ_MS * 3)
                     val dp = instrumentation.targetContext.resources.displayMetrics.density
                     val y = (q.top - 32 * dp).toInt()
-                    device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                    device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
                     checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
                     checkNotNull(device.wait(Until.findObject(By.text("AI Explain")), WAIT_MS)) {
                         "AI Explain should appear when ai.enabled is true"
@@ -861,13 +931,19 @@ class FieldTypingTest {
                     Thread.sleep(READ_MS * 3)
                     val dp = instrumentation.targetContext.resources.displayMetrics.density
                     val y = (q.top - 32 * dp).toInt()
-                    device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                    device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
                     checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
                     checkNotNull(device.wait(Until.findObject(By.text("勉強")), WAIT_MS))
                     assertTrue(
                         "AI Explain must stay hidden in IME_FLAG_NO_PERSONALIZED_LEARNING fields",
                         device.findObjects(By.text("AI Explain")).isEmpty(),
                     )
+                    val context = instrumentation.targetContext
+                    check(device.wait(Until.hasObject(By.textContains("study")), WAIT_MS))
+                    for (label in listOf(R.string.jp_dict_bookmark_add, R.string.jp_dict_bookmark_remove,
+                        R.string.study_save_sense, R.string.study_remove_sense)) {
+                        assertFalse("Sensitive fields cannot change saved words", device.hasObject(By.desc(context.getString(label))))
+                    }
                 }
             }
         }
@@ -889,7 +965,7 @@ class FieldTypingTest {
                 Thread.sleep(READ_MS * 3)
                 val dp = instrumentation.targetContext.resources.displayMetrics.density
                 val y = (q.top - 32 * dp).toInt()
-                device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
                 checkNotNull(device.wait(Until.findObject(By.text("Patterns")), WAIT_MS)) { "Patterns toggle missing" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("～でしょう")), WAIT_MS)) { "～でしょう pattern missing" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("習うでしょう")), WAIT_MS)) { "習うでしょう variant missing" }
@@ -916,7 +992,7 @@ class FieldTypingTest {
                 Thread.sleep(READ_MS * 3)
                 val dp = instrumentation.targetContext.resources.displayMetrics.density
                 val y = (q.top - 32 * dp).toInt()
-                device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+                device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
                 checkNotNull(device.wait(Until.findObject(By.desc("Pronounce reading")), WAIT_MS)) { "Dictionary speaker missing" }
                 assertFalse("Forms | Patterns toggle should stay hidden for Category B", device.hasObject(By.text("Patterns")))
                 checkNotNull(device.wait(Until.findObject(By.text("→ 中 天气")), WAIT_MS)) { "→ 中 天气 pill missing" }.click()
@@ -938,7 +1014,7 @@ class FieldTypingTest {
             ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
                 val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }.visibleBounds
                 val dp = instrumentation.targetContext.resources.displayMetrics.density
-                val x = (q.left + 40 * dp).toInt()
+                val x = firstCandidateX(q.left)
                 val y = (q.top - 32 * dp).toInt()
                 fun detailsAfter(key: String) {
                     device.swipe(x, y, x, y, 120)

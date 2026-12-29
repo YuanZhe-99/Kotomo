@@ -19,6 +19,42 @@ class VocabStoreTest {
     @JvmField
     val temp = TemporaryFolder()
 
+    /** G3 preserves legacy Japanese words and keeps identical Chinese matches and individual meanings independent. */
+    @Test
+    fun languageAndSenseAreSeparateBookmarkKeys() {
+        val file = File(temp.root, "vocab.json")
+        file.writeText("""{"format_version":1,"items":[{"lemma":"手紙","reading":"てがみ","note":"original"}]}""")
+        val store = VocabStore(file)
+        val chinese = VocabItem("手紙", "shǒu zhǐ", language = "zh", enSummary = "tissue")
+        val word = VocabItem("write", "", language = "en", jaSummary = "書く")
+        val meaning = word.copy(senseTarget = "zh", senseGloss = "写", example = "Write a letter.", translation = "写一封信。", source = "source")
+        try {
+            store.flush()
+            assertTrue(store.ready.value)
+            assertTrue(store.isSaved("手紙", "テガミ"))
+            assertFalse(store.isSaved("手紙", language = "zh"))
+            assertTrue(store.toggle(chinese))
+            assertTrue(store.toggle(word))
+            assertTrue(store.toggle(meaning))
+            assertTrue(store.toggle(meaning.copy(senseGloss = "撰写")))
+            assertEquals(5, store.items.value.size)
+            assertTrue(store.remove("write", "write", "en", "zh", "撰写"))
+            assertFalse(store.remove("write", "write", "ja", "zh", "写"))
+            assertFalse(store.toggle(word))
+            assertFalse(store.isSaved("write", language = "en"))
+        } finally { store.close() }
+        val loaded = VocabFormat.parse(file.readText())!!.items
+        assertEquals(listOf("en", "zh", "ja"), loaded.map { it.language })
+        assertEquals("original", loaded.last().extra["note"])
+        assertEquals("写一封信。", loaded.first().translation)
+        assertTrue(loaded.first().contains("WRITE", "en"))
+        assertTrue(loaded.first().contains("写", null))
+        assertTrue(loaded[1].contains("TISSUE", "zh"))
+        assertFalse(loaded[1].contains("tissue", "ja"))
+        assertTrue(loaded[1].contains("shǒu", null))
+        assertFalse(loaded.first().matches("write", "", "en"))
+    }
+
     @Test
     fun togglesPersistsAndReloadsFromDisk() {
         val file = File(temp.root, "vocab.json")

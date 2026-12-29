@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.yuanzhe.kotomo.R
 import com.yuanzhe.kotomo.engine.Core
 import com.yuanzhe.kotomo.engine.English
 import com.yuanzhe.kotomo.engine.Rime
@@ -509,7 +510,7 @@ class MixedTypingTest {
         }
     }
 
-    /** Long-pressing a candidate inside the expanded segment panel opens Dictionary for Category B words and CandidateDetailsBar for Chinese words. */
+    /** G3 opens the corresponding offline dictionary from either language in the expanded segment panel. */
     @Test
     fun expandedPanelLongPressShowsCandidateDetails() {
         launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION).use {
@@ -525,7 +526,9 @@ class MixedTypingTest {
             openSegments()
             checkNotNull(device.wait(Until.findObject(By.text("你好")), WAIT_MS)) { "你好 not offered" }
             device.findObjects(By.text("你好")).last().longClick()
-            checkNotNull(device.wait(Until.findObject(By.desc("Close candidate details")), WAIT_MS)) { "CandidateDetailsBar did not appear on Chinese long press" }
+            check(device.wait(Until.hasObject(By.desc(context.getString(R.string.jp_dict_speak))), WAIT_MS))
+            checkNotNull(device.wait(Until.findObject(By.desc(context.getString(R.string.jp_dict_back))), WAIT_MS)).click()
+            check(device.wait(Until.hasObject(By.text("你好")), WAIT_MS))
         }
     }
 
@@ -616,7 +619,7 @@ class MixedTypingTest {
             Thread.sleep(READ_MS * 3)
             val dp = context.resources.displayMetrics.density
             val y = (q.top - 32 * dp).toInt()
-            device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
+            device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
             checkNotNull(device.wait(Until.findObject(By.text("→ 日 天気")), WAIT_MS)) { "missing → 日 天気 pill" }.click()
             assertEquals("天気", read(scenario))
         }
@@ -688,7 +691,7 @@ class MixedTypingTest {
             Thread.sleep(READ_MS * 3)
             val dp = context.resources.displayMetrics.density
             val y = (q.visibleBounds.top - 32 * dp).toInt()
-            device.swipe((q.visibleBounds.left + 40 * dp).toInt(), y, (q.visibleBounds.left + 40 * dp).toInt(), y, 120)
+            device.swipe(firstCandidateX(q.visibleBounds.left), y, firstCandidateX(q.visibleBounds.left), y, 120)
             checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)) { "Fused panel Dict button missing in Mixed mode" }
             checkNotNull(device.wait(Until.findObject(By.text("-te")), WAIT_MS)) { "-te form missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("Plain")), WAIT_MS)) { "Plain register missing" }.click()
@@ -706,21 +709,24 @@ class MixedTypingTest {
     }
 
     /**
-     * Category C in Mixed mode: long-pressing a pure Chinese candidate (`你好`) keeps
-     * `CandidateDetailsBar` and never opens empty Japanese panels.
+     * G3 opens Chinese meanings without exposing Japanese forms or changing the composition before Insert.
      */
     @Test
-    fun mixedChineseCandidateStaysOnDetailsBar() {
-        launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION).use { _ ->
+    fun mixedChineseCandidateOpensStudyPanel() {
+        launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION).use { scenario ->
             val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }.visibleBounds
             keys("nihao")
             Thread.sleep(READ_MS * 3)
             val dp = context.resources.displayMetrics.density
             val y = (q.top - 32 * dp).toInt()
-            device.swipe((q.left + 40 * dp).toInt(), y, (q.left + 40 * dp).toInt(), y, 120)
-            checkNotNull(device.wait(Until.findObject(By.desc("Close candidate details")), WAIT_MS)) { "CandidateDetailsBar missing for Chinese candidate" }
+            device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
+            check(device.wait(Until.hasObject(By.desc(context.getString(R.string.jp_dict_speak))), WAIT_MS))
+            assertTrue(composing(scenario))
             assertEquals(null, device.findObject(By.text("Dict")))
             assertEquals(null, device.findObject(By.text("Patterns")))
+            checkNotNull(device.wait(Until.findObject(By.text(context.getString(R.string.preview_insert))), WAIT_MS)).click()
+            assertEquals("你好", read(scenario))
+            assertFalse(composing(scenario))
         }
     }
 

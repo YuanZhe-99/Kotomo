@@ -208,7 +208,7 @@ class FuzzySettingsTest {
     }
 
     private companion object {
-        const val IME = "com.yuanzhe.kotomo/.ime.KotomoService"
+        val IME get() = testIme()
         /** The space key's description starts with this (R.string.key_space, English). */
         const val SPACE = "Space"
         /** The expanded candidate panel's way back (R.string.candidates_collapse, English). */

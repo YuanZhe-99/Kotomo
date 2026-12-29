@@ -6,10 +6,37 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.yuanzhe.kotomo.dictionary.Lang
 import com.yuanzhe.kotomo.ime.FuzzyRule
 import com.yuanzhe.kotomo.ime.JapaneseFuzzyRule
 import com.yuanzhe.kotomo.ime.Mode
 import com.yuanzhe.kotomo.ime.Tool
+
+/** Orders the chosen gloss languages for each source language. An empty list hides its definitions. */
+data class StudySettings(
+    val nativeLanguage: Lang? = null,
+    val overrides: Map<Lang, List<Lang>> = emptyMap(),
+    val readings: Boolean = true,
+    val examples: Boolean = true,
+    val traditional: Boolean = false,
+) {
+    /** Prioritizes a native language only for untranslated defaults, never for an explicit source override. */
+    fun languages(source: Lang, system: Lang = Lang.EN): List<Lang> {
+        overrides[source]?.let { return it }
+        val preferred = nativeLanguage ?: system
+        val defaults = if (source == Lang.ZH) listOf(Lang.EN, Lang.JA) else listOf(Lang.ZH, if (source == Lang.JA) Lang.EN else Lang.JA)
+        return if (preferred == defaults.last()) defaults.reversed() else defaults
+    }
+
+    /** Reorders a source's definitions without dropping a previously selected primary translation. */
+    fun choose(source: Lang, primary: Lang?, secondary: Boolean): StudySettings {
+        val next = if (primary == null || primary == source) emptyList() else buildList {
+            add(primary)
+            if (secondary) add(Lang.entries.first { it != source && it != primary })
+        }
+        return copy(overrides = overrides + (source to next))
+    }
+}
 
 /** Chooses when the keyboard splits into two thumb-zone halves. */
 enum class SplitLayout { AUTO, ALWAYS, NEVER }
@@ -207,6 +234,8 @@ data class Settings(
     val urlEnglish: Boolean = false,
     val modeOrder: List<Mode> = Mode.entries,
     val hiddenModes: Set<Mode> = emptySet(),
+    /** Languages to show in offline dictionary definitions, independent of the interface locale. */
+    val study: StudySettings = StudySettings(),
     val mixed: Mixed = Mixed(),
     val japanese: CrossLanguage = CrossLanguage(),
     /** The Japanese fuzzy rules turned on (`japanese.fuzzy.*`, feedback B4); none by default. */
@@ -390,6 +419,11 @@ internal object SettingsFormat {
     private val urlEnglish = booleanPreferencesKey("modes.url_english")
     private val modeOrder = stringPreferencesKey("modes.order")
     private val hiddenModes = stringPreferencesKey("modes.hidden")
+    private val studyTargets = Lang.entries.associateWith { stringPreferencesKey("study.${it.code}") }
+    private val studyNative = stringPreferencesKey("study.native")
+    private val studyReadings = booleanPreferencesKey("study.readings")
+    private val studyExamples = booleanPreferencesKey("study.examples")
+    private val studyTraditional = booleanPreferencesKey("study.traditional")
     private val mixedLevel = stringPreferencesKey("mixed.level")
     private val mixedWeightChinese = intPreferencesKey("mixed.weight_chinese")
     private val mixedWeightEnglish = intPreferencesKey("mixed.weight_english")
@@ -479,6 +513,19 @@ internal object SettingsFormat {
             // Every mode appears once: unknown names are skipped, missing modes join at the end.
             modeOrder = (p.names(modeOrder, Mode.entries) + Mode.entries).distinct(),
             hiddenModes = p.names(hiddenModes, Mode.entries).toSet(),
+            study = StudySettings(
+                nativeLanguage = Lang.of(p[studyNative]),
+                overrides = buildMap {
+                    for ((source, key) in studyTargets) {
+                        val raw = p[key] ?: continue
+                        val selected = p.names(key, Lang.entries).distinct().filter { it != source }
+                        if (raw.isEmpty() || selected.isNotEmpty()) put(source, selected)
+                    }
+                },
+                readings = p[studyReadings] ?: d.study.readings,
+                examples = p[studyExamples] ?: d.study.examples,
+                traditional = p[studyTraditional] ?: d.study.traditional,
+            ),
             mixed = Mixed(
                 level = p.enum(mixedLevel, MixedLevel.entries, d.mixed.level),
                 cross = readCross(p, "mixed"),
@@ -579,6 +626,16 @@ internal object SettingsFormat {
         p.put(urlEnglish, old.urlEnglish, new.urlEnglish)
         if (old.modeOrder != new.modeOrder) p[modeOrder] = p.joinNames(modeOrder, new.modeOrder, Mode.entries)
         if (old.hiddenModes != new.hiddenModes) p[hiddenModes] = p.joinNames(hiddenModes, new.modeOrder.filter { it in new.hiddenModes }, Mode.entries)
+        p.put(studyNative, old.study.nativeLanguage?.code ?: "system", new.study.nativeLanguage?.code ?: "system")
+        for ((source, key) in studyTargets) {
+            if (old.study.overrides[source] != new.study.overrides[source]) {
+                val targets = new.study.overrides[source]
+                if (targets == null) p.remove(key) else p[key] = p.joinNames(key, targets, Lang.entries)
+            }
+        }
+        p.put(studyReadings, old.study.readings, new.study.readings)
+        p.put(studyExamples, old.study.examples, new.study.examples)
+        p.put(studyTraditional, old.study.traditional, new.study.traditional)
         p.put(mixedLevel, old.mixed.level.key, new.mixed.level.key)
         writeCross(p, "mixed", old.mixed.cross, new.mixed.cross)
         p.put(mixedWeightChinese, old.mixed.weightChinese, new.mixed.weightChinese)
@@ -757,6 +814,7 @@ internal object SettingsFormat {
     private val KNOWN_BOOL_KEYS: Set<String> by lazy {
         setOf(
             urlEnglish.name, mixedEmojiEager.name, mixedLanguageTags.name, mixedAbbreviation.name,
+            studyReadings.name, studyExamples.name, studyTraditional.name,
             chineseKeyCorrection.name, englishSuggestions.name, englishAutoCapitalize.name,
             tabletop.name, longPress.name, shiftSeparator.name, backspaceRestores.name,
             keyHints.name, keyPreview.name, expressive.name, haptics.name, candidateHaptics.name, keySound.name,
@@ -792,6 +850,7 @@ internal object SettingsFormat {
     private val KNOWN_ENUM_KEYS: Map<String, Set<String>> by lazy {
         mapOf(
             defaultMode.name to Mode.entries.mapTo(mutableSetOf()) { it.key },
+            studyNative.name to (Lang.entries.map { it.code }.toSet() + "system"),
             mixedLevel.name to MixedLevel.entries.mapTo(mutableSetOf()) { it.key },
             mixedSpace.name to CompositionKeys.spaceChoices(Mode.MIXED).mapTo(mutableSetOf()) { it.key },
             mixedEnter.name to EnterKey.entries.mapTo(mutableSetOf()) { it.key },
@@ -825,6 +884,10 @@ internal object SettingsFormat {
      * structurally valid wire type pass so newer versions' settings round-trip safely.
      */
     fun validateRawEntry(name: String, type: String, value: Any?): Boolean = when {
+        studyTargets.values.any { it.name == name } -> type == "string" && value is String &&
+            (value.isEmpty() || value.split(',').let { codes ->
+                codes.distinct().size == codes.size && codes.all { code -> code != name.substringAfter('.') && Lang.entries.any { it.code == code } }
+            })
         name == updated.name -> type == "long" && (value as? Long)?.let { it >= 0L } == true
         name in KNOWN_BOOL_KEYS -> type == "boolean" && value is Boolean
         name in KNOWN_INT_RANGES -> type == "int" && (value as? Long)?.let { it in Int.MIN_VALUE..Int.MAX_VALUE && it.toInt() in KNOWN_INT_RANGES.getValue(name) } == true

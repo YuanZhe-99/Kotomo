@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="study_dialog_height">420dp</dimen>
+    <string name="study_native">Native language</string>
+    <string name="study_native_note">Show definitions in this language first unless you choose a different order below. Following the system uses your device language.</string>
+    <string name="study_auto">Auto</string>
+    <string name="study_name">Proper noun</string>
+    <string name="study_pronoun">Pronoun</string>
+    <string name="study_preposition">Preposition</string>
+    <string name="study_numeral">Numeral</string>
+    <string name="study_determiner">Determiner</string>
+    <string name="study_languages">Definition languages</string>
+    <string name="study_languages_note">Choose one or more languages. The available translations depend on each dictionary.</string>
+    <string name="study_instructions">Long-press a candidate to look it up offline. Tap the star to add it to Saved words.</string>
+    <string name="study_empty">No offline definitions in the selected languages.</string>
+    <string name="study_disabled">Definitions for these words are off in Learning and definitions.</string>
+    <string name="study_forms">Other forms</string>
+    <string name="study_primary">%1$s words · Show first</string>
+    <string name="study_secondary">Also show %1$s</string>
+    <string name="study_script">Chinese definitions</string>
+    <string name="study_readings">Pronunciation</string>
+    <string name="study_readings_note">Show pinyin, phonetic symbols and kana in word details.</string>
+    <string name="study_examples">Examples</string>
+    <string name="study_examples_note">Show example sentences and their translations when available.</string>
+    <string name="study_voice_missing">No offline voice is available for this language.</string>
+    <string name="study_save_sense">Save this meaning</string>
+    <string name="study_remove_sense">Remove this saved meaning</string>
+    <string name="study_reopen">Look up again</string>
+</resources>
