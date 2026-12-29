@@ -35,6 +35,7 @@ Kotomo 采用 [GPL-3.0](../../LICENSE) 许可证发布。本清单列出构建�
 - **`cross.klx`**（`KOLX` v2）：CC BY-SA 4.0（JMdict / EDRDG 与 CC-CEDICT）、Unicode-3.0（Unihan）、Apache-2.0（OpenCC 日语新字体表）及 Mozc `dictionary_oss` 声明（BSD-3-Clause / NAIST IPAdic / ICOT）。
 - **`collocations.kcol`**（`KCOL` v1）：LGPL-3.0（`rime-essay`）、Apache-2.0（OpenCC `TSCharacters.txt`）及 Mozc `dictionary_oss` 声明。
 - **`emoji.tsv`**：Unicode-3.0（Unicode Emoji、CLDR、Unihan）、CC BY-SA 4.0（CC-CEDICT）及 Mozc `dictionary_oss` 声明。基础 Emoji 直接由系统字体渲染，不随包分发第三方位图贴图。
+- **离线释义**使用[中文维基词典](https://zh.wiktionary.org/)与[日文维基词典](https://ja.wiktionary.org/)贡献者编写的文本（经 [Kaikki / Wiktextract](https://kaikki.org/dictionary/rawdata.html) 提取）、MDBG 的 CC-CEDICT 和 EDRDG 的 JMdict。Kotomo 筛选词条，规范化写法与读音，并按语言建立释义索引。改编后的词典数据沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 许可，不包含外部媒体文件。
 - **`jp_dict.kdic`**（`KJPD` v1）：GPL-3.0（Kotomo 自编双语种子词库 `lexicon/jp-dict-seed.json`）。
 
 ## 按需下载资源
@@ -49,7 +50,7 @@ Kotomo 采用 [GPL-3.0](../../LICENSE) 许可证发布。本清单列出构建�
 | 万象 | `amzxyz/RIME-LMDG` 词库发布包 | 七个中文领域和英语 | CC BY 4.0 | 归一化读音与词频 | 署名作者并说明修改。数据许可不涵盖该项目的工具代码。 |
 | 白霜与雾凇 | `gaboolic/rime-frost` 和 `iDvel/rime-ice` | 基础、扩展与生僻字 | GPL-3.0 | 编译中文读音 | 链接源码并保留署名 |
 | JMnedict、KANJIDIC2 | EDRDG 经 `scriptin/jmdict-simplified` 发布 | 跨语言专名与汉字 | CC BY-SA 4.0 | 提取假名、英语拼写、汉字释义，并用雾凇补充无歧义拼音 | 署名 EDRDG 并链接许可证，拼音合并数据适用 GPL-3.0 |
-| Kanjium、Kaikki 与 Tomoshi | `mifunetoshiro/kanjium`、经 Wiktextract 提取的中文维基词典和 `tomoshi-app/tomoshi-dict-data` | 日语声调与双语释义 | CC BY-SA 4.0 | 提取声调和释义，Tomoshi 的 JMdict 衍生数据包含机器翻译 | 署名各来源、EDRDG 和维基词典贡献者，保留相同方式共享条款 |
+| Kanjium、Kaikki 与 Tomoshi | `mifunetoshiro/kanjium`、经 Wiktextract 提取的中文与日文维基词典和 `tomoshi-app/tomoshi-dict-data` | 日语声调与多语释义 | CC BY-SA 4.0 | 提取声调和释义，Tomoshi 的 JMdict 衍生数据包含机器翻译 | 署名各来源、EDRDG 和维基词典贡献者，保留相同方式共享条款 |
 | SudachiDict、日本国土交通省及 mozcdic-ut | Works Applications、日本国土交通省 N02-25 与 utuhiro78 | 日语词汇、铁路车站、人名、地名和维基百科标题 | 按来源分别适用 Apache-2.0、BSD-3-Clause、CC BY 4.0、公有领域和 CC BY-SA 4.0 | 筛选假名与词面，按站名匹配 Sudachi 读音 | 随附 UniDic 的 `LEGAL`，署名国土交通省、日本邮政、作者与维基百科贡献者 |
 | ESDB / SCOWL | `en-wl/wordlist` 美式英语 Hunspell 发布包 | 英语词头 | SCOWL 60 级条款 | 移除词缀标志 | 随附上游版权与授权声明 |
 | JMdict（`jmdict-eng-common`、`jmdict-eng`） | `scriptin/jmdict-simplified` 最新发行版（主机测试锁定 `3.6.2+20261228215504`） | 分层日语参考词典 `jp-ref-jmdict-common` 与 `jp-ref-jmdict-full` | CC BY-SA 4.0（EDRDG 许可） | 在手机端流式编译为 `"KJPD"` `.kdic` 二进制索引 | 在数据来源页为 EDRDG 署名并链接许可证 |

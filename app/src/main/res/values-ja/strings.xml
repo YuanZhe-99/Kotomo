@@ -282,9 +282,10 @@
     <string name="use_rime_data">ピンインのスキーマ、辞書、言語モデル</string>
     <string name="use_mozc_dict">言語をまたぐ辞書の日本語の語</string>
     <string name="use_unihan">漢字の読みと異体字</string>
-    <string name="use_cedict">ピンイン → 日本語のための単語の読み</string>
+    <string name="use_cedict">中国語のピンインと英語の語義</string>
+    <string name="use_wiktextract">見出し語、発音、語義を抽出し、オフライン辞書用に加工</string>
     <string name="use_shinjitai">日本語の字体</string>
-    <string name="use_jmdict">英語 → 日本語のための英語の語義</string>
+    <string name="use_jmdict">辞書検索と変換に使う日本語の英訳</string>
     <string name="use_wordlist">英語の語彙と単語の組</string>
     <string name="note_converted">LatinIME のバイナリ辞書形式に変換しています。</string>
     <string name="note_build_input">Kotomo の言語をまたぐ辞書を作るときに使います。</string>

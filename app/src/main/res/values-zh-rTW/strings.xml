@@ -282,9 +282,10 @@
     <string name="use_rime_data">拼音方案、詞典與語言模型</string>
     <string name="use_mozc_dict">跨語言詞庫中的日文詞條</string>
     <string name="use_unihan">漢字讀音與異體字</string>
-    <string name="use_cedict">拼音 → 日文的詞語讀音</string>
+    <string name="use_cedict">漢語拼音讀音和中英釋義</string>
+    <string name="use_wiktextract">選取詞條、讀音和釋義，轉換為可離線查閱的詞典</string>
     <string name="use_shinjitai">日文字形</string>
-    <string name="use_jmdict">英文 → 日文的英文釋義</string>
+    <string name="use_jmdict">查詞和轉換使用的日英釋義</string>
     <string name="use_wordlist">英文詞彙與詞對</string>
     <string name="note_converted">已轉換為 LatinIME 的二進位字典格式。</string>
     <string name="note_build_input">在建構 Kotomo 的跨語言詞庫時使用。</string>

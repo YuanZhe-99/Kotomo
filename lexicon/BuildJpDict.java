@@ -272,7 +272,13 @@ public final class BuildJpDict {
         return sb.toString();
     }
 
+    /** Encodes Japanese layers with both reading and spelling lookup. */
     static byte[] encode(List<Entry> entries) throws IOException {
+        return encode(entries, true);
+    }
+
+    /** Encodes a KJPD index. Study indexes use explicit keys only to isolate exact spellings. */
+    static byte[] encode(List<Entry> entries, boolean implicitKeys) throws IOException {
         ByteArrayOutputStream recordsBuf = new ByteArrayOutputStream();
         DataOutputStream recOut = new DataOutputStream(recordsBuf);
 
@@ -307,9 +313,9 @@ public final class BuildJpDict {
             }
 
             Set<String> keys = new LinkedHashSet<>();
-            keys.add(e.lemma());
+            if (implicitKeys) keys.add(e.lemma());
             keys.addAll(e.surfaces());
-            for (Reading rd : e.readings()) keys.add(rd.kana());
+            if (implicitKeys) for (Reading rd : e.readings()) keys.add(rd.kana());
             for (String k : keys) {
                 if (!k.isEmpty()) {
                     keyToEntryIds.computeIfAbsent(k, ignored -> new ArrayList<>()).add(idx);
@@ -382,7 +388,7 @@ public final class BuildJpDict {
     }
 
     /** Minimal strict JSON parser for standalone build-tool execution without external jars. */
-    private static final class MiniJson {
+    static final class MiniJson {
         private final String s;
         private int pos = 0;
 

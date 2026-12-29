@@ -37,7 +37,7 @@ KOTOMO_REQUIRE_MOZC=1 KOTOMO_REQUIRE_RIME_PREBUILT=1 KOTOMO_REQUIRE_LEXICON=1 \
   ./gradlew check assembleDebug assembleRelease
 ```
 
-`BuildEnglishDict.java`, `EmojiData.java`, and `BuildJpDict.java` run automatically as Gradle tasks during `assembleDebug` and `assembleRelease` (using cached, SHA-256-verified downloads under `.deps/`). When `KOTOMO_REQUIRE_*` environment variables are omitted, Gradle warns and continues if `build/mozc-prebuilt`, `build/rime-prebuilt`, or `build/lexicon/*.{klx,kcol}` is absent, allowing quick UI development without full native prebuilds.
+`BuildEnglishDict.java`, `EmojiData.java`, `BuildJpDict.java` and `StudyData.java` run automatically as Gradle tasks during `assembleDebug` and `assembleRelease` (using cached, SHA-256-verified downloads under `.deps/`). The study indexes use `lexicon/study.tsv` and the same pinned CC-CEDICT file as emoji generation. To regenerate the compact TSV, follow the extraction instructions in `lexicon/StudyData.java` with the exact local source versions in `build-lock.json`. Ordinary builds do not download Wiktionary dumps. When `KOTOMO_REQUIRE_*` environment variables are omitted, Gradle warns and continues if `build/mozc-prebuilt`, `build/rime-prebuilt`, or `build/lexicon/*.{klx,kcol}` is absent, allowing quick UI development without full native prebuilds.
 
 ### Verification and Host Testing Commands
 

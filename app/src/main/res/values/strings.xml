@@ -298,9 +298,10 @@
     <string name="use_rime_data">Pinyin schema, dictionary and language model</string>
     <string name="use_mozc_dict">Japanese words for the cross-language dictionary</string>
     <string name="use_unihan">Character readings and variants</string>
-    <string name="use_cedict">Word readings for pinyin → Japanese</string>
+    <string name="use_cedict">Pinyin readings and Chinese–English definitions</string>
+    <string name="use_wiktextract">Selected words, pronunciations and definitions adapted for offline lookup</string>
     <string name="use_shinjitai">Japanese character forms</string>
-    <string name="use_jmdict">English meanings for English → Japanese</string>
+    <string name="use_jmdict">Japanese–English meanings for lookup and conversion</string>
     <string name="use_wordlist">English vocabulary and word pairs</string>
     <string name="note_converted">Converted to LatinIME\'s binary dictionary format.</string>
     <string name="note_build_input">Used when building Kotomo\'s cross-language dictionary.</string>

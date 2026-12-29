@@ -35,7 +35,9 @@ Dictionary conversion uses Apache Commons Compress 1.28.0 and Commons IO 2.22.0 
 | rime-ice (`cn_dicts/8105`, `base`, `ext`, weights >= 100) | iDvel and the rime-ice contributors (merged into `luna_pinyin` via `tool/BuildRimeDict.java`) | GPL-3.0 |
 | Mozc dictionary data | the notices and disclaimers of Mozc's `src/data/dictionary_oss/README.txt` | IPAdic (NAIST, ICOT terms), Okinawa dictionary, Google |
 | Unihan, Unicode Emoji data, CLDR annotations | Copyright © 1991-2026 Unicode, Inc. | Unicode License v3 |
-| CC-CEDICT readings (in `emoji.tsv`) | MDBG, based on CEDICT by Paul Andrew Denisowski | CC BY-SA 4.0 |
+| [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) | MDBG, based on CEDICT by Paul Andrew Denisowski. Readings and Chinese–English definitions normalized and indexed by Kotomo. | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) | © Electronic Dictionary Research and Development Group. Kotomo indexes readings and Japanese–English meanings from jmdict-simplified. | [CC BY-SA 4.0, EDRDG licence](https://www.edrdg.org/edrdg/licence.html) |
+| [Wiktionary via Kaikki / Wiktextract](https://kaikki.org/dictionary/rawdata.html) | [Chinese Wiktionary](https://zh.wiktionary.org/) and [Japanese Wiktionary](https://ja.wiktionary.org/) contributors. Kotomo selects, normalizes and indexes multilingual entries without external audio. These adaptations retain the source license. | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | English word list | Leipzig Corpora Collection, Universität Leipzig, through HeliBoard's aosp-dictionaries; converted | CC BY 4.0 |
 
 ## Dictionaries downloaded on request
@@ -49,7 +51,7 @@ Users select these packs in Settings. With approval, installed packs may also re
 | [JMdict, JMnedict, KANJIDIC2](https://www.edrdg.org/edrdg/licence.html) | Electronic Dictionary Research and Development Group via scriptin. Indexed spellings, names, glosses and readings. Pinyin aliases additionally use rime-ice. | CC BY-SA 4.0, GPL-3.0 for combined pinyin data |
 | [Kanjium](https://github.com/mifunetoshiro/kanjium) | mifunetoshiro, extracted pitch accent records | CC BY-SA 4.0 |
 | [Tomoshi Open Data](https://github.com/tomoshi-app/tomoshi-dict-data) | Tomoshi and EDRDG contributors, bilingual glosses extracted from JMdict-derived entries, including machine translations | CC BY-SA 4.0 |
-| [Kaikki](https://kaikki.org/zhwiktionary/) | Chinese Wiktionary contributors via Wiktextract, extracted Japanese headwords and Chinese glosses | CC BY-SA 4.0 |
+| [Kaikki](https://kaikki.org/dictionary/rawdata.html) | [Chinese Wiktionary](https://zh.wiktionary.org/) and [Japanese Wiktionary](https://ja.wiktionary.org/) contributors via Wiktextract. Kotomo extracts definitions and pronunciations and builds offline lookup indexes. | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | SudachiDict | Works Applications and The UniDic Consortium, extracted spellings and readings. [Notices](app/src/main/assets/notices/sudachi.txt) | Apache-2.0 and BSD-3-Clause |
 | [MLIT N02-25](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html) | 国土数値情報（鉄道データ）（国土交通省）を加工し、SudachiDict の読みを付与 | CC BY 4.0 and SudachiDict terms |
 | [mozcdic-ut](https://github.com/utuhiro78) | Japan Post place names, utuhiro78 personal names and Japanese Wikipedia contributors, filtered word and reading pairs | Public domain, Apache-2.0 and CC BY-SA 4.0 respectively |

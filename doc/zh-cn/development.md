@@ -37,7 +37,7 @@ KOTOMO_REQUIRE_MOZC=1 KOTOMO_REQUIRE_RIME_PREBUILT=1 KOTOMO_REQUIRE_LEXICON=1 \
   ./gradlew check assembleDebug assembleRelease
 ```
 
-`BuildEnglishDict.java`、`EmojiData.java` 与 `BuildJpDict.java` 会在 `assembleDebug` 和 `assembleRelease` 期间作为 Gradle 任务自动执行（复用 `.deps/` 下经 SHA-256 校验的缓存下载包）。未设置 `KOTOMO_REQUIRE_*` 环境变量时，若缺少 `build/mozc-prebuilt`、`build/rime-prebuilt` 或 `build/lexicon/*.{klx,kcol}`，Gradle 仅输出警告并继续构建，便于快速调试界面代码。
+`BuildEnglishDict.java`、`EmojiData.java`、`BuildJpDict.java` 和 `StudyData.java` 会在 `assembleDebug` 和 `assembleRelease` 期间作为 Gradle 任务自动执行，复用 `.deps/` 下经 SHA-256 校验的缓存下载包。学习索引使用 `lexicon/study.tsv`，并与 Emoji 生成任务共用固定版本的 CC-CEDICT。如需重新生成精选词表，请按 `build-lock.json` 备齐对应版本的本地数据，再按 `lexicon/StudyData.java` 中的说明提取。普通构建无需下载维基词典的完整数据。未设置 `KOTOMO_REQUIRE_*` 环境变量时，若缺少 `build/mozc-prebuilt`、`build/rime-prebuilt` 或 `build/lexicon/*.{klx,kcol}`，Gradle 仅输出警告并继续构建，便于快速调试界面代码。
 
 ### 验证门禁与主机测试命令
 

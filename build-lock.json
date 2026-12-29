@@ -108,7 +108,19 @@
         "accents.txt": "8bd0dd127dab32ceec94cb03ab1ba6b68858ea73421dfa1731af2f373deb4f20",
         "kaikki-sc.jsonl": "9330d9c8027d11f9bfa8be3b6a788e29317643be27d02acfbb97e0af9206a6ed",
         "kaikki-tc.jsonl": "e47873e3a86273cf449d8bd272d22ba65173f84039840ac533cd7a64620fd5df",
+        "study-zh-ja.jsonl": "8325e500013e46918c5eee901888a380f871e210f85ec2b204d0f939083afb84",
+        "study-en-ja.jsonl": "6b02555b8a226741ad59b7b3be79b965ca954c53d83affbf13d43defb132a204",
+        "study-en-zh-tc.jsonl": "6df5432e5eb8d1aa6d2c26d3aaaa11f4115974024c57c0be06ba75b566c7248c",
+        "study-en-zh-sc.jsonl": "812dff557e0fe527da4eee828205abccb19d51b6dfbfd3f8e39fa460d883c59b",
         "tomoshi-dict-open.db.zst": "793d26a8963bff8b4dc39e83190d6f1608449f25aa5a8b5f9163c44e8c39b684"
+      }
+    },
+    "wiktextract": {
+      "version": "2026-10-30",
+      "base": "https://kaikki.org/dictionary/downloads/",
+      "sha256": {
+        "zh/zh-extract.jsonl.gz": "30f175aa641b204c43755e942a6e97d38cf5e93d7815ce1e2475e68c068b82c0",
+        "ja/ja-extract.jsonl.gz": "cf8d3f8e35b87d9c94fe61baa0dd9bf5abbe84a2bc4b656c9465a15538c3394d"
       }
     },
     "mozc-dictionary-oss": {

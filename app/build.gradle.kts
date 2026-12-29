@@ -263,6 +263,45 @@ val jpDict = tasks.register<JpDictTask>("jpDict") {
     outputDir = layout.buildDirectory.dir("generated/jpdict")
 }
 
+/** Compiles direction-specific offline reference indexes using the verified emoji source cache. */
+abstract class StudyDataTask : DefaultTask() {
+    @get:InputFile abstract val compiler: RegularFileProperty
+    @get:InputFile abstract val encoder: RegularFileProperty
+    @get:InputFile abstract val source: RegularFileProperty
+    @get:InputFile abstract val pins: RegularFileProperty
+    @get:InputFile abstract val cedict: RegularFileProperty
+    @get:Internal abstract val root: DirectoryProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+    @get:Inject abstract val exec: ExecOperations
+
+    /** Builds the standalone tools with the host JDK and generates uncompressed KJPD assets. */
+    @TaskAction
+    fun build() {
+        val bin = File(System.getProperty("java.home"), "bin")
+        exec.exec {
+            workingDir = root.get().asFile
+            commandLine(bin.resolve("javac"), "-encoding", "UTF-8", "-d", temporaryDir,
+                encoder.get().asFile, compiler.get().asFile)
+        }
+        exec.exec {
+            workingDir = root.get().asFile
+            commandLine(bin.resolve("java"), "-Xmx1g", "-cp", temporaryDir, "StudyData", outputDir.get().asFile)
+        }
+    }
+}
+
+val studyData = tasks.register<StudyDataTask>("studyData") {
+    dependsOn(emojiData)
+    val repo = rootProject.layout.projectDirectory
+    compiler = repo.file("lexicon/StudyData.java")
+    encoder = repo.file("lexicon/BuildJpDict.java")
+    source = repo.file("lexicon/study.tsv")
+    pins = repo.file("build-lock.json")
+    cedict = repo.file(".deps/cc-cedict/cedict_1_0_ts_utf-8_mdbg.zip")
+    root = repo
+    outputDir = layout.buildDirectory.dir("generated/study")
+}
+
 /**
  * Puts librime's data into the assets under `rime/`: the prebuilt data from
  * scripts/prebuild-rime.sh (staged data plus the compiled `build/`) when it exists, otherwise only
@@ -337,6 +376,8 @@ if (providers.environmentVariable("KOTOMO_CORPUS").orNull == "1") {
         }
         // KOTOMO_PACKS=1 also converts the pinned dictionary sources (DictionaryPacksTest), which needs a larger heap.
         if (providers.environmentVariable("KOTOMO_PACKS").orNull == "1") {
+            dependsOn(studyData)
+            systemProperty("kotomo.study", studyData.get().outputDir.get().asFile.path)
             systemProperty("kotomo.packs", "1")
             maxHeapSize = "4g"
         }
@@ -377,6 +418,7 @@ androidComponents {
         variant.sources.assets?.addGeneratedSourceDirectory(crossLexicon, LexiconTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(collocations, LexiconTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(jpDict, JpDictTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(studyData, StudyDataTask::outputDir)
     }
 }
 
