@@ -328,6 +328,7 @@ typing in lines 4.2, 4.4 and 8.5 (S3) and 3.1 and 3.2 (S4).
 
 ## 27. Appearance (G1, G5)
 
+- [ ] 26.9 [WEBDAV] On an isolated debug install, run `SyncDeviceTest#loopbackWebDav` through `adb reverse` to an empty, temporary HTTPS WebDAV collection with Basic authentication. Pass the reversed port as `davPort`, the ephemeral server certificate for the IPv4 loopback address as Base64 DER in `davCert`, and the disposable `test` account's password as `davPass`. The test exercises the same upload, download and conflict cases as the memory test and checks refusal of incorrect credentials and unconfirmed hosts. Remove the reverse mapping and temporary collection afterwards. Never use a personal server or password for this fixture.
 - [ ] 27.1 System dark mode: keyboard and every settings page switch to dark and stay legible; back to light
 - [ ] 27.2 Interface language: Settings → Interface language (Android 13 and later), choose English, 简体中文, 繁體中文 and 日本語 in turn: the settings pages change at once, the keyboard (key descriptions, tool names, hints, the More panel) the next time it opens; no cut-off text. Then "Follow the system" and set the phone to Chinese: both follow it
 - [ ] 27.3 Largest font scale (Android Settings → Display → Font size, and Display size): key labels, candidate bar, the More panel and every settings page stay readable with no overlapping; the PC layout too
