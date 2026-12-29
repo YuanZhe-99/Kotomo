@@ -1,0 +1,51 @@
+name: Verified build inputs
+description: Check both same-run artifacts before Gradle or host tests can consume them
+inputs:
+  mozc:
+    required: true
+    description: Mozc manifest SHA-256
+  data:
+    required: true
+    description: Generated dictionaries manifest SHA-256
+  cache:
+    required: true
+    description: Data source cache key
+  cmake:
+    required: true
+    description: Android SDK CMake revision
+  ndk:
+    required: true
+    description: App NDK revision
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .deps
+        key: ${{ inputs.cache }}
+        restore-keys: deps-
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: kotomo-data-${{ github.run_id }}-${{ github.run_attempt }}
+        path: build
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: kotomo-mozc-${{ github.run_id }}-${{ github.run_attempt }}
+        path: build/mozc/out
+    - shell: bash
+      env:
+        DATA_DIGEST: ${{ inputs.data }}
+        MOZC_DIGEST: ${{ inputs.mozc }}
+        CMAKE: ${{ inputs.cmake }}
+        NDK: ${{ inputs.ndk }}
+      run: |
+        test -n "$MOZC_DIGEST"
+        python3 .github/scripts/ci.py verify
+        python3 scripts/mozc_bundle.py verify --digest "$MOZC_DIGEST"
+        chmod +x build/mozc/out/host/kotomo_mozc_service
+        for abi in arm64-v8a x86_64; do
+          install -D -m 0755 "build/mozc/out/$abi/libkotomo_mozc.so" "build/mozc-prebuilt/jniLibs/$abi/libkotomo_mozc.so"
+        done
+        install -D -m 0644 build/mozc/out/mozc.data build/mozc-prebuilt/assets/mozc.data
+        scripts/fetch-boost.sh
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;$CMAKE" "ndk;$NDK" >/dev/null

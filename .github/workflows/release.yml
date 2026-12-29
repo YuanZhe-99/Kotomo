@@ -1,0 +1,135 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name == 'push' && 'publish' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 .github/scripts/release.py preview >> "$GITHUB_STEP_SUMMARY"
+
+  collect:
+    needs: preview
+    if: github.event_name == 'push' && github.repository == 'YuanZhe-99/Kotomo' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 175
+    permissions:
+      contents: read
+      actions: write # Rerun the exact main workflow only when its artifact expired.
+    outputs:
+      arm: ${{ steps.verify.outputs.arm }}
+      x86: ${{ steps.verify.outputs.x86 }}
+      tools: ${{ steps.verify.outputs.tools }}
+      run: ${{ steps.verify.outputs.run }}
+      attempt: ${{ steps.verify.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the locked APK tools
+        run: |
+          tools=$(python3 -c 'import json; print(json.load(open("build-lock.json"))["toolchain"]["buildTools"])')
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$tools" >/dev/null
+      - id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py collect
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/release/unsigned/*.apk
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  sign:
+    needs: collect
+    if: github.event_name == 'push' && github.repository == 'YuanZhe-99/Kotomo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    env:
+      TOOLS: ${{ needs.collect.outputs.tools }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: unsigned
+      - name: Check the two APKs on a runner without a source checkout
+        env:
+          ARM: ${{ needs.collect.outputs.arm }}
+          X86: ${{ needs.collect.outputs.x86 }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$TOOLS" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf '%s  unsigned/arm64-v8a.apk\n%s  unsigned/x86_64.apk\n' "$ARM" "$X86" | sha256sum -c --strict -
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$TOOLS" >/dev/null
+      - name: Sign with the release identity
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/keystore.XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$key"
+          unset KEYSTORE_BASE64
+          test -s "$key"
+          mkdir signed
+          for abi in arm64-v8a x86_64; do
+            apk="signed/Kotomo-$GITHUB_REF_NAME-$abi.apk"
+            "$ANDROID_HOME/build-tools/$TOOLS/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --v4-signing-enabled false \
+              --out "$apk" "unsigned/$abi.apk"
+            "$ANDROID_HOME/build-tools/$TOOLS/apksigner" verify "$apk"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: signed/*.apk
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: [collect, sign]
+    if: github.event_name == 'push' && github.repository == 'YuanZhe-99/Kotomo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/release/signed
+      - env:
+          TOOLS: ${{ needs.collect.outputs.tools }}
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$TOOLS" >/dev/null'
+      - name: Compare certificates, audit draft, publish and re-download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN_RUN: ${{ needs.collect.outputs.run }}
+          MAIN_ATTEMPT: ${{ needs.collect.outputs.attempt }}
+        run: python3 .github/scripts/release.py publish

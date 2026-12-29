@@ -7,6 +7,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      android-libraries:
+        patterns: ['androidx.*', 'com.google.mlkit*']
   - package-ecosystem: github-actions
     directory: /
     schedule:

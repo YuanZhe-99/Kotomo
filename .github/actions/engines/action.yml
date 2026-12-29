@@ -1,0 +1,23 @@
+name: Engine dependencies
+description: Set up Java and the non-Mozc submodules for an isolated build
+inputs:
+  java:
+    required: true
+    description: JDK version from the lock
+  gradle:
+    required: false
+    default: ''
+    description: Enable Gradle caching in jobs that run it
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java }}
+        cache: ${{ inputs.gradle }}
+    - shell: bash
+      run: |
+        git config -f .gitmodules --get-regexp '\.path$' | awk '$2 != "third_party/mozc" {print $2}' \
+          | xargs git submodule update --init --depth 1
+        if ! command -v ninja >/dev/null; then sudo apt-get install -y ninja-build; fi

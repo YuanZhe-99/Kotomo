@@ -35,7 +35,7 @@ Kotomo 支持运行 **Android 8.0 及以上（API 26–37）** 的手机、平�
 
 ## 验证覆盖范围
 
-持续集成（`.github/workflows/build.yml` + `mozc.yml`）与本地验证门禁覆盖以下层级：
+构建和发布工作流及本地检查覆盖以下方面。
 - **双语文档镜像校验（`tool/CheckDocs.java`）**：自动核查 `doc/en-us/` 与 `doc/zh-cn/` 的文件列表、各级标题顺序、表格行数、逐字节一致的代码块以及全仓相对链接有效性。
 - **主机 C++ 引擎与跨语言词库测试**：`core/rime`（`ctest`）、`core/mozc`（`//kotomo:kotomo_mozc_test`）、`core/english`（`run-host.sh`）、`core/mixed`（11 个单元测试可执行程序，覆盖编解码、增量网格缓存、提议器、日语模糊假名、束搜索解码、校准打分与协作式 Stage-1 取消）以及 `lexicon/CheckSamples.java`（跨语言正反样本校验）。
 - **转换语料与留出集评估。** `tests/conversion/run.sh` 通过 `ConversionCorpusTest` 检查全部应用语料，并通过 `kotomo_mixed_corpus` 独立核对混合语料。将单语样本送入协调层可提供额外诊断。原样输入、直接输入假名、笔画查字、单语纠错与预测补全还会经过各自的键盘路径。报告保留不支持的用例和跳过原因。测试还覆盖逐键回放、学习与前文（`SequenceReplayTest`）、模糊音部署（`FuzzyRimeTest`）、词库优先级（`DictionaryRimeTest`、`DictionaryPacksTest`）和由摘要锁定的独立评估集。

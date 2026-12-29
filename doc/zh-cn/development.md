@@ -126,18 +126,20 @@ keyPassword=…
 
 ## 持续集成
 
-`.github/workflows/build.yml` 在每次推送 `main`、Pull Request、`v*` 标签推送及手动触发（`workflow_dispatch`）时执行完整构建流水线：
+`.github/workflows/build.yml` 检查 `main` 推送、拉取请求和手动运行。只有改动全部属于明确允许的 Markdown 文档时才跳过编译，重命名前后的路径都要检查。版本历史、未知路径、无法确定基点以及手动运行都要求完整构建。只有同一拉取请求的旧运行会被取消。
 
 | 作业 | 执行内容 |
 |---|---|
-| `docs` | `java tool/CheckDocs.java` |
-| `mozc` | `.github/workflows/mozc.yml`：运行 `scripts/build-mozc.sh --abi host --abi arm64-v8a --abi x86_64`（按 Mozc 子模块提交及胶水层/脚本哈希缓存），对比 `build-lock.json` 并上传 `kotomo-mozc` 产物 |
-| `data` | 依次运行 `fetch-boost.sh`、`prebuild-rime.sh`、`BuildEnglishDict.java`、`EmojiData.java`、`CrossLexicon.java`、`CheckSamples.java`、`kotomo_lexicon_compile` 与 `BuildCollocations.java`，缓存 `.deps/` 并上传 `kotomo-data` 产物 |
-| `host` | 运行 `core/rime`（`ctest`）、`core/english`（`run-host.sh`）、`core/mixed`（`ctest`）及 `tests/conversion/run.sh` 全量语料回归检查 |
-| `android` | 在开启 `KOTOMO_REQUIRE_RIME_PREBUILT=1`、`KOTOMO_REQUIRE_MOZC=1` 与 `KOTOMO_REQUIRE_LEXICON=1` 下执行 `./gradlew --no-daemon check assembleDebug assembleRelease`（配置了仓库签名机密时自动签名并验签） |
-| `release` | 在 `v*` 标签触发时校验 `arm64-v8a` 与 `x86_64` 签名 Release APK 并发布至 GitHub Releases |
+| `classify`、`docs` | 读取锁定清单与改动范围，检查文档镜像并测试工作流辅助程序。 |
+| `mozc` | 按引擎源码、胶水层、编译器、工具链、补丁及 ABI 校验缓存。不匹配时隔离并重建，主机和 Android 作业只使用同一次运行的产物。 |
+| `data` | 用已核验的输入生成中文、英文、Emoji、地区词及跨语言数据，接收方再次核对摘要。 |
+| `native`、`host` | 独立启动 Rime 与英文测试。主机作业运行协调层测试，核对应用和原生两条路径的语料。 |
+| `android` | 无发布凭据构建两种架构，记录实际执行的测试数、输入与输出摘要、版本、提交、运行编号及尝试次数。归档两份未签名的 R8 APK、映射文件及报告。 |
+| `Result` | 拒绝缺少作业、意外跳过、已取消和未执行测试的运行。 |
 
-由于 MDBG 的 CC-CEDICT 采用单一地址滚动覆盖发布，CI 会跨运行缓存 `.deps/`（即使后续步骤失败也会保存已匹配哈希的文件）；当上游滚动文件更新导致无缓存下载哈希不匹配时，`data` 作业会明确提示更新 `build-lock.json` 锁定版本并重跑全量语料。
+`.github/workflows/release.yml` 接受位于主分支历史中的带注释版本标签。它检查双语发布说明、版本顺序，以及同一提交最新一次完整主分支推送运行的成功结果。标签提前到达时限时等待，产物过期时可重跑原构建。签名作业只接收已验证的未签名 APK，与仓库脚本隔离。上一版证书、ZIP 对齐、原生库、六份未压缩释义索引和许可文件均须符合要求。草稿仅在元数据和已有文件完全一致时允许续传。公开前复查远端标签，公开后重新下载核验。手动运行只生成双语预览，不签名或发布。`upstream.yml` 只读检查上游变化，设备测试留在本地。
+
+本地运行 `python3 -m unittest discover -s .github/scripts` 和 `python3 .github/scripts/release.py preview`。若要预演真实的两个架构包，请设置 `ANDROID_HOME`，在无本地签名文件的环境执行 `assembleRelease`，然后运行 `python3 .github/scripts/release.py prepare`。当发布方替换 CC-CEDICT 等滚动归档时，请保留已通过核验的 `.deps/` 缓存。
 
 ## 测试原则
 

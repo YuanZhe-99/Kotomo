@@ -1,0 +1,26 @@
+name: Upstream versions
+on:
+  schedule:
+    - cron: '37 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare stable versions without modifying the checkout
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/deps.py check | tee "$RUNNER_TEMP/upstreams.tsv"
+      - if: always()
+        run: |
+          if test -s "$RUNNER_TEMP/upstreams.tsv"; then
+            sed 's/^/    /' "$RUNNER_TEMP/upstreams.tsv" >> "$GITHUB_STEP_SUMMARY"
+          fi

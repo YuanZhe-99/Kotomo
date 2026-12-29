@@ -35,7 +35,7 @@ Kotomo runs on **Android 8.0+ (API 26–37)** across phones, tablets, foldables,
 
 ## Verification coverage
 
-Continuous integration (`.github/workflows/build.yml` + `mozc.yml`) and local verification gates cover:
+The build and release workflows and local checks cover the following areas.
 - **Documentation parity (`tool/CheckDocs.java`)**: Enforces file-for-file structural mirroring (headings, table row counts, byte-identical code blocks) between `doc/en-us/` and `doc/zh-cn/` plus relative link resolution across root and `doc/` Markdown files.
 - **Host C++ engine & lexicon suites**: `core/rime` (`ctest`), `core/mozc` (`//kotomo:kotomo_mozc_test`), `core/english` (`run-host.sh`), `core/mixed` (11 unit test executables covering codecs, incremental lattice caching, proposers, fuzzy kana, beam decoding, calibration, and cooperative Stage-1 cancellation), and `lexicon/CheckSamples.java` (positive and negative cross-language lexicon checks).
 - **Conversion corpus and holdout evaluation.** `tests/conversion/run.sh` checks every application row through `ConversionCorpusTest` and checks Mixed rows independently through `kotomo_mixed_corpus`. Single-language rows sent to the coordinator provide additional diagnostics. Literal input, direct kana, stroke lookup, monolingual correction and predictive completion also use separate keyboard paths. The reports preserve unsupported rows and reasons for skipping them. Tests cover per-key replay, learning and context (`SequenceReplayTest`), fuzzy rules (`FuzzyRimeTest`), dictionary priorities (`DictionaryRimeTest`, `DictionaryPacksTest`) and independent, checksum-locked evaluation sets.

@@ -25,5 +25,6 @@
 | `lexicon` | 离线 Java 生成与校验工具，生成跨语言 TSV 映射表、`emoji.tsv`、`regional-hk.txt` 与日语词典 `jp_dict.kdic`，根据 `study.tsv` 与 CC-CEDICT 编译六个方向的释义索引，并校验正反样本 | `CrossLexicon.main`, `CheckSamples.main`, `EmojiData.main`, `BuildJpDict.main`, `StudyData.main` |
 | `tool` | 独立 Java 工具，负责双语文档镜像检查、LatinIME 英文词典构建、`rime-ice` 词表合并，以及结合词频和关联强度编译静态搭配索引 | `CheckDocs.main`, `BuildEnglishDict.main`, `BuildRimeDict.main`, `BuildCollocations.main` |
 | `scripts` | 稳定依赖发现、离线来源验证、构建工具链配置、Boost 头文件获取、`librime` 方案预编译及 Mozc 产物核验 | `deps.py`, `fetch-boost.sh`, `prebuild-rime.sh`, `build-mozc.sh`, `fetch-mozc.sh`, `mozc_bundle.py` |
+| `.github/scripts` | 变更分类、测试计数与产物清单验证、双语说明生成、主分支构建认证及发布文件核验 | `ci.py`, `release.py`, `test_pipeline.py` |
 | `tests/conversion` | 主机转换语料、前文对照样例、校准集与冻结评估集、L2 正则化校准拟合器、增量与新会话整串转换对照 | `run.sh`, `context.tsv`, `replay.tsv`, `unseen.tsv`, `calibrate.sh`, `fit_calibration.py`, `ConversionCorpusTest`, `CorpusEvaluator`, `SequenceReplayTest` |
 | `design` | 键盘、词库和设置交互原稿与原创图形，以及手机、折叠屏、平板和 PC 远控的布局规范 | `Kotomo-Settings.html`, `index.html`, `support.js`, `Keyboard.dc.html`, `canvas.json` |

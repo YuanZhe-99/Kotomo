@@ -126,18 +126,20 @@ Use forward slashes in `storeFile`. When `key.properties` is absent, Gradle prod
 
 ## Continuous integration
 
-`.github/workflows/build.yml` runs on pushes to `main`, pull requests, `v*` tags, and manual `workflow_dispatch`:
+`.github/workflows/build.yml` checks `main` pushes, pull requests and manual runs. Only a change confined to the documented Markdown allowlist can skip compilation. Both sides of renames count. Changes to version histories, unknown paths, missing bases and manual runs require a complete build. Only superseded pull request runs are cancelled.
 
 | Job | What it runs |
 |---|---|
-| `docs` | `java tool/CheckDocs.java` |
-| `mozc` | `.github/workflows/mozc.yml`: `scripts/build-mozc.sh --abi host --abi arm64-v8a --abi x86_64` (cached by Mozc submodule commit and glue/script hashes), comparing outputs with `build-lock.json` and uploading `kotomo-mozc` |
-| `data` | `fetch-boost.sh`, `prebuild-rime.sh`, `BuildEnglishDict.java`, `EmojiData.java`, `CrossLexicon.java`, `CheckSamples.java`, `kotomo_lexicon_compile`, and `BuildCollocations.java`, caching `.deps/` and uploading `kotomo-data` |
-| `host` | `core/rime` (`ctest`), `core/english` (`run-host.sh`), `core/mixed` (`ctest`), and `tests/conversion/run.sh` against committed baselines |
-| `android` | `./gradlew --no-daemon check assembleDebug assembleRelease` with `KOTOMO_REQUIRE_RIME_PREBUILT=1`, `KOTOMO_REQUIRE_MOZC=1`, and `KOTOMO_REQUIRE_LEXICON=1` (signing release APKs when repository signing secrets are configured) |
-| `release` | On `v*` tags: verifies signed `arm64-v8a` and `x86_64` release APKs and publishes them to GitHub Releases |
+| `classify`, `docs` | Read the lock and change set, check documentation parity and test the workflow helpers. |
+| `mozc` | Verify a cache keyed by engine, glue, compiler, tools, patches and ABI. Quarantine mismatches and rebuild. The same run supplies both host and Android consumers. |
+| `data` | Generate the Chinese, English, emoji, regional and cross-language data from verified inputs. Verify the artifact digest again on receipt. |
+| `native`, `host` | Start Rime and English tests independently. The host job runs the coordinator tests and verifies the application and native corpora. |
+| `android` | Build both ABIs without release credentials. Record actual unit test counts, lock and output digests, version, commit, run and attempt. Archive the two unsigned R8 APKs, mapping and reports. |
+| `Result` | Reject missing jobs, unexpected skips, cancelled runs and empty test suites. |
 
-Because MDBG publishes CC-CEDICT as a rolling archive at a single URL, `.deps/` is cached across runs and saved even on failure; when an upstream rolling file updates, `data` reports a pinned-hash mismatch so the pin in `build-lock.json` can be advanced deliberately alongside a full corpus check.
+`.github/workflows/release.yml` accepts annotated version tags on the main history. It verifies both release notes, version order and the latest successful full push run for the exact commit. It waits for an early tag and can re-run an expired build. Signing receives only the verified unsigned APKs and runs separately from repository scripts. The previous release certificate, ZIP alignment, native libraries, six uncompressed study indexes and notices must match expectations. A draft may resume only with matching metadata and assets. Publication verifies the remote tag and both downloads again. A manual run produces a bilingual preview without signing or publishing. `upstream.yml` reports new versions without writing to the repository. Device tests remain local.
+
+For local checks run `python3 -m unittest discover -s .github/scripts` and `python3 .github/scripts/release.py preview`. To preview the actual two APKs, run `python3 .github/scripts/release.py prepare` after `assembleRelease`, with `ANDROID_HOME` set and no local signing file. Retain the verified `.deps/` cache when a publisher replaces a rolling archive such as CC-CEDICT.
 
 ## Testing principles
 

@@ -30,6 +30,9 @@ def digest(file):
 
 def fingerprint():
     """Bind the archive to the engine, glue, patches, builder and toolchains."""
+    gitlink = subprocess.check_output(['git', 'rev-parse', 'HEAD:third_party/mozc'], cwd=ROOT, text=True).strip()
+    if gitlink != MOZC['commit']:
+        raise ValueError('Mozc gitlink disagrees with build-lock.json')
     sources = {'source': MOZC['commit'], 'bazel': MOZC['bazel'], 'ndk': MOZC['ndk'],
                'bazelisk': LOCK['toolchain']['bazelisk'], 'jdk': LOCK['toolchain']['jdk'], 'abis': ABIS}
     names = subprocess.check_output(['git', 'ls-files', '-z', 'core/mozc', 'patches/mozc'], cwd=ROOT).decode().split('\0')
@@ -54,9 +57,6 @@ def inventory(folder):
 
 def seal(folder, host):
     """Record output hashes only after a successful compile and test."""
-    gitlink = subprocess.check_output(['git', 'rev-parse', 'HEAD:third_party/mozc'], cwd=ROOT, text=True).strip()
-    if gitlink != MOZC['commit']:
-        raise ValueError('Mozc gitlink disagrees with build-lock.json')
     manifest = {'format': 1, 'inputs': fingerprint(), 'host': host, 'sha256': inventory(folder)}
     (folder / MANIFEST).write_text(json.dumps(manifest, sort_keys=True) + '\n', encoding='utf-8')
 
@@ -108,6 +108,8 @@ def fetch():
     runs = json.loads(subprocess.check_output(['gh', 'api', path]))['workflow_runs']
     for run in runs:
         if (run['event'], run['head_branch'], run['conclusion'], run['repository']['full_name']) != ('push', 'main', 'success', repo):
+            continue
+        if run['path'] != '.github/workflows/build.yml' or (run.get('head_repository') or {}).get('full_name') != repo:
             continue
         name = f"kotomo-mozc-{run['id']}-{run['run_attempt']}"
         with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='mozc-fetch-') as tmp:
