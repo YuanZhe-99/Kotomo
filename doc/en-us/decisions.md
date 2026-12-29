@@ -28,6 +28,8 @@ Architecture Decision Records (ADRs) documenting Kotomo's core technical choices
 
 **Why.** Each engine is the mature open-source standard for its language and compiles cleanly for Android NDK targets ([upstream.md](upstream.md)), letting Kotomo focus its custom C++ engineering on the trilingual candidate lattice, cross-language lexicon, and calibrated whole-sentence decoder.
 
+For Chinese, the unaugmented `luna_pinyin` dictionary misses common modern expressions such as `大模型` and `松弛感`. To compare it with the bundled vocabulary, stage the same schemas with `core/rime/stage-data.cmake` in a separate directory and run `kotomo_rime_prebuild` without the vocabulary merge. Use fresh user profiles and the same conversion corpus, spelling rules, emoji index and language weights for both builds. Check the ranks of existing words as well as coverage of new words and unwanted suggestions.
+
 **Reopens when.** Corpus benchmarks demonstrate a clearly superior open-source schema or engine, or an upstream stops receiving maintenance.
 
 ## ADR-002 librime through its session API
