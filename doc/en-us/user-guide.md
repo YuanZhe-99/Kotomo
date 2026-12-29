@@ -142,6 +142,7 @@ In **Layout and size**, **Keys and gestures**, **Themes** and **Emoji**, type in
 ## 7. Clipboard, On-Device AI, Backup, and Troubleshooting
 
 ### Clipboard History and Verification Codes
+- If a recent copy is missing, check that Kotomo is the selected keyboard and history is on in **Privacy**. Reopen **Clipboard** to check the current system clip. Android only keeps the latest copy. Private fields, excluded apps and sensitive clips stay out of history.
 - Open the **Clipboard** tool on the toolbar (or **Settings › Privacy › See, search and edit the history**) to search, pin, edit, batch-delete, or save **Quick phrases** across text and image (`PNG`, `JPEG`, `WebP`, `GIF`) clips.
 - Whenever you copy a message containing a one-time verification code (OTP), a single-row **Quick-paste strip** appears in the candidate bar for 60 seconds offering the extracted code pill first; starting to type suppresses the banner in that field without shifting keyboard height.
 - Tap **Not in this app** inside the clipboard panel to exclude an app from clipboard capture, or toggle **Incognito** in the **More** panel to suspend all learning and clipboard recording globally.

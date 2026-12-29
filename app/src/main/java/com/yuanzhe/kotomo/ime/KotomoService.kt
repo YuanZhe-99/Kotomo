@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -534,8 +535,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (locked) {
             ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_UNLOCKED), ContextCompat.RECEIVER_NOT_EXPORTED)
         } else {
-            history = ClipboardHistory.get(this)
-            clipboard.addPrimaryClipChangedListener(clipListener)
+            watchClipboard()
             LearningData.attach(::clearLearning)
         }
         // Folding, unfolding and half-folding relayout at once; the composition stays as it is.
@@ -583,8 +583,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         settingsWatch?.cancel()
         store = SettingsStore.get(this)
         settingsWatch = watchSettings()
-        history = ClipboardHistory.get(this)
-        clipboard.addPrimaryClipChangedListener(clipListener)
+        watchClipboard()
         LearningData.attach(::clearLearning)
         mode = settings.usable(memory()?.current?.lastMode ?: mode)
         emojiPanel = null
@@ -1087,13 +1086,36 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         updateQuickStrip()
     }
 
+    /** Registers once after unlock. Only the IME handles refresh requests from the history page. */
+    private fun watchClipboard() {
+        history = ClipboardHistory.get(this)
+        clipboard.addPrimaryClipChangedListener(clipListener)
+        lifecycleScope.launch {
+            for (request in history.refreshRequests) onClip(refresh = true)
+        }
+    }
+
     /**
-     * Records a new clip when the field allows it (not sensitive, not incognito, history on) and
-     * offers it on the quick-paste strip (main thread).
+     * Checks the current system clip on a notification, input view opening or explicit history visit.
+     * Notes: waits for stored privacy choices and the last refusal without blocking the main thread.
+     * A finished editor can linger in Android's EditorInfo. Only an active connection supplies policy.
      */
-    private fun onClip() {
+    private fun onClip(refresh: Boolean = false) {
         if (!::history.isInitialized) return
-        val clip = clipboard.primaryClip
+        val info = currentInputEditorInfo.takeIf { currentInputStarted }
+        val allowedAtCopy = clipboardAllowedHere()
+        lifecycleScope.launch {
+            history.awaitLoaded()
+            val prefs = store.loaded.filterNotNull().first()
+            if (refresh && !prefs.clipboard.history) return@launch
+            val allowed = allowedAtCopy && ClipboardHistory.allowedIn(info, prefs) && clipboardAllowedHere()
+            readPrimaryClip(allowed, refresh)
+        }
+    }
+
+    /** Records permitted clips. An explicit history refresh never replaces or revives a quick-paste offer. */
+    private fun readPrimaryClip(allowed: Boolean, refresh: Boolean) {
+        val clip = try { clipboard.primaryClip } catch (_: SecurityException) { return }
         if (clip == null || ClipboardHistory.sensitive(clip)) {
             // An earlier async image cannot revive quick paste after a sensitive copy or a clear.
             clipGeneration++
@@ -1101,22 +1123,21 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             updateQuickStrip()
             return
         }
-        val generationAtCopy = ++clipGeneration
-        val allowed = ClipboardHistory.allowedIn(currentInputEditorInfo, settings.copy(incognito = incognito))
+        val generationAtCopy = if (refresh) clipGeneration else ++clipGeneration
         val copied = history.onPrimaryClip(
             clip,
             allowed,
             contentResolver,
             onImage = { offered ->
                 main.post {
-                    if (generationAtCopy == clipGeneration && settings.clipboard.quickPaste && clipboardAllowedHere()) {
+                    if (!refresh && generationAtCopy == clipGeneration && settings.clipboard.quickPaste && clipboardAllowedHere()) {
                         quickPaste.offer(offered)
                         updateQuickStrip()
                     }
                 }
             },
         ) ?: return
-        if (settings.clipboard.quickPaste && clipboardAllowedHere()) {
+        if (!refresh && settings.clipboard.quickPaste && clipboardAllowedHere()) {
             quickPaste.offer(copied)
             updateQuickStrip()
         }
@@ -1144,16 +1165,15 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (quickStripWanted) updateQuickStrip()
     }
 
-    /**
-     * Shows the quick-paste strip in the candidate bar's slot while a fresh clip is on offer
-     * (with chips applicable to the current field, not yet suppressed by typing here) and hides it
-     * when the offer runs out, typing starts, another panel opens, or a notice is shown.
-     */
-    /** Whether clipboard history and quick-paste suggestions are permitted in the current field (T12-C04). */
-    private fun clipboardAllowedHere(): Boolean =
-        !locked && !sensitive && !incognito &&
-            ClipboardHistory.allowedIn(currentInputEditorInfo, settings.copy(incognito = incognito))
+    /** Checks the active editor even before its keyboard view opens, including per-app privacy. */
+    private fun clipboardAllowedHere(): Boolean {
+        if (locked) return false
+        val info = currentInputEditorInfo.takeIf { currentInputStarted }
+        return ClipboardHistory.allowedIn(info, store.loaded.value ?: settings) &&
+            info?.packageName?.let { memory()?.current?.app(it)?.incognito } != true
+    }
 
+    /** Shows a fresh offer only in an eligible field with room in the candidate bar. */
     private fun updateQuickStrip() {
         if (!::quickStrip.isInitialized) return
         val info = currentInputEditorInfo
@@ -1221,6 +1241,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private fun showClipboard() {
         if (locked) return showNotice(getString(R.string.locked_notice))
         commitComposition()
+        onClip(refresh = true)
         history.expire()
         // The app being typed in, for "Not in this app"; none in fields that keep nothing anyway.
         clipboardApp.value = currentInputEditorInfo?.packageName?.takeIf { ClipboardHistory.allowedIn(currentInputEditorInfo, settings.copy(incognito = incognito, clipboard = settings.clipboard.copy(excludedApps = emptySet()))) }

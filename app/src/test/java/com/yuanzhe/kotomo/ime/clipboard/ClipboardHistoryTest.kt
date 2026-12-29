@@ -311,6 +311,21 @@ class ClipboardHistoryTest {
         }
     }
 
+    /** CLIP-33 rechecking the current text cannot resurrect a deletion. Copying it again can. */
+    @Test fun refreshAfterDeletionWaitsForANewCopy() {
+        withHistory { h ->
+            h.onCopy(now, true) { "fixture" }
+            h.flush()
+            h.delete(h.items.value.single().id)
+            h.onCopy(now, true) { "fixture" }
+            h.flush()
+            assertTrue(h.items.value.isEmpty())
+            h.onCopy(now + 1, true) { "fixture" }
+            h.flush()
+            assertEquals(listOf("fixture"), texts(h))
+        }
+    }
+
     @Test
     fun aRefusalSurvivesARestart() { // CLIP-19 (negative)
         withHistory { h -> assertNull(h.onCopy(now, false) { "hunter2" }) }

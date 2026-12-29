@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -322,6 +323,16 @@ class ClipboardHistory internal constructor(
      */
     @Volatile private var refusedAt = 0L
     private val refusedFile = File(file.parentFile, "refused")
+    /** Remembers the last text timestamp so reopening history cannot undo an edit or a deletion. */
+    private var lastTextAt = 0L
+    /** Carries a single outstanding request across IME reconnection, without carrying any clip data. */
+    internal val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+
+    /** Asks the selected keyboard to recheck the current clip under its normal field privacy rules. */
+    fun requestRefresh() {
+        refreshRequests.trySend(Unit)
+    }
+
     /** Folder holding encrypted image clip containers (`<sha256>.kci`). */
     private val imagesDir = File(file.parentFile, "images")
     /** Main thread: clipboard timestamp of the last image clip handed to background capture. */
@@ -343,13 +354,14 @@ class ClipboardHistory internal constructor(
     /** The unreadable history file set aside by [load]; at most one is kept. */
     private val leftover = File(file.path + ".unreadable")
 
-    init {
-        scope.launch(serial) {
-            if (refusedAt == 0L) refusedAt = runCatching { refusedFile.readText().trim().toLong() }.getOrDefault(0L)
-            load()
-            dropStaleLeftover()
-        }
+    private val loaded = scope.launch(serial) {
+        if (refusedAt == 0L) refusedAt = runCatching { refusedFile.readText().trim().toLong() }.getOrDefault(0L)
+        load()
+        dropStaleLeftover()
     }
+
+    /** Waits for the last refused timestamp and encrypted history before processing a pending clip. */
+    internal suspend fun awaitLoaded() = loaded.join()
 
     /**
      * Records the primary clip (plain text or image URI), when allowed, and returns text clips
@@ -375,6 +387,11 @@ class ClipboardHistory internal constructor(
         val description = clip.description
         if (sensitive(clip)) return null
         val timestamp = description?.timestamp ?: 0L
+        if (!allowed) {
+            refuse(timestamp)
+            return null
+        }
+        if (timestamp > 0 && timestamp == refusedAt) return null
         val item = clip.getItemAt(0)
         val uri = item.uri
         val imageMime = if (uri != null && resolver != null) {
@@ -385,14 +402,6 @@ class ClipboardHistory internal constructor(
             null
         }
         if (uri != null && imageMime != null && resolver != null) {
-            if (!allowed) {
-                if (timestamp > 0 && timestamp != refusedAt) {
-                    refusedAt = timestamp
-                    scope.launch(serial) { runCatching { refusedFile.parentFile?.mkdirs(); refusedFile.writeText(timestamp.toString()) } }
-                }
-                return null
-            }
-            if (timestamp > 0 && timestamp == refusedAt) return null
             if (timestamp > 0 && timestamp == lastImageAt) return null
             if (timestamp > 0) lastImageAt = timestamp
             val atUtcMs = timestamp.takeIf { it > 0 } ?: clock()
@@ -413,26 +422,42 @@ class ClipboardHistory internal constructor(
         return onCopy(timestamp, allowed) { item.text?.toString() }
     }
 
+    /** Persists only the timestamp of a blocked clip, before any text or URI is inspected. */
+    private fun refuse(timestamp: Long) {
+        if (timestamp <= 0 || timestamp == refusedAt) return
+        refusedAt = timestamp
+        scope.launch(serial) {
+            try {
+                refusedFile.parentFile?.mkdirs()
+                refusedFile.writeText(timestamp.toString())
+            } catch (_: IOException) {
+                // The in-memory refusal remains in force when the file cannot be written.
+            }
+        }
+    }
+
     /**
      * Applies the recording rules to one clip, given by its clipboard timestamp and its text.
      * Inputs: timestamp is `ClipDescription.getTimestamp` (0 when unknown); text is read only
      * when the clip may be taken.
      * Returns: what [add] returns, or null when the clip is refused now or was refused before.
-     * Side effects: a refused clip's timestamp is remembered (in memory only, never its text), so
+     * Side effects: a refused clip's timestamp is remembered across restarts, so
      * the same clip is neither recorded nor offered when the keyboard is next shown in an ordinary
      * field; a newer clip has another timestamp and is treated normally.
      * Notes: main thread. History switched off is not a refusal ([allowed] is true then).
      */
     internal fun onCopy(timestamp: Long, allowed: Boolean, text: () -> String?): Copied? {
         if (!allowed) {
-            if (timestamp > 0 && timestamp != refusedAt) {
-                refusedAt = timestamp
-                scope.launch(serial) { runCatching { refusedFile.parentFile?.mkdirs(); refusedFile.writeText(timestamp.toString()) } }
-            }
+            refuse(timestamp)
             return null
         }
         if (timestamp > 0 && timestamp == refusedAt) return null
-        return add(text() ?: return null, timestamp.takeIf { it > 0 } ?: clock())
+        val value = text() ?: return null
+        if (timestamp > 0 && timestamp == lastTextAt) {
+            if (value.isBlank() || value.length > MAX_TEXT) return null
+            return Copied(value, VerificationCodes.find(value), timestamp)
+        }
+        return add(value, timestamp.takeIf { it > 0 } ?: clock())?.also { lastTextAt = timestamp }
     }
 
     /**
@@ -1052,7 +1077,7 @@ class ClipboardHistory internal constructor(
                     File(app.filesDir, FILE),
                     ::keystoreKey,
                     CoroutineScope(SupervisorJob() + Dispatchers.IO),
-                    { store.current.clipboard },
+                    { (store.loaded.value ?: store.current).clipboard },
                 ).also { instance = it }
             }
         }

@@ -18,8 +18,13 @@ import androidx.test.uiautomator.Until
 import com.yuanzhe.kotomo.R
 import com.yuanzhe.kotomo.fieldtest.FieldTestActivity
 import com.yuanzhe.kotomo.ime.clipboard.ClipboardHistory
+import com.yuanzhe.kotomo.settings.MainActivity
 import com.yuanzhe.kotomo.settings.SettingsStore
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -30,6 +35,39 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileOutputStream
+
+/** Exercises Android clip metadata and durable storage without changing the device clipboard or default IME. */
+@RunWith(AndroidJUnit4::class)
+class ClipboardStorageTest {
+    /** CLIP-35 checks an Android sensitive flag, a blocked field and a new ordinary copy. */
+    @Test fun onlyAnOrdinaryClipReachesHistory() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val settings = SettingsStore.get(context)
+        val before = settings.loaded.filterNotNull().first()
+        val history = ClipboardHistory.get(context)
+        history.awaitLoaded()
+        val prefix = "Kotomo fixture ${System.nanoTime()}"
+        try {
+            settings.update { it.copy(clipboard = it.clipboard.copy(history = true)) }
+            withTimeout(5_000L) { settings.flow.first { it.clipboard.history } }
+            val sensitive = ClipData.newPlainText(null, "$prefix sensitive")
+            sensitive.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                history.onPrimaryClip(sensitive, true)
+                history.onPrimaryClip(ClipData.newPlainText(null, "$prefix blocked"), false)
+                history.onPrimaryClip(ClipData.newPlainText(null, "$prefix ordinary"), true)
+            }
+            history.flush()
+            val items = history.items.value.filter { it.text.startsWith(prefix) }
+            assertTrue(items.single().text == "$prefix ordinary")
+            assertTrue(File(context.filesDir, "clipboard/history.kcb").length() > 0)
+        } finally {
+            history.delete(history.items.value.filter { it.text.startsWith(prefix) }.map { it.id })
+            history.flush()
+            settings.update { it.copy(clipboard = before.clipboard) }
+        }
+    }
+}
 
 /**
  * CLIP-20 on an emulator or device (PLAN §10.7): with the app being typed in excluded
@@ -88,6 +126,46 @@ class ClipboardAppTest {
             Thread.sleep(POLL_MS)
         }
         return false
+    }
+
+    /** CLIP-34 recovers a missed notification without showing the keyboard or replaying a sensitive clip. */
+    @Test fun openingHistoryAfterReconnectingFindsOnlyTheCurrentPermittedCopy() {
+        val other = context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            .enabledInputMethodList.firstOrNull { it.packageName != context.packageName }
+        org.junit.Assume.assumeNotNull(other)
+        val before = runBlocking { settings.loaded.filterNotNull().first() }
+        val sample = "$PREFIX reconnect ${System.nanoTime()}"
+        val intent = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, "CLIPBOARD")
+        try {
+            runBlocking { settings.update { it.copy(incognito = false, clipboard = it.clipboard.copy(history = true)) } }
+            device.executeShellCommand("ime set ${other!!.id}")
+            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                device.waitForIdle()
+                scenario.onActivity { it.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, sample)) }
+                device.waitForIdle()
+                runBlocking { history.flush() }
+                assertFalse(history.items.value.any { it.text == sample })
+                device.executeShellCommand("ime set $IME")
+                runBlocking { withTimeout(WAIT_MS) { history.items.first { items -> items.any { it.text == sample } } } }
+                assertTrue(device.wait(Until.hasObject(By.text(sample)), WAIT_MS))
+                assertFalse(device.hasObject(By.desc("q")))
+                scenario.recreate()
+                device.waitForIdle()
+                assertEquals(1, history.items.value.count { it.text == sample })
+                scenario.onActivity {
+                    val clip = ClipData.newPlainText(null, "$sample private")
+                    clip.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
+                    it.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                }
+                scenario.recreate()
+                device.waitForIdle()
+                runBlocking { history.flush() }
+                assertFalse(history.items.value.any { it.text == "$sample private" })
+            }
+        } finally {
+            device.executeShellCommand("ime set $IME")
+            runBlocking { settings.update { before } }
+        }
     }
 
     @Test

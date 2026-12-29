@@ -32,7 +32,7 @@ Kotomo maintains an encrypted on-device clipboard history for text and images be
 
 ## The history page
 
-Open **Clipboard** on the settings home screen or follow the history link from **Privacy** to see recent clips first. The keyboard's clipboard tabs and selected tags follow the active keyboard theme.
+Open **Clipboard** on the settings home screen or follow the history link from **Privacy** to see recent clips first. When Kotomo is the selected keyboard and history is enabled, opening or returning to this page or opening the keyboard panel asks the input method to check Android’s current clip. This covers a missed change notification after reconnecting. The same privacy checks apply and a repeated visit does not add a duplicate. Android cannot supply earlier clips that were already cleared or replaced. The keyboard's clipboard tabs and selected tags follow the active keyboard theme.
 
 - **Search & category filters**: Filter case-insensitively by text across `All`, `Pinned`, `Phrases`, `Codes`, `Links`, `Phone numbers`, `Addresses`, `Images`, and `Text` (`ClipFilter`).
 - **Inline editing & image preview**: Tap a text clip to edit its body (automatically re-classifying its tag and merging duplicates while preserving pins/phrase flags), toggle **Pin**, or mark it as a **Quick phrase**; tap an image clip to preview, pin/unpin, or delete it.

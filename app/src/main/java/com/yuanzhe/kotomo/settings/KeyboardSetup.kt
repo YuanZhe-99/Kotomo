@@ -41,7 +41,7 @@ internal fun setupStep(enabled: Boolean, selected: Boolean) = when {
 
 /** Refreshes the system keyboard state after returning from Settings and when the picker closes. */
 @Composable
-private fun keyboardStep(): SetupStep {
+internal fun keyboardStep(): SetupStep {
     val context = LocalContext.current
     var step by remember { mutableStateOf(SetupStep.ENABLE) }
     LifecycleResumeEffect(context) {

@@ -37,6 +37,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,6 +97,12 @@ internal fun ClipboardPage(settings: Settings, store: SettingsStore) {
     val context = LocalContext.current
     val history = remember { ClipboardHistory.get(context) }
     val items by history.items.collectAsState()
+    if (settings.clipboard.history && keyboardStep() == SetupStep.READY) {
+        LifecycleResumeEffect(history) {
+            history.requestRefresh()
+            onPauseOrDispose { }
+        }
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(ClipFilter.ALL) }
     var selected by rememberSaveable { mutableStateOf(listOf<Long>()) }
