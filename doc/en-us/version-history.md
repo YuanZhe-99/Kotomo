@@ -1,5 +1,14 @@
 # Version history
 
+## 0.4.3 (2026-12-29)
+
+- **Writing help** can now proofread and rewrite Simplified and Traditional Chinese on devices with a compatible Gemini Nano model. Check the suggested language, compare alternatives and preview exactly what will be copied or inserted. English and Japanese keep their dedicated tools. Results and language quality vary by device.
+- **Japanese word explanations** keep the reading and sentence in view. Read the meaning, usage and translated example, then go back to the same dictionary entry and continue typing. Both [AI screens](ai.md) format headings, emphasis, lists, quotes and code locally. A cancelled or incomplete edit cannot replace text.
+- **Pinyin to Japanese** now includes dictionary equivalents such as `diannao` → `コンピューター` and `bingxiang` → `冷蔵庫`. The kanji and katakana switches work independently. Mixed mode still offers the original Chinese words.
+- **Try keyboard** and Settings editors now make room for the keyboard once. Short windows keep fields and dialog actions within reach, including the password field and custom emoji keywords.
+- Updated CC-CEDICT to `2026-12-29T05:38:59Z`. The [engine contract](engine-contract.md) is version `15`. The [cross-language index](lexicon-format.md) uses reciprocal Chinese and Japanese Wiktionary definitions, checked against CC-CEDICT and Mozc.
+- **Checked, unchanged.** librime `1.19.0`, Mozc `3.35.6354`, OpenCC `1.4.2`, HeliBoard `4.2`, LevelDB `1.23`, marisa-trie `0.3.1`, yaml-cpp `0.9.0`, Boost `1.93.0`, Bazelisk `1.31.0`, Gradle `9.9.4`, AGP `9.5.3`, Kotlin `2.5.0`, NDK `30.0.16248370` (Mozc `r29`), SDK `37.2` (target `37`), Build Tools `37.0.0`, CMake `4.4.5`, Compose BOM `2026.12.00`, AndroidX and ML Kit versions in `gradle/libs.versions.toml`, Commons Compress `1.28.0`, Commons IO `2.22.0`, zstd-jni `1.6.0-3`, JMdict/JMnedict/KANJIDIC2 `3.6.2+20261228215504`, Unicode/Unihan/Emoji `18.0`, CLDR `49.1.0`, Kaikki `2026-10-30`, Rime schemas and data, Wanxiang, rime-ice `2026.06.30`, rime-frost `1.0.6`, zhwiki `0.3.1`, THUOCL, SudachiDict `20261015`, NEologd, MLIT, mozcdic-ut `2026-12-16`, SCOWLv2 `2026.02.25`, Kanjium, Tomoshi `2026-11-16`, Noto Emoji `2026-09-24`, Twemoji `17.0.3`, AOSP dicttool and the Leipzig/AOSP word list.
+
 ## 0.4.2 (2026-12-29)
 
 - In Mixed mode, keep typing after committing a prefix, or return to the whole sentence after inspecting a segment. When two choices have the same text, the prefix shows which letters it consumes. Fixed missed selections after editing a segment or undoing a commit.
