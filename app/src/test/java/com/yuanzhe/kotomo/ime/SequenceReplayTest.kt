@@ -103,7 +103,16 @@ class SequenceReplayTest {
             english = checkNotNull(English.open(build.resolve("lexicon/english/main_en_us.dict").path))
             val collPath = build.resolve("lexicon/collocations.kcol").takeIf { it.isFile }?.path
             core = checkNotNull(Core.open(rime = true, mozc, english, build.resolve("lexicon/cross.klx").path, collocations = collPath))
+            val probes = CorpusEvaluator.parse(root.resolve("tests/conversion/replay.tsv").readLines())
+            val emoji = build.resolve("emoji/emoji.tsv").useLines { EmojiIndex.parse(it.toList().asSequence()) }
+            checkNotNull(Core.open(rime = true, mozc, english, build.resolve("lexicon/cross.klx").path, collocations = collPath)).use { fresh ->
+                build.resolve("conversion/replay-metrics.tsv").printWriter().use { output ->
+                    output.println("id\tkeys\tfirst_top3\texits\tflips\tinitial_rank\tengine_rank\tdisplay_rank\textra_actions\tparity_misses")
+                    for (case in probes.filter { it.mode == Mode.MIXED }) replayKeys(case, core, fresh, emoji, output)
+                }
+            }
             var gen = 0L
+            core.clear(++gen)
             core.options(++gen, Core.Options())
             core.context(++gen, "")
             val s0 = checkNotNull(core.set(++gen, "yu"))
@@ -344,5 +353,63 @@ class SequenceReplayTest {
             english?.close()
             tmp.deleteRecursively()
         }
+    }
+
+    /** T10-R01 compares both stages after each key and edit using only checked-in synthetic input. */
+    private fun replayKeys(line: CorpusEvaluator.Line, current: Core, fresh: Core, emoji: EmojiIndex, out: java.io.PrintWriter) {
+        var generation = 0L
+        val contact = line.notes.split(' ').firstOrNull { it.startsWith("touch=") }?.substringAfter('=')?.split(':')
+        val offset = contact?.first()?.toInt() ?: Int.MAX_VALUE
+        val point = contact?.let { checkNotNull(English.touchPoint(line.input[offset], it[1].toFloat(), it[2].toFloat())) }
+        for (engine in listOf(current, fresh)) {
+            engine.clear(++generation)
+            engine.options(++generation, Core.Options())
+            engine.context(++generation, line.context)
+        }
+        /** Sends a single event with the original raw offset even when delimiters are present. */
+        fun key(engine: Core, i: Int): Snapshot {
+            val xy = point.takeIf { i == offset }
+            return checkNotNull(engine.key(++generation, line.input[i], xy?.first ?: Core.NO_COORDINATE, xy?.second ?: Core.NO_COORDINATE))
+        }
+        /** Reads the later answer under exactly the original generation. */
+        fun finish(engine: Core, initial: Snapshot) = if (initial.more) checkNotNull(engine.refine(initial.generation)) else initial
+        /** Returns a one-based logical position, zero for an absent result. */
+        fun rank(words: List<String>) = words.indexOfFirst { it in line.expected } + 1
+        /** Uses the same typed and emoji insertions as the IME, before its device glyph check. */
+        fun display(s: Snapshot) = Candidates.mixed(s.candidates.map { it.text }, s.input, Candidates.emoji(emoji, s.input),
+            Candidates.emojiPosition(30), Candidates.emojiWhole(emoji, s.input), s.candidates).map { it.first }
+        var first = 0
+        var exits = 0
+        var flips = 0
+        var previous = emptyList<String>()
+        var misses = 0
+        val n = line.input.length
+        for (step in 1..n + 2) {
+            val length = if (step > n) n - (n + 2 - step) else step
+            val raw = line.input.take(length)
+            val a = if (step == n + 1) checkNotNull(current.backspace(++generation)) else key(current, length - 1)
+            val full = finish(current, a)
+            fresh.clear(++generation)
+            var b = checkNotNull(fresh.set(++generation, raw.take(offset)))
+            for (i in offset until length) b = key(fresh, i)
+            val rebuilt = finish(fresh, b)
+            check(a.input == raw && b.input == raw && full.input == raw && rebuilt.input == raw)
+            if (a.candidates != b.candidates || full.candidates != rebuilt.candidates || a.more != b.more) misses++
+            val shown = display(full)
+            check(raw.trim() in shown) { "${line.id}: typed form lost at step $step" }
+            val position = rank(shown)
+            if (step <= n) {
+                if (position in 1..3 && first == 0) first = step
+                if (rank(previous) in 1..3 && position !in 1..3) exits++
+                if (previous.isNotEmpty() && previous.first() != shown.first()) flips++
+                previous = shown
+            }
+            if (step == n + 2) {
+                check(shown == previous) { "${line.id}: delete and retype changed the result" }
+                out.println(listOf(line.id, n, first, exits, flips, rank(display(a)), rank(full.candidates.map { it.text }),
+                    position, when (position) { 0 -> -1; in 1..3 -> 1; else -> 2 }, misses).joinToString("\t"))
+            }
+        }
+        check(misses == 0) { "${line.id}: $misses incremental vs fresh mismatches" }
     }
 }

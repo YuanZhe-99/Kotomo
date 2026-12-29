@@ -9,6 +9,7 @@
 //                            [--verify-split <calibration.tsv> <holdout.tsv> <holdout.sha256>]
 //        kotomo_mixed_corpus <repository root> --convert <composition>
 //        kotomo_mixed_corpus <repository root> --refine <composition>
+//        kotomo_mixed_corpus <repository root> --bench-stages
 // Writes: build/conversion/<prefix>-results.tsv (omitted with --summary-only),
 //         <prefix>-metrics.tsv, and <prefix>-report.txt.
 // Exit status: 0 when all checks pass (or --update); 1 on a regression, failing new Mixed line,
@@ -27,6 +28,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -394,8 +396,14 @@ void Print(const Snapshot& snapshot, const ConvertTrace* trace = nullptr, bool e
                 c.text.c_str());
     for (const Piece& piece : c.pieces) {
       std::printf(" %s<%s>%s", piece.text.c_str(), piece.reading.c_str(), piece.pinned ? "*" : "");
+      if (explain) {
+        std::printf("@%u..%u/%s/%u%s", piece.begin, piece.end, targets[static_cast<int>(piece.typed)],
+                    static_cast<unsigned>(piece.origin), piece.locked ? "/locked" : "");
+      }
     }
     std::printf(" ]");
+    if (explain) std::printf(" %s%s", (c.flags & kSentence) ? "whole" : "prefix",
+                             (c.flags & kFuzzy) ? "/fuzzy" : "");
     if (explain && trace != nullptr && i < trace->final_features.size()) {
       const ScoreFeatures& f = trace->final_features[i];
       std::printf("  {eng=%d len=%d sw=%d mat=%d echo=%d ctx=%d per=%d%s}", f.f_engine, f.f_length,
@@ -408,6 +416,7 @@ void Print(const Snapshot& snapshot, const ConvertTrace* trace = nullptr, bool e
 
 }  // namespace
 
+/// Uses the keyboard's default language preference and optional host calibration overrides.
 Options CalibratedOptions() {
   Options options;
   options.bias[0] = -kDefaultChineseWeight * kWeightStep;
@@ -512,7 +521,7 @@ int main(int argc, char** argv) {
   std::string baseline_path, corpus_path, convert_arg, refine_arg, out_prefix = "mixed";
   std::string split_cal, split_holdout, split_freeze, dump_features_path;
   bool compare = false, update = false, summary_only = false, verify_split = false, explain = false;
-  bool bench_q12 = false;
+  bool bench_q12 = false, bench_stages = false;
   for (int i = 2; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--baseline" && i + 1 < argc) {
@@ -528,6 +537,8 @@ int main(int argc, char** argv) {
       explain = true;
     } else if (arg == "--bench-q12") {
       bench_q12 = true;
+    } else if (arg == "--bench-stages") {
+      bench_stages = true;
     } else if (arg == "--dump-features" && i + 1 < argc) {
       dump_features_path = argv[++i];
     } else if (arg == "--verify-split" && i + 3 < argc) {
@@ -546,6 +557,7 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
+  if (fs::path(corpus_path).filename() == "unseen.tsv") summary_only = true;
   if (!dump_features_path.empty() &&
       (summary_only || corpus_path.find("holdout") != std::string::npos)) {
     std::fprintf(stderr, "mixed corpus: --dump-features is forbidden on holdout/summary-only runs\n");
@@ -606,6 +618,63 @@ int main(int argc, char** argv) {
             .Convert(composition, 1, {}, explain ? &trace : nullptr);
     Print(snap, explain ? &trace : nullptr, explain);
     std::printf("%.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+    return 0;
+  }
+  if (bench_stages) {
+    // T15-R01: use the same fixed samples at both loads. Record no text, only counts and time.
+    using Clock = std::chrono::steady_clock;
+    std::puts("learned\tletters\tstage\tn\tp50_us\tp95_us\tp99_us\tquery_avg_us\tdecode_avg_us\tzh_avg_us\tja_avg_us\ten_avg_us\trank_avg_us");
+    for (const size_t count : {0, 2000}) {
+      Session session(*engines, *lexicon, collocations.get());
+      std::vector<LearnItem> items;
+      for (size_t i = 0; i < count; ++i) {
+        std::string key(4, 'a');
+        for (size_t k = 0; k < 4; ++k) key[k] += (i >> (4 * k)) & 15;
+        items.push_back({.input = key, .chosen = "詞", .adjust = -1500});
+      }
+      uint64_t gen = 0;
+      session.Handle({.generation = ++gen, .command = Command::kLearnBatch, .clear_first = true,
+                      .learn_items = std::move(items)});
+      std::array<std::array<std::vector<int64_t>, 3>, 3> samples;
+      ConvertTrace::Timings totals[3][3]{};
+      for (const std::string input : {"chidai ni kai ni ikou chocolate o kau", "womingtianqubeijingmaichocolate",
+                                      "ashitameetinggaarunodecoffeewokau"}) {
+        session.Handle({.generation = ++gen, .command = Command::kClear});
+        const auto measure = [&](size_t size, size_t stage, const Request& request) {
+          const auto letters = std::count_if(input.begin(), input.begin() + size, [](char c) { return c != ' '; });
+          const size_t bucket = letters <= 15 ? 0 : letters <= 30 ? 1 : 2;
+          ConvertTrace trace{.timings = &totals[bucket][stage]};
+          const auto start = Clock::now();
+          const Snapshot result = session.Handle(request, &trace);
+          samples[bucket][stage].push_back(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count());
+          if (result.input != input.substr(0, size)) throw std::runtime_error("replay composition diverged");
+          return result.more;
+        };
+        for (size_t end = 1; end <= input.size(); ++end) {
+          if (measure(end, 0, {.generation = ++gen, .command = Command::kKey, .code_point = static_cast<uint32_t>(input[end - 1])})) {
+            measure(end, 1, {.generation = gen, .command = Command::kRefine});
+          }
+        }
+        for (size_t end = input.size() - 1; end > 0; --end) {
+          measure(end, 2, {.generation = ++gen, .command = Command::kBackspace});
+        }
+      }
+      constexpr const char* stages[] = {"key", "refine", "delete"};
+      constexpr const char* lengths[] = {"1-15", "16-30", "31+"};
+      for (size_t b = 0; b < 3; ++b) for (size_t s = 0; s < 3; ++s) {
+        auto& times = samples[b][s];
+        const auto& t = totals[b][s];
+        const auto n = times.size();
+        if (!n) return 1;
+        std::sort(times.begin(), times.end());
+        std::printf("%zu\t%s\t%s\t%zu", count, lengths[b], stages[s], n);
+        for (size_t p : {50, 95, 99}) std::printf("\t%lld", static_cast<long long>(times[(p * n - 1) / 100]));
+        for (auto v : {t.query, t.decode, t.chinese, t.japanese, t.english, t.ranking}) {
+          std::printf("\t%.1f", static_cast<double>(v) / n);
+        }
+        std::puts("");
+      }
+    }
     return 0;
   }
   if (bench_q12) {

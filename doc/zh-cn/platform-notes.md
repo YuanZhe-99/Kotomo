@@ -38,7 +38,7 @@ Kotomo 支持运行 **Android 8.0 及以上（API 26–37）** 的手机、平�
 持续集成（`.github/workflows/build.yml` + `mozc.yml`）与本地验证门禁覆盖以下层级：
 - **双语文档镜像校验（`tool/CheckDocs.java`）**：自动核查 `doc/en-us/` 与 `doc/zh-cn/` 的文件列表、各级标题顺序、表格行数、逐字节一致的代码块以及全仓相对链接有效性。
 - **主机 C++ 引擎与跨语言词库测试**：`core/rime`（`ctest`）、`core/mozc`（`//kotomo:kotomo_mozc_test`）、`core/english`（`run-host.sh`）、`core/mixed`（11 个单元测试可执行程序，覆盖编解码、增量网格缓存、提议器、日语模糊假名、束搜索解码、校准打分与协作式 Stage-1 取消）以及 `lexicon/CheckSamples.java`（跨语言正反样本校验）。
-- **转换语料库与冻结留出集评估（`tests/conversion/run.sh`）**：通过应用层完整 Kotlin 外观与候选组装路径（`ConversionCorpusTest`）和独立原生协调层路径（`kotomo_mixed_corpus`）双重评估 313 行基线语料（零回退门禁），同时执行多步学习衰减与前文回放（`SequenceReplayTest`）、模糊音部署（`FuzzyRimeTest`）、词库信任分层（`DictionaryRimeTest`、`DictionaryPacksTest`）、五分类机制性失败归因，以及物理隔离的校准集 `calibration.tsv` 与 SHA-256 冻结留出集 `holdout.tsv` 汇总评估。
+- **转换语料与留出集评估。** `tests/conversion/run.sh` 通过 `ConversionCorpusTest` 检查全部应用语料，并通过 `kotomo_mixed_corpus` 独立核对混合语料。将单语样本送入协调层可提供额外诊断。原样输入、直接输入假名、笔画查字、单语纠错与预测补全还会经过各自的键盘路径。报告保留不支持的用例和跳过原因。测试还覆盖逐键回放、学习与前文（`SequenceReplayTest`）、模糊音部署（`FuzzyRimeTest`）、词库优先级（`DictionaryRimeTest`、`DictionaryPacksTest`）和由摘要锁定的独立评估集。
 - **JVM 测试、R8 与 Android 插桩。** 覆盖 Android Lint、经 R8 压缩的分架构 APK、内存映射资源以及 JNI 和 ML Kit 保留规则。`EngineSessionTest` 检查有任务执行时销毁服务、延迟回调和原生引擎反复启动。`NativeStressTest` 使用临时数据目录回放合成的多语言输入。界面测试覆盖预览草稿、词库筛选、六个方向的离线查词及组合输入期间的长按操作。其他测试覆盖真实输入框上屏、隐私、布局、剪贴板、内联自动填充、备份、翻译、手写、手写笔与按键到绘制的延迟。
 - **真机实测覆盖**：Canvas 键盘绘制、折叠屏外屏与展开态分体布局、`librime` 预编译启动、ML Kit 设备端离线翻译以及前台 Gemini Nano 校对与改写均已在 Samsung Galaxy Z Fold / Galaxy Z Fold8 实体设备上运行验证。
 

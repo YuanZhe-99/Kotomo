@@ -1,0 +1,24 @@
+# Public synthetic probes. Mixed rows replay each prefix, backspace, and retype. Touch is a raw zero-based offset and normalized x/y displacement.
+id	mode	context	input	expected	rank	notes
+R01	mixed		chidai ni kai ni ikou	池袋に買いに行こう	3	stem=chidai pattern=place-purpose-hints
+R02	mixed		chidainikainiikou	池袋に買いに行こう	3	stem=chidai pattern=place-purpose-joined
+R03	mixed		coffee wo nomu	コーヒーを飲む	5	stem=coffee pattern=loan-object-verb
+R04	mixed		nihao	你好	1	stem=nihao pattern=greeting
+R05	mixed		change	嫦娥	5	stem=change pattern=ambiguous-boundary
+R06	mixed		Hello	Hello	3	stem=hello pattern=cased
+R07	mixed		helo	hello	5	stem=hello pattern=missing-double touch=2:0.05:0
+R08	mixed		wo yong API	我用API|我用 API	5	stem=api pattern=letters-in-sentence
+R09	mixed		zhongguo	中国	1	stem=zhong pattern=country
+R10	mixed		nihoa	你好	5	stem=nihao pattern=transpose
+R11	mixed		zhonguo	中国	5	stem=zhong pattern=missing-syllable-initial
+R12	mixed		zhonggguo	中国	5	stem=zhong pattern=repeated-key
+R13	mixed		zhognguo	中国	5	stem=zhong pattern=swapped-letters
+R14	mixed		teh	the	5	stem=the pattern=english-transpose
+R15	mixed		nihao	!你好啊	1	stem=nihao pattern=no-expand
+R16	mixed		xi'an	西安	3	stem=xian pattern=apostrophe
+R17	chinese+script:hong_kong		dishi	的士	3	stem=dishi pattern=hk-noun
+R18	chinese		dishi	的是	1	stem=dishi pattern=mainland-function
+R19	english		hell	hell	1	stem=hell pattern=exact-english
+R20	english		beautif	beautiful	3	stem=beautiful pattern=english-completion
+R21	japanese		kitte	切手|きって	3	stem=kitte pattern=geminate
+R22	japanese		arigato	ありがとう	3	stem=arigato pattern=kana-completion

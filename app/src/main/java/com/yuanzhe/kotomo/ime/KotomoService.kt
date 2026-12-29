@@ -3791,6 +3791,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         // Read from the in-memory rolling window instead of blocking getTextBeforeCursor on the key path (T09-C01).
         val before = if (mayPersonalize) contextTracker.preceding else PrecedingText.EMPTY
         mixedHeld = true
+        val queued = SystemClock.uptimeMillis()
         engine.post {
             val started = SystemClock.uptimeMillis()
             attachMixed()
@@ -3798,8 +3799,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             val formsTarget = mixedTargetOnEngine(snapshot, raw, options.incognito)
             val work = SystemClock.uptimeMillis() - started
             main.post {
+                Probe.engineQueue.add(started - queued)
                 Probe.engineWork.add(work)
-                if (!takes(gen, 1)) return@post
+                if (!takes(gen, 1)) {
+                    Probe.superseded.add(work)
+                    return@post
+                }
                 showMixed(snapshot, raw, downTime, formsTarget)
                 answeredSpace()
             }
@@ -3809,10 +3814,21 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             if (snapshot?.more == true) {
                 engine.post {
                     if (gen != mixedLatest) return@post
-                    val full = mixed.refine() ?: return@post
+                    val refining = SystemClock.uptimeMillis()
+                    val full = mixed.refine()
+                    val duration = SystemClock.uptimeMillis() - refining
+                    if (full == null || gen != mixedLatest) {
+                        main.post { Probe.superseded.add(duration) }
+                        return@post
+                    }
                     val fullTarget = mixedTargetOnEngine(full, raw, options.incognito)
                     // A candidate the space key chose stays: the fuller list would move it.
-                    main.post { if (spaceFocus == null && takes(gen, 2)) showMixed(full, raw, 0, fullTarget) }
+                    main.post {
+                        if (spaceFocus == null && takes(gen, 2)) {
+                            Probe.refinement.add(duration)
+                            showMixed(full, raw, 0, fullTarget)
+                        } else Probe.superseded.add(duration)
+                    }
                 }
             }
         }

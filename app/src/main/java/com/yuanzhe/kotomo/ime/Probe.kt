@@ -4,9 +4,9 @@ import android.content.Context
 import androidx.core.content.edit
 
 /**
- * Keeps the most recent [capacity] latency samples in milliseconds and reports percentiles.
+ * Keeps the most recent [capacity] duration samples in the caller's units and reports percentiles.
  *
- * Notes: main thread only. Spike S1's measurement; samples are durations, never text.
+ * Notes: each instance has one owning thread. Samples are durations, never text.
  */
 class LatencyStats(private val capacity: Int = 512) {
     private val samples = LongArray(capacity)
@@ -33,6 +33,7 @@ class LatencyStats(private val capacity: Int = 512) {
         return sorted[rank - 1]
     }
 
+    /** Discards the previous series before the next measurement. */
     fun clear() {
         count = 0
         next = 0
@@ -57,6 +58,10 @@ object Probe {
     val candidateDraw = LatencyStats()
     /** One key's work on the engine thread (the engine calls and their JNI crossings), per key that reached an engine. */
     val engineWork = LatencyStats()
+    /** Mixed-mode queue delay, refinement time and superseded work in milliseconds, in memory only. */
+    val engineQueue = LatencyStats()
+    val refinement = LatencyStats()
+    val superseded = LatencyStats()
     /** Service onCreate → first keyboard onDraw, for the most recent cold start. */
     var coldStartMs: Long? = null
     /** Emoji panel (Compose) attach → first onDraw, for the first opening in this process. */

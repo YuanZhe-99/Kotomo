@@ -91,7 +91,11 @@ Tomoshi 需要 Android SQLite。在已安装调试版和插桩测试 APK 的测�
 1. **应用层 JVM 路径（`ConversionCorpusTest`）。** JVM 加载四个主机原生库，通过 `engine/Core.kt` 与 `ime/Candidates.kt` 逐键输入混合串，与 `tests/conversion/baseline.tsv` 逐行对比，涵盖模糊拼音、双拼、地区字形、九宫格及 Emoji 混排。`SequenceReplayTest` 检查学习、衰减和首批召回，并将 `tests/conversion/context.tsv` 中的每条输入与空前文、句末及无痕对照组分别在两个阶段比较。套件还运行 `FuzzyRimeTest`、`DictionaryRimeTest` 和 `DictionaryPacksTest`。
 2. **独立原生协调层路径（`kotomo_mixed_corpus`）**：对 `corpus.tsv` 比较 `tests/conversion/baseline-mixed.tsv`，校验 `calibration.tsv` 与冻结留出集 `holdout.tsv` 之间的物理隔离及 SHA-256 锁定哈希（`holdout.sha256`），对 `calibration.tsv` 输出完整的五分类机制性失败归因（`lattice_missing_edge`、`beam_pruned`、`finish_truncated`、`ranked_too_low`、`display_reranked` 及 `negative_too_high`），并对 `holdout.tsv` 以 `--summary-only` 模式仅输出汇总指标，防止针对单条留出样本人工调参。
 
+`replay.tsv` 收录公开的合成样本。主机逐键输入、删除和重打，并将每个前缀的首批候选及细化候选与新会话整串转换对照。`build/conversion/replay-metrics.tsv` 记录首次进入前三的按键数、此后跌出次数、首选变化次数，以及引擎和展示名次。`kotomo_mixed_corpus` 的 `--explain` 还显示原输入范围、来源及代价。主机名次只表示逻辑顺序，候选在屏幕上的可见性由设备测试验证。`unseen.tsv` 是用摘要冻结的独立评估集，与开发样本的输入、词干和句式隔离，只按模式汇总结果，不参与校准。
+
 任何基线已通过（`PASS`）用例回退或新增语料行失败都会使 `run.sh` 非零退出。`tests/conversion/calibrate.sh --fit`（调用 `fit_calibration.py`）仅允许在 `calibration.tsv` 上拟合带 L2 正则化的 `CalibrationTable` 权重，直接拒绝传入 `holdout.tsv`。
+
+`build/host/mixed/kotomo_mixed_corpus "$PWD" --bench-stages` 在 0 条和 2,000 条学习记录下回放合成输入和退格。按输入长度与阶段报告查询、解码、分语言收尾、排序和总耗时，数据只代表主机。`LatencyTest` 分开测量排队、完成和被取代的细化任务，以及实际候选绘制时间。`NativeStressTest` 要求测试输入法未被选中，可加 `-e longReplay true` 在不接触编辑器的情况下连续回放 30 分钟。
 
 ## 模拟器调试
 

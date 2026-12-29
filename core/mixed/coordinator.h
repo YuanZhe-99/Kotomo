@@ -186,6 +186,11 @@ const char* FailureCauseName(FailureCause cause);
 /// Optional diagnostic trace populated by `Coordinator::Convert` when non-null (corpus/tests only;
 /// never populated on the typing key path).
 struct ConvertTrace {
+  /// Records host-only phase durations without copying the diagnostic candidate pool.
+  struct Timings {
+    int64_t query = 0, decode = 0, chinese = 0, japanese = 0, english = 0, ranking = 0;
+  };
+  Timings* timings = nullptr;
   std::vector<Candidate> pool;               // Full internal pool (distinct internal identities)
   std::vector<ScoreFeatures> pool_features;  // Parallel 7-feature breakdown for `pool` (T10-Q06)
   std::vector<Candidate> pre_display;        // Display-merged list before OriginalLanguageFirst

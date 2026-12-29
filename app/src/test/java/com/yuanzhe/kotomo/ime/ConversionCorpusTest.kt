@@ -678,6 +678,31 @@ class ConversionCorpusTest {
             out.resolve("metrics.tsv").writeText(report.metricsTsv)
             out.resolve("report.txt").writeText(report.text)
 
+            val probes = root.resolve("tests/conversion/replay.tsv")
+            val blind = root.resolve("tests/conversion/unseen.tsv")
+            val dev = CorpusEvaluator.parse(probes.readLines())
+            val unseen = CorpusEvaluator.parse(blind.readLines())
+            val errors = CorpusEvaluator.verifySplitAndFreeze(lines, dev, unseen, blind, blind.resolveSibling("unseen.sha256"))
+            check(errors.isEmpty() && dev.isNotEmpty() && unseen.isNotEmpty()) { "Invalid replay split: $errors" }
+            val devResults = runSuite(dev)
+            out.resolve("development.tsv").writeText(CorpusEvaluator.evaluate(dev, devResults, null).metricsTsv)
+            val scores = runSuite(unseen)
+            val comparison = blind.resolveSibling("unseen-baseline.tsv").readLines().drop(1)
+                .associate { it.substringBefore('\t') to it.substringAfter('\t').toInt() }
+            check(comparison.keys == scores.keys && comparison.size == unseen.size) { "Frozen baseline IDs changed" }
+            out.resolve("unseen-summary.tsv").printWriter().use { writer ->
+                writer.println("mode\tn\tpass\ttop1\ttop3\tmrr\timproved\tsame\tworse")
+                for ((mode, cases) in unseen.groupBy { it.mode }) {
+                    val ranks = cases.map { scores.getValue(it.id).position ?: Int.MAX_VALUE }
+                    val delta = cases.mapIndexed { i, line -> ranks[i].compareTo(comparison.getValue(line.id)) }
+                    val mrr = ranks.sumOf { if (it == Int.MAX_VALUE) 0.0 else 1.0 / it } / cases.size
+                    writer.println(listOf(mode, cases.size, cases.count { scores.getValue(it.id).pass }, ranks.count { it == 1 },
+                        ranks.count { it <= 3 }, mrr, delta.count { it < 0 }, delta.count { it == 0 }, delta.count { it > 0 }).joinToString("\t"))
+                }
+            }
+            check(devResults.size == dev.size && devResults.values.all { it.pass }) { "Development replay failed" }
+            check(scores.values.all { it.pass }) { "Independent evaluation regressed. See unseen-summary.tsv" }
+
             if (calLines.isNotEmpty()) {
                 val calReport = CorpusEvaluator.evaluate(
                     lines = calLines,

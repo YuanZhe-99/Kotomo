@@ -57,6 +57,7 @@ class NativeStressTest {
                     Triple(PrecedingText.EMPTY, "chidai ni kai ni ikou", "池袋に買いに行こう"),
                 )
                 val options = Core.Options()
+                profileEdits(mixed, options, instrumentation)
                 val samples = ArrayList<Long>()
                 val start = SystemClock.elapsedRealtime()
                 val pss = ArrayList<Int>()
@@ -93,5 +94,48 @@ class NativeStressTest {
         }
         EngineSession.worker.post(work)
         assertTrue(work.get() > 0)
+    }
+
+    /** T15-R01 partitions synthetic rapid typing by length, stage and learning load on an inactive IME. */
+    private fun profileEdits(mixed: MixedEngine, options: Core.Options, instrumentation: android.app.Instrumentation) {
+        val prompts = listOf("chidai ni kai ni ikou chocolate o kau", "womingtianqubeijingmaichocolate", "ashitameetinggaarunodecoffeewokau")
+        for (size in listOf(0, 2000)) {
+            mixed.resetField(options)
+            mixed.learned((0 until size).associate { i ->
+                val key = buildString { repeat(4) { append('a' + (i / (1 shl (it * 4)) % 16)) } }
+                (key to "詞") to -1500
+            })
+            val buckets = List(3) { List(3) { LatencyStats() } }
+            for (input in prompts) {
+                mixed.resetField(options)
+                val taps = input.map { English.touchPoint(it, 0f, 0f) }
+                val lengths = (1..input.length) + (input.length - 1 downTo input.length - 6) + (input.length - 5..input.length)
+                var previous = 0
+                for (length in lengths) {
+                    val raw = input.take(length)
+                    val letters = raw.count { it.isLetter() }
+                    val bucket = buckets[if (letters <= 15) 0 else if (letters <= 30) 1 else 2]
+                    val started = System.nanoTime()
+                    val reply = checkNotNull(mixed.type(raw, taps.take(length), options, PrecedingText.EMPTY))
+                    bucket[if (length < previous) 2 else 0].add((System.nanoTime() - started) / 1000)
+                    check(reply.input == raw)
+                    if (reply.more) {
+                        val stage = System.nanoTime()
+                        val full = checkNotNull(mixed.refine())
+                        bucket[1].add((System.nanoTime() - stage) / 1000)
+                        check(full.input == raw && full.generation == reply.generation)
+                    }
+                    previous = length
+                }
+            }
+            for ((index, stages) in buckets.withIndex()) {
+                val stats = stages.joinToString(" ") { s -> "${s.count}/${s.percentile(50)}/${s.percentile(95)}/${s.percentile(99)}" }
+                instrumentation.sendStatus(0, Bundle().apply {
+                    putString("kotomo.stages", "learned=$size bucket=$index count/p50/p95/p99_us key,refine,delete $stats")
+                })
+            }
+        }
+        mixed.resetField(options)
+        mixed.learned(emptyMap())
     }
 }

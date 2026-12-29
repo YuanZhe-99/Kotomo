@@ -7,7 +7,7 @@ fits L2-regularized milli-unit calibration weights (`CalibrationTable` in
 `core/mixed/calibration.h`) via coordinate descent on pairwise margin loss + MRR,
 and prints the exact `KOTOMO_CALIBRATION=...` string and C++ initializer.
 
-Hard anti-overfitting rule: refuses any path mentioning `holdout`.
+Hard anti-overfitting rule: refuses paths mentioning either frozen evaluation set.
 """
 
 import csv
@@ -137,7 +137,7 @@ def main():
         sys.stderr.write("usage: fit_calibration.py <calibration-features.tsv>\n")
         return 2
     path = sys.argv[1]
-    if "holdout" in path.lower():
+    if any(name in path.lower() for name in ("holdout", "unseen")):
         sys.stderr.write("fit_calibration: refusing to read holdout data\n")
         return 2
     groups = defaultdict(list)

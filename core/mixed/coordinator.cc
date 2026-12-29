@@ -1,6 +1,7 @@
 #include "coordinator.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -489,6 +490,16 @@ Snapshot CancelledRefine(uint64_t generation) {
 Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
                               std::span<const Piece> locks, ConvertTrace* trace,
                               LatticeCache* cache, uint64_t learn_epoch, CancelToken cancel) {
+  auto* timings = trace ? trace->timings : nullptr;
+  using Clock = std::chrono::steady_clock;
+  auto mark = timings ? Clock::now() : Clock::time_point{};
+  const auto elapsed = [&] {
+    const auto now = Clock::now();
+    const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now - mark).count();
+    mark = now;
+    return micros;
+  };
+  if (timings) trace = nullptr;
   if (trace != nullptr) {
     trace->pool.clear();
     trace->pool_features.clear();
@@ -582,6 +593,7 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
   }
 lattice_ready:
   if (cancel.Cancelled()) return CancelledRefine(generation);
+  if (timings) timings->query += elapsed();
 
   std::vector<Candidate> found;
   std::vector<ScoreFeatures> feats;
@@ -597,6 +609,7 @@ lattice_ready:
     } else {
       chinese_paths = Decode(lattice, Lang::kChinese, options_, &*input);
     }
+    if (timings) timings->decode += elapsed();
     std::optional<Options> contextual;
     if (!options_.incognito && collocations_ && !options_.context_text.empty() && input->size() <= 12) {
       std::string_view one, two;
@@ -610,6 +623,7 @@ lattice_ready:
       if (cancel.Cancelled()) return CancelledRefine(generation);
       FinishChinese(*input, path, engines_, contextual ? *contextual : options_, &found, &cut, &feats, cancel);
     }
+    if (timings) timings->chinese += elapsed();
   }
   if (cancel.Cancelled()) return CancelledRefine(generation);
   if (wanted(Lang::kJapanese)) {
@@ -622,21 +636,27 @@ lattice_ready:
     } else {
       japanese_paths = Decode(lattice, Lang::kJapanese, options_, &*input);
     }
+    if (timings) timings->decode += elapsed();
     for (const Path& path : japanese_paths) {
       if (cancel.Cancelled()) return CancelledRefine(generation);
       FinishJapanese(*input, path, engines_, options_, &found, &feats, cancel);
     }
+    if (timings) timings->japanese += elapsed();
   }
   if (cancel.Cancelled()) return CancelledRefine(generation);
   if (wanted(Lang::kEnglish)) {
-    for (const Path& path : Decode(lattice, Lang::kEnglish, options_, &*input)) {
+    const auto english_paths = Decode(lattice, Lang::kEnglish, options_, &*input);
+    if (timings) timings->decode += elapsed();
+    for (const Path& path : english_paths) {
       if (cancel.Cancelled()) return CancelledRefine(generation);
       FinishEnglish(*input, path, &found, &feats);
     }
+    if (timings) timings->english += elapsed();
   }
   if (wanted(Lang::kChinese) && locks.empty() && !cancel.Cancelled()) {
     FinishChinesePrefixes(*input, lattice, chinese_paths, engines_, options_, &found, &cut, &feats,
                           cancel);
+    if (timings) timings->chinese += elapsed();
   }
   if (cancel.Cancelled()) return CancelledRefine(generation);
 
@@ -1153,6 +1173,7 @@ lattice_ready:
     BalanceReadings(*input, options_, &snapshot, trace);
   }
   snapshot.more = cut;
+  if (timings) timings->ranking += elapsed();
   return snapshot;
 }
 

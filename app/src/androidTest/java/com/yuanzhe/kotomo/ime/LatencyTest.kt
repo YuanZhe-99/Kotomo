@@ -65,7 +65,13 @@ class LatencyTest {
             checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }
             Thread.sleep(SETTLE_MS)
             // The first words warm the engines up; the probes count from here.
-            instrumentation.runOnMainSync { Probe.candidateDraw.clear(); Probe.engineWork.clear() }
+            instrumentation.runOnMainSync {
+                Probe.candidateDraw.clear()
+                Probe.engineWork.clear()
+                Probe.engineQueue.clear()
+                Probe.refinement.clear()
+                Probe.superseded.clear()
+            }
             val keys = "abcdefghijklmnopqrstuvwxyz".associateWith { c -> checkNotNull(device.findObject(By.desc(c.toString()))).visibleCenter }
             val space = checkNotNull(device.findObject(By.descStartsWith(SPACE))).visibleCenter
             repeat(ROUNDS) {
@@ -83,11 +89,17 @@ class LatencyTest {
             Thread.sleep(SETTLE_MS)
             val report = Bundle()
             instrumentation.runOnMainSync {
+                /** Reports actual sample counts and nearest-rank percentiles in milliseconds. */
                 fun put(name: String, s: LatencyStats) {
-                    report.putString("kotomo.latency.${mode.name.lowercase()}.$name", "n=${s.count} p50=${s.percentile(50)} p95=${s.percentile(95)} max=${s.percentile(100)}")
+                    report.putString("kotomo.latency.${mode.name.lowercase()}.$name", "n=${s.count} p50=${s.percentile(50)} p95=${s.percentile(95)} p99=${s.percentile(99)} max=${s.percentile(100)}")
                 }
                 put("candidates", Probe.candidateDraw)
                 put("engine", Probe.engineWork)
+                if (mode == Mode.MIXED) {
+                    put("queue", Probe.engineQueue)
+                    put("refine", Probe.refinement)
+                    put("superseded", Probe.superseded)
+                }
                 report.putString("kotomo.latency.cold_start_ms", Probe.coldStartMs.toString())
                 report.putString("kotomo.latency.pss_kb", Probe.pssKb.toString())
             }

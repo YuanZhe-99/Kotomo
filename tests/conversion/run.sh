@@ -46,7 +46,7 @@ cmake --build build/host/english >/dev/null || die "English build failed"
 # The coordinator: its library for the app's route, its unit tests and the compiled lexicon.
 cmake -S core/mixed -B build/host/mixed -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 || die "coordinator configure failed"
 cmake --build build/host/mixed >/dev/null || die "coordinator build failed"
-ctest --test-dir build/host/mixed --output-on-failure >/dev/null || die "coordinator unit tests failed (ctest --test-dir build/host/mixed)"
+ctest --test-dir build/host/mixed --no-tests=error --output-on-failure || die "coordinator unit tests failed"
 build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexicon/en-ja.tsv build/lexicon/cross.klx >/dev/null \
   || die "the cross-language lexicon did not compile"
 if [[ ! -f build/lexicon/collocations.kcol || tool/BuildCollocations.java -nt build/lexicon/collocations.kcol ]]; then

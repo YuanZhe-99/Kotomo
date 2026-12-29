@@ -19,11 +19,11 @@
 | `core/mixed` | 原生混合输入协调层（`libkotomo_core.so`）按消费范围选词，提供带触点的增量网格、多语言及个人候选生成、有界纠错、日语模糊假名、结合语言倾向的束搜索、前文同音词召回、校准评分和内存映射词库读取 | `session.h`, `request.h`, `snapshot.h`, `coordinator.h`, `lattice.h`, `propose.h`, `fuzzy_kana.h`, `decode.h`, `finish.h`, `calibration.h`, `cross_lexicon.h`, `collocations.h` |
 | `core/mixed/device` | 设备端 `Engines` 适配器，通过 `librime`、Mozc 与英文引擎暴露的 C 函数表路由协调层查询 | `api_engines.h`, `api_engines.cc` |
 | `core/mixed/jni` | `libkotomo_core.so` 的 JNI 入口，负责会话生命周期、单次跨界请求求值与无锁协作式 Stage-1 取消 | `core_jni.cc` |
-| `core/mixed/host` | 主机独立引擎绑定与命令行运行器（`kotomo_mixed_corpus`），用于转换语料评估、留出集隔离校验与主机性能基准测试 | `host_engines.h`, `mozc_client.h`, `corpus_main.cc` |
+| `core/mixed/host` | 主机独立引擎绑定与命令行运行器（`kotomo_mixed_corpus`），用于转换语料评估、原始范围与代价诊断、留出集隔离校验及主机性能基准测试 | `host_engines.h`, `mozc_client.h`, `corpus_main.cc` |
 | `core/mixed/tools` | 主机命令行二进制编译器（`kotomo_lexicon_compile`），将跨语言 TSV 词表编译为 `cross.klx`（`KOLX` v2） | `compile_lexicon.cc` |
 | `core/mixed/tests` | 基于模拟引擎的主机 C++ 单元测试可执行程序集，验证编解码器、网格缓存、提议器、日语模糊假名、束搜索解码与协调层不变量 | `fake_engines.h`, `coordinator_test.cc`, `decode_test.cc`, `session_test.cc`, `cross_lexicon_test.cc` |
 | `lexicon` | 离线 Java 生成与校验工具，生成跨语言 TSV 映射表、`emoji.tsv`、`regional-hk.txt` 与日语词典 `jp_dict.kdic`，根据 `study.tsv` 与 CC-CEDICT 编译六个方向的释义索引，并校验正反样本 | `CrossLexicon.main`, `CheckSamples.main`, `EmojiData.main`, `BuildJpDict.main`, `StudyData.main` |
 | `tool` | 独立 Java 工具，负责双语文档镜像检查、LatinIME 英文词典构建、`rime-ice` 词表合并，以及结合词频和关联强度编译静态搭配索引 | `CheckDocs.main`, `BuildEnglishDict.main`, `BuildRimeDict.main`, `BuildCollocations.main` |
 | `scripts` | 稳定依赖发现、离线来源验证、构建工具链配置、Boost 头文件获取、`librime` 方案预编译及 Mozc 产物核验 | `deps.py`, `fetch-boost.sh`, `prebuild-rime.sh`, `build-mozc.sh`, `fetch-mozc.sh`, `mozc_bundle.py` |
-| `tests/conversion` | 主机转换语料、前文对照样例、校准集与冻结留出集、L2 正则化校准拟合器及真实引擎多步序列回放测试 | `run.sh`, `context.tsv`, `calibrate.sh`, `fit_calibration.py`, `ConversionCorpusTest`, `CorpusEvaluator`, `SequenceReplayTest` |
+| `tests/conversion` | 主机转换语料、前文对照样例、校准集与冻结评估集、L2 正则化校准拟合器、增量与新会话整串转换对照 | `run.sh`, `context.tsv`, `replay.tsv`, `unseen.tsv`, `calibrate.sh`, `fit_calibration.py`, `ConversionCorpusTest`, `CorpusEvaluator`, `SequenceReplayTest` |
 | `design` | 键盘、词库和设置交互原稿与原创图形，以及手机、折叠屏、平板和 PC 远控的布局规范 | `Kotomo-Settings.html`, `index.html`, `support.js`, `Keyboard.dc.html`, `canvas.json` |

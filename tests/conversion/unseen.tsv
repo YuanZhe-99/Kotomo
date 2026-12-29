@@ -1,0 +1,18 @@
+# Frozen evaluation only. Report aggregates and never feed this split to a fitter.
+id	mode	context	input	expected	rank	notes
+U01	chinese		xingqiliu	星期六	3	stem=weekday pattern=calendar-day
+U02	chinese		pingguozhi	苹果汁	3	stem=juice pattern=fruit-drink
+U03	chinese		yinhangka	银行卡	3	stem=card pattern=finance-instrument
+U04	chinese		dianshiji	电视机	3	stem=tv pattern=home-appliance
+U05	english		tomorrow	tomorrow	1	stem=tomorrow pattern=time-adverb
+U06	english		libray	library	3	stem=library pattern=omitted-consonant
+U07	english		adventur	adventure	3	stem=adventure pattern=missing-final-e
+U08	english		Electric	Electric	1	stem=electric pattern=capital-adjective
+U09	japanese		wakarimasu	分かります|わかります	3	stem=understand pattern=polite-predicate
+U10	japanese		ohayou	おはよう	3	stem=morning pattern=salutation
+U11	japanese		hidari	左	3	stem=left pattern=relative-direction
+U12	japanese		ginkou	銀行	3	stem=bank pattern=financial-institution
+U13	mixed		mingtianqushanghai	明天去上海	3	stem=travel pattern=time-go-location
+U14	mixed		music wo kiku	音楽を聴く|ミュージックを聴く|musicを聞く	5	stem=music pattern=listen-foreign
+U15	mixed		zaijian	再见	3	stem=farewell pattern=goodbye
+U16	mixed		good morning	good morning|Good morning	3	stem=goodmorning pattern=two-english-tokens
