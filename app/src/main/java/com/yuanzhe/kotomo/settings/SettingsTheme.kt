@@ -35,6 +35,8 @@ import com.yuanzhe.kotomo.R
 
 /** Exposes the resolved appearance to native keyboard previews and illustrations. */
 internal val LocalSettingsDark = compositionLocalOf { false }
+/** Keeps Android's night mode available even when the Settings interface uses a fixed appearance. */
+internal val LocalSystemDark = compositionLocalOf { false }
 /** Exposes the saved preference, where zero follows Android, one is light and two is dark. */
 internal val LocalSettingsAppearance = compositionLocalOf { 0 }
 /** Changes the appearance of Settings independently of the active keyboard preset. */
@@ -59,10 +61,11 @@ private val settingsType = Typography(
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun KotomoTheme(expressive: Boolean, appearance: Int, change: (Int) -> Unit, content: @Composable () -> Unit) {
+    val systemDark = isSystemInDarkTheme()
     val dark = when (appearance) {
         1 -> false
         2 -> true
-        else -> isSystemInDarkTheme()
+        else -> systemDark
     }
     val context = LocalContext.current
     val system = LocalConfiguration.current
@@ -75,6 +78,7 @@ internal fun KotomoTheme(expressive: Boolean, appearance: Int, change: (Int) -> 
     val resources = remember(context, configuration) { context.createConfigurationContext(configuration).resources }
     CompositionLocalProvider(
         LocalConfiguration provides configuration, LocalResources provides resources, LocalSettingsDark provides dark,
+        LocalSystemDark provides systemDark,
         LocalSettingsExpressive provides expressive, LocalSettingsAppearance provides appearance, LocalSetSettingsAppearance provides change,
     ) {
         val accent = colorResource(R.color.home_accent)

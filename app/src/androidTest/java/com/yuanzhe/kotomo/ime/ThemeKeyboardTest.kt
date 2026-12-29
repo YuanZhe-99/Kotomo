@@ -5,18 +5,24 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.text.InputType
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.filters.SdkSuppress
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.yuanzhe.kotomo.R
 import com.yuanzhe.kotomo.fieldtest.FieldTestActivity
 import com.yuanzhe.kotomo.settings.ColorRole
 import com.yuanzhe.kotomo.settings.KeyboardTheme
 import com.yuanzhe.kotomo.settings.SettingsStore
 import com.yuanzhe.kotomo.settings.Theme
 import com.yuanzhe.kotomo.settings.ThemeLibrary
+import com.yuanzhe.kotomo.settings.ThemeLibraryData
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -54,6 +60,62 @@ class ThemeKeyboardTest {
     @Test
     fun keysUseTheColorThePersonSet() = withTheme({ it.copy(base = KeyboardTheme.LIGHT, colors = mapOf(ColorRole.KEY to RED)) }) {
         inEnglish { assertNear(RED, keyPixel()) }
+    }
+
+    /** T14-theme checks both automatic directions without allowing Android to replace the test editor. */
+    @Test
+    @SdkSuppress(minSdkVersion = 31)
+    fun nightChangesKeepTheMixedComposition() {
+        val original = device.executeShellCommand("cmd uimode night").substringAfter(": ").trim()
+        check(original in listOf("yes", "no", "auto"))
+        val before = runBlocking { library.snapshot() }
+        val memory = KeyboardMemory.get(context)
+        val previous = memory.current.app(context.packageName)
+        try {
+            device.executeShellCommand("cmd uimode night no")
+            runBlocking {
+                library.update { ThemeLibraryData(automatic = true,
+                    light = Theme(colors = mapOf(ColorRole.KEY to RED)), dark = Theme(colors = mapOf(ColorRole.KEY to BLUE))) }
+            }
+            memory.update { m -> m.withApp(context.packageName) { it.copy(pinned = Mode.MIXED) } }
+            val intent = Intent(context, FieldTestActivity::class.java)
+                .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+            ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
+                checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS))
+                device.waitForIdle()
+                assertNear(RED, keyPixel())
+                for (key in "nihao") checkNotNull(device.findObject(By.desc(key.toString()))).click()
+                device.waitForIdle()
+                scenario.onActivity {
+                    val text = it.findViewById<EditText>(FieldTestActivity.FIELD_ID).text
+                    assertEquals(0, BaseInputConnection.getComposingSpanStart(text))
+                    assertEquals(5, BaseInputConnection.getComposingSpanEnd(text))
+                }
+                for ((setting, color) in listOf("yes" to BLUE, "no" to RED)) {
+                    device.executeShellCommand("cmd uimode night $setting")
+                    instrumentation.waitForIdleSync()
+                    checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Keyboard missing after night=$setting" }
+                    device.waitForIdle()
+                    assertNear(color, keyPixel())
+                    scenario.onActivity {
+                        val text = it.findViewById<EditText>(FieldTestActivity.FIELD_ID).text
+                        assertEquals(0, BaseInputConnection.getComposingSpanStart(text))
+                        assertEquals(5, BaseInputConnection.getComposingSpanEnd(text))
+                    }
+                }
+                checkNotNull(device.findObject(By.descStartsWith(context.getString(R.string.key_enter)))).click()
+                device.waitForIdle()
+                scenario.onActivity {
+                    val text = it.findViewById<EditText>(FieldTestActivity.FIELD_ID).text
+                    assertEquals(-1, BaseInputConnection.getComposingSpanStart(text))
+                    assertTrue(text.toString() == "你好")
+                }
+            }
+        } finally {
+            memory.update { m -> m.withApp(context.packageName) { previous } }
+            runBlocking { library.update { before } }
+            device.executeShellCommand("cmd uimode night $original")
+        }
     }
 
     /**
@@ -113,25 +175,36 @@ class ThemeKeyboardTest {
 
     /** The color at the middle of the q key, a little below its label. */
     private fun keyPixel(): Int {
-        val q = checkNotNull(device.findObject(By.desc("q"))).visibleBounds
+        val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)).visibleBounds
         return screenshot().getPixel(q.left + q.width() / 5, q.bottom - q.height() / 5)
     }
 
     private fun screenshot(): Bitmap {
         val file = File(context.cacheDir, "theme-${System.nanoTime()}.png")
-        assertTrue(device.takeScreenshot(file))
-        return BitmapFactory.decodeFile(file.path).also { file.delete() }
+        return try {
+            assertTrue(device.takeScreenshot(file))
+            BitmapFactory.decodeFile(file.path)
+        } finally {
+            file.delete()
+        }
     }
 
     /** Runs [block] with the current theme changed by [change], and puts it back. */
     private fun withTheme(change: (Theme) -> Theme, block: () -> Unit) {
-        val before = store.themeFlow.value ?: Theme(store.current.theme, store.current.keyRadiusDp)
-        runBlocking { store.updateTheme(change) }
-        Thread.sleep(SETTLE_MS)
+        val before = runBlocking { store.currentTheme() }
+        val choices = runBlocking { library.snapshot() }
         try {
+            runBlocking {
+                library.update { it.copy(automatic = false, modes = emptyMap()) }
+                store.updateTheme(change)
+            }
+            Thread.sleep(SETTLE_MS)
             block()
         } finally {
-            runBlocking { store.updateTheme { before } }
+            runBlocking {
+                store.updateTheme { before }
+                library.update { choices }
+            }
         }
     }
 

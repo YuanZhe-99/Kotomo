@@ -175,6 +175,7 @@ private fun NavigationGroups(settings: Settings, store: SettingsStore, current: 
     val updates = remember(status.available) { catalogCount(status.available) }
     val count = remember(installed) { catalogCount(installed) }
     val theme by store.themeFlow.collectAsStateWithLifecycle()
+    val themes by remember { ThemeLibrary.get(context) }.state.collectAsStateWithLifecycle()
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     val rail = current != null
     val locale = LocalConfiguration.current.locales[0]
@@ -185,7 +186,7 @@ private fun NavigationGroups(settings: Settings, store: SettingsStore, current: 
         Page.DICTIONARIES to stringResource(R.string.home_installed, count),
         Page.AI to stringResource(if (settings.ai.enabled) R.string.home_on else R.string.home_off),
         Page.LAYOUT to stringResource(R.string.value_percent, settings.heightPercent),
-        Page.THEMES to themeSummary(theme ?: Theme(base = settings.theme)),
+        Page.THEMES to themeSummary(themes.forMode(null, theme ?: Theme(base = settings.theme), LocalSystemDark.current)),
         Page.PRIVACY to if (settings.incognito) stringResource(R.string.incognito_title) else "",
         Page.CLIPBOARD to if (settings.clipboard.history) settings.clipboard.retentionDays.let { pluralStringResource(R.plurals.clip_kept_days, it, it) }
             else stringResource(R.string.home_off),

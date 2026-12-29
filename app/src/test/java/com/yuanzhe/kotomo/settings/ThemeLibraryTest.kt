@@ -3,6 +3,7 @@ package com.yuanzhe.kotomo.settings
 import com.yuanzhe.kotomo.dictionary.Json
 import com.yuanzhe.kotomo.ime.Mode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,11 +56,47 @@ class ThemeLibraryTest {
         assertEquals(lib.modes, back.modes)
         assertEquals(theme, back.saved.single().theme.copy(extra = emptyMap()))
         assertEquals("kept", back.extra["future"])
-        assertEquals(theme, back.forMode(Mode.JAPANESE, Theme()).copy(extra = emptyMap()))
-        assertEquals(KeyboardTheme.LIGHT, back.forMode(Mode.CHINESE, Theme()).base)
-        assertEquals(Theme(), back.forMode(Mode.ENGLISH, Theme()))
+        assertEquals(theme, back.forMode(Mode.JAPANESE, Theme(), false).copy(extra = emptyMap()))
+        assertEquals(KeyboardTheme.LIGHT, back.forMode(Mode.CHINESE, Theme(), true).base)
+        assertEquals(Theme(), back.forMode(Mode.ENGLISH, Theme(), true))
         // A mode whose theme was deleted falls back to the current theme.
-        assertEquals(Theme(), back.copy(saved = emptyList()).forMode(Mode.JAPANESE, Theme()))
+        assertEquals(Theme(), back.copy(saved = emptyList()).forMode(Mode.JAPANESE, Theme(), false))
+    }
+
+    /** T14-theme checks legacy fallback, independent editing, mode precedence and disabled switching. */
+    @Test fun automaticCopiesStayIndependent() {
+        val original = Theme(image = "original.png")
+        val old = ThemeLibraryFormat.read("""{"format_version":1,"modes":{"english":"builtin.kyoto"}}""")!!
+        assertFalse(old.automatic)
+        assertEquals(original, old.forMode(Mode.MIXED, original, true))
+        val first = old.copy(automatic = true).edit(true, original) { theme }
+        assertEquals(original, first.forMode(Mode.MIXED, original, false))
+        val pair = first.edit(false, original) { it.copy(base = KeyboardTheme.LIGHT, image = "light.png") }
+        val edited = pair.edit(true, original) { it.copy(keyRadiusDp = 12) }
+        assertEquals(pair.light, edited.light)
+        assertEquals(theme.copy(keyRadiusDp = 12), edited.dark)
+        val restored = ThemeLibraryFormat.read(ThemeLibraryFormat.write(edited, 8L))!!
+        assertEquals(edited.dark, restored.forMode(Mode.MIXED, original, true).copy(extra = emptyMap()))
+        assertEquals(edited.light, restored.forMode(null, original, false).copy(extra = emptyMap()))
+        assertEquals(ThemePresets.all.first { it.id == "builtin.kyoto" }.theme, restored.forMode(Mode.ENGLISH, original, true))
+        val off = restored.copy(automatic = false)
+        assertEquals(original, off.forMode(Mode.MIXED, original, true))
+        assertEquals(setOf(original.image, "light.png", theme.image), off.imageNames(original))
+        assertEquals(restored.dark, off.copy(automatic = true).forMode(Mode.MIXED, original, true))
+    }
+
+    /** T14-theme ignores malformed copies and unsafe image names without dropping future fields. */
+    @Test fun automaticCopiesValidateAndPreserveUnknownFields() {
+        val read = ThemeLibraryFormat.read("""{"format_version":9,"future":1,"automatic":true,"light_theme":[],
+            "dark_theme":{"format_version":8,"base":"dark","background_image":"../bad.png","future_theme":42}}""")!!
+        val restored = ThemeLibraryFormat.read(ThemeLibraryFormat.write(read, 9L))!!
+        assertEquals(9L, restored.extra["format_version"])
+        assertEquals(1L, restored.extra["future"])
+        assertNull(restored.light)
+        assertEquals(theme, restored.forMode(Mode.MIXED, theme, false))
+        assertNull(restored.dark!!.image)
+        assertEquals(42L, restored.dark.extra["future_theme"])
+        assertEquals(8L, restored.dark.extra["format_version"])
     }
 
     @Test

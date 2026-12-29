@@ -62,7 +62,9 @@ import kotlinx.coroutines.withContext
 internal enum class PreviewValue { HEIGHT, HAND, THUMB, GAP, TEXT, SPACE, RADIUS, OPACITY }
 
 /** Shares the current drag and an unsaved conversation between the preview and its page controls. */
-internal class PreviewAdjustments {
+internal class PreviewAdjustments(editingNight: MutableState<Boolean?> = mutableStateOf(null)) {
+    /** Selects the editor's preview without changing the device or the Settings appearance. */
+    var editingNight by editingNight
     var drag by mutableStateOf<Pair<PreviewValue, Int>?>(null)
     private var trial: PreviewSession? = null
     var resetToken = 0
@@ -83,13 +85,18 @@ internal class PreviewAdjustments {
 
 internal val LocalPreviewAdjustments = staticCompositionLocalOf<PreviewAdjustments?> { null }
 
-/** Resolves the system palette against the temporary appearance chosen in Settings, without touching IME colors. */
+/** Returns the side being edited, initially following Android. Null edits the original single theme. */
 @Composable
-internal fun previewPalette(theme: Theme): Map<Int, Int> {
+internal fun ThemeLibraryData.editingNight(): Boolean? =
+    if (automatic) LocalPreviewAdjustments.current?.editingNight ?: LocalSystemDark.current else null
+
+/** Resolves a preview against its selected night mode without changing the real IME or Settings. */
+@Composable
+internal fun previewPalette(theme: Theme, night: Boolean? = null): Map<Int, Int> {
     val context = LocalContext.current
     val config = LocalConfiguration.current
-    return remember(context, theme, config) {
-        KeyboardColors.palette(context.createConfigurationContext(config), theme)
+    return remember(context, theme, config, night) {
+        KeyboardColors.palette(context.createConfigurationContext(config), theme, night)
     }
 }
 
@@ -106,10 +113,13 @@ internal fun KeyboardPreview(page: Page, settings: Settings, store: SettingsStor
     val themes by library.state.collectAsState()
     val stored by store.themeFlow.collectAsState()
     val current = stored ?: Theme(settings.theme, settings.keyRadiusDp)
-    val theme = if (page == Page.THEMES || page == Page.SETUP) current else themes.forMode(session.mode, current)
-    val palette = previewPalette(theme)
+    val night = themes.editingNight()
+    val mode = session.mode.takeUnless { page == Page.THEMES || page == Page.SETUP }
+    val theme = themes.forMode(mode, current, night ?: LocalSystemDark.current)
+    val palette = previewPalette(theme, night)
     val width = LocalWindowInfo.current.containerSize.width
     val image by produceState<android.graphics.Bitmap?>(null, theme.image, library, width) {
+        value = null
         value = withContext(Dispatchers.IO) { library.image(theme.image)?.let { KeyboardColors.decode(it, width.coerceAtLeast(1)) } }
     }
     val shape = RoundedCornerShape(dimensionResource(R.dimen.preview_radius))

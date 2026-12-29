@@ -55,37 +55,29 @@ object KeyboardColors {
     )
 
     private var palette: Map<Int, Int> = emptyMap()
-    private var picture: Pair<File, Bitmap>? = null
-
     /** The background picture of the theme in use and its opacity (0–255), or null. */
     var background: Pair<Bitmap, Int>? = null
         private set
 
-    /**
-     * Computes the palette and loads the picture for [theme].
-     * Inputs: [image] is the theme's picture file, or null.
-     * Side effects: decodes the picture once per file (scaled to the screen width at most).
-     */
-    fun apply(context: Context, theme: Theme, image: File?) {
+    /** Applies [theme] on the main thread with an optional already decoded background. */
+    fun apply(context: Context, theme: Theme, image: Bitmap?) {
         palette = palette(context, theme)
-        val bitmap = image?.let { f ->
-            picture?.takeIf { it.first == f }?.second ?: decode(f, context.resources.displayMetrics.widthPixels)?.also { picture = f to it }
-        }
-        background = bitmap?.let { it to theme.imageOpacity * 255 / 100 }
+        background = image?.let { it to theme.imageOpacity * 255 / 100 }
     }
 
     /**
      * Returns the colors of [theme]: its base's, with the theme's own colors over them.
+     * Inputs: [previewNight] overrides the system only for a light or dark editor preview.
      * Notes: Light and Dark read the resources through a configuration with that night mode;
      * Material You maps the system's tonal palettes onto the same roles and falls back to the
      * system theme before Android 12. With the press highlight off, pressed keys keep the key color.
      */
-    fun palette(context: Context, theme: Theme): Map<Int, Int> {
+    fun palette(context: Context, theme: Theme, previewNight: Boolean? = null): Map<Int, Int> {
         val systemDark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val dark = when (theme.base) {
             KeyboardTheme.LIGHT -> false
             KeyboardTheme.DARK -> true
-            KeyboardTheme.SYSTEM, KeyboardTheme.DYNAMIC -> systemDark
+            KeyboardTheme.SYSTEM, KeyboardTheme.DYNAMIC -> previewNight ?: systemDark
         }
         val night = context.createConfigurationContext(
             Configuration(context.resources.configuration).apply {

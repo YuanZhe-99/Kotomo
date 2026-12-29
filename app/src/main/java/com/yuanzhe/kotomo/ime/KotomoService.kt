@@ -421,16 +421,21 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     @Volatile private var locked = false
     /** The theme the current views were built with (PLAN §11.4). */
     private var appliedLook: com.yuanzhe.kotomo.settings.Theme? = null
+    /** Tracks night mode separately because a System or Material You theme may keep its identity. */
+    private var appliedNight = false
+    /** Set only during Android's synchronous night-mode restart of the same visible editor. */
+    private var repaintingEditor: Pair<EditorInfo, InputConnection>? = null
+    private var backgroundLoad: Job? = null
+    private val systemNight get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     /** The saved themes and the theme each mode uses (PLAN §11.4). */
     private val themeLibrary by lazy { com.yuanzhe.kotomo.settings.ThemeLibrary.get(this) }
 
     /**
-     * Returns the theme the keyboard shows in [m]: the mode's own theme when one is set, otherwise
-     * the current theme (the settings' base and key radius until the theme file exists).
+     * Resolves the mode override, automatic light/dark copy and original theme in priority order.
      */
     private fun lookFor(m: Mode): com.yuanzhe.kotomo.settings.Theme {
         val current = store.themeFlow.value ?: com.yuanzhe.kotomo.settings.Theme(settings.theme, settings.keyRadiusDp)
-        return if (locked) current else themeLibrary.state.value.forMode(m, current)
+        return if (locked) current else themeLibrary.state.value.forMode(m, current, systemNight)
     }
 
     /**
@@ -439,20 +444,24 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * Side effects: drops the cached panels and sets a new input view.
      */
     private fun checkLook() {
-        if (appliedLook == null || appliedLook == lookFor(mode)) return
-        rebuildViews()
+        if (appliedLook == null || (appliedNight == systemNight && appliedLook == lookFor(mode))) return
+        rebuildViews(keepCandidates = true)
     }
 
-    /** Drops the cached panels and sets a new input view, built with the current theme and language. */
-    private fun rebuildViews() {
-        emojiPanel = null
-        candidatesPanel = null
-        formsPanel = null
-        segmentPanel = null
-        quickPanel = null
-        clipboardPanel = null
+    /** Replaces the input view, optionally carrying over the visible composition without another query. */
+    private fun rebuildViews(keepCandidates: Boolean = false) {
+        val previous = candidateBar
+        val visibility = keyboard.visibility
         setInputView(onCreateInputView())
-        refresh(0)
+        if (keepCandidates) restoreKeyboard(previous, visibility) else refresh(0)
+    }
+
+    /** Restores the previous key visibility, candidate selection and offer in the new views. */
+    private fun restoreKeyboard(previous: CandidateBar, visibility: Int) {
+        keyboard.visibility = visibility
+        layoutKeyboard(settings)
+        candidateBar.restoreFrom(previous)
+        updateQuickStrip()
     }
     /** Main thread: the settings in force (the store's latest value; no I/O to read). */
     private val settings: Settings get() = store.current
@@ -476,10 +485,27 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             .resources.also { localized = it }
     }
 
-    /** Drops the resources in the chosen language when the window's configuration changes (B8). */
+    /** Repaints on system night changes while leaving the editor, composition and engine session intact. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         localized = null
-        super.onConfigurationChanged(newConfig)
+        val night = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val changing = appliedLook != null && appliedNight != night
+        val previous = if (changing && currentInputStarted && isInputViewShown) candidateBar else null
+        val visibility = if (previous != null) keyboard.visibility else View.GONE
+        val info = currentInputEditorInfo
+        val connection = currentInputConnection
+        // Some Android builds restart the input view inside super even with uiMode declared.
+        if (previous != null && info != null && connection != null) repaintingEditor = info to connection
+        try {
+            super.onConfigurationChanged(newConfig)
+        } finally {
+            repaintingEditor = null
+        }
+        if (!changing) return
+        if (previous != null && previous !== candidateBar && info === currentInputEditorInfo &&
+            connection != null && connection === currentInputConnection && currentInputStarted) {
+            restoreKeyboard(previous, visibility)
+        } else checkLook()
     }
 
     /**
@@ -823,10 +849,32 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         null
     }
 
+    /** Builds the keyboard and invalidates panels tied to the old views, palette or language. */
     override fun onCreateInputView(): View {
+        emojiPanel = null
+        candidatesPanel = null
+        formsPanel = null
+        segmentPanel = null
+        quickPanel = null
+        clipboardPanel = null
         val look = lookFor(mode)
-        KeyboardColors.apply(this, look, if (locked) null else themeLibrary.image(look.image))
+        val cached = KeyboardColors.background?.first?.takeIf { look.image != null && appliedLook?.image == look.image }
+        KeyboardColors.apply(this, look, cached)
+        appliedNight = systemNight
         appliedLook = look
+        backgroundLoad?.cancel()
+        if (!locked && look.image != null && cached == null) {
+            val width = resources.displayMetrics.widthPixels
+            backgroundLoad = lifecycleScope.launch {
+                val image = withContext(Dispatchers.IO) {
+                    themeLibrary.image(look.image)?.let { KeyboardColors.decode(it, width) }
+                } ?: return@launch
+                if (appliedLook == look) {
+                    KeyboardColors.apply(this@KotomoService, look, image)
+                    applyFloating()
+                }
+            }
+        }
         createdAt = SystemClock.uptimeMillis()
         window.window?.decorView?.let {
             it.setViewTreeLifecycleOwner(this)
@@ -848,7 +896,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 keyboard.post { keyboard.viewTreeObserver.removeOnDrawListener(this) }
             }
         })
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        if (!lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         quickStrip = ComposeView(this).apply {
             visibility = View.GONE
             setContent {
@@ -2445,8 +2493,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         return if (from >= 0 && to <= text.length && from <= to) text.substring(from, to) else null
     }
 
+    /** Initializes a field unless Android is only rebuilding the same editor's views for night mode. */
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        repaintingEditor?.let { (editor, connection) ->
+            if (editor === info && connection === currentInputConnection) return
+        }
         direct = Fields.direct(info.inputType, settings.urlEnglish)
         sensitive = Fields.sensitive(info.inputType, info.imeOptions)
         updateAiExplainVisibility()
@@ -3468,8 +3520,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (composing.isEmpty() || mode != Mode.MIXED || direct) matchedWords = emptyMap()
         // Whatever redraws the candidates ends the space key's choice: its list is gone.
         leaveChosen(true)
-        val pad = field == Field.PHONE || field == Field.NUMBER || field == Field.DATETIME
         val s = settings
+        layoutKeyboard(s)
+        refreshCandidates(downTime, s)
+    }
+
+    /** Configures the keys without retyping the composition or advancing the candidate generation. */
+    private fun layoutKeyboard(s: Settings) {
+        val pad = field == Field.PHONE || field == Field.NUMBER || field == Field.DATETIME
         val window = WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(this).bounds
         val posture = posture(window)
         // A floating keyboard is never split (PLAN §10.9).
@@ -3533,6 +3591,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         keyboard.shift = shift
         keyboard.mode = mode
         keyboard.modes = s.modes
+    }
+
+    /** Renders the initial candidates and requests refinements for a new input generation. */
+    private fun refreshCandidates(downTime: Long, s: Settings) {
         emojiSearch?.let { query ->
             // The keys type into the emoji search: its results replace the candidates.
             takes(++generation, 0)

@@ -7,6 +7,7 @@ import com.yuanzhe.kotomo.dictionary.obj
 import com.yuanzhe.kotomo.dictionary.str
 import com.yuanzhe.kotomo.ime.Mode
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,22 +32,39 @@ enum class PresetGroup { BASIC, CITY }
 data class Preset(val id: String, val group: PresetGroup, val theme: Theme)
 
 /**
- * Holds the saved themes and the theme each input mode uses (PLAN §11.4: different languages can
- * use different themes), as the file `files/themes/library.json` stores them.
- *
- * Notes: [modes] maps a mode to a saved or built-in theme id; a mode without one uses the current
- * theme. [extra] keeps unknown members.
+ * Holds saved themes, per-mode assignments and independent editable copies for Android night mode.
+ * Notes: [modes] references library entries. [light] and [dark] are copies, so editing or deleting
+ * a preset never changes the other appearance. [extra] preserves unknown members.
  */
 data class ThemeLibraryData(
     val saved: List<SavedTheme> = emptyList(),
     val modes: Map<Mode, String> = emptyMap(),
     val extra: Map<String, Any?> = emptyMap(),
+    val automatic: Boolean = false,
+    val light: Theme? = null,
+    val dark: Theme? = null,
 ) {
     /** Returns the theme [id] names (saved or built-in), or null when it is gone. */
     fun find(id: String): Theme? = saved.firstOrNull { it.id == id }?.theme ?: ThemePresets.all.firstOrNull { it.id == id }?.theme
 
-    /** Returns the theme [mode] uses: its own one when set and still there, otherwise [current]. */
-    fun forMode(mode: Mode, current: Theme): Theme = modes[mode]?.let(::find) ?: current
+    /** Resolves a mode override first, then the selected appearance, then the original theme. */
+    fun forMode(mode: Mode?, current: Theme, night: Boolean): Theme =
+        mode?.let { modes[it] }?.let(::find) ?: (if (automatic) variant(night) else null) ?: current
+
+    /** Returns the independent copy, or null until this side has been customized. */
+    fun variant(night: Boolean): Theme? = if (night) dark else light
+
+    /** Applies a change to just the selected side, using [current] for its first edit. */
+    fun edit(night: Boolean, current: Theme, transform: (Theme) -> Theme?): ThemeLibraryData {
+        val next = transform(variant(night) ?: current)
+        return if (night) copy(dark = next) else copy(light = next)
+    }
+
+    /** Includes inactive backgrounds in both backup and orphan detection. */
+    fun imageNames(current: Theme): Set<String> = buildSet {
+        saved.mapNotNullTo(this) { it.theme.image }
+        listOfNotNull(current.image, light?.image, dark?.image).forEach(::add)
+    }
 }
 
 /**
@@ -121,13 +139,16 @@ object ThemePresets {
  */
 internal object ThemeLibraryFormat {
     /** The library file's format version this build writes. */
-    const val VERSION = 1
+    const val VERSION = 2
     private const val FORMAT = "format_version"
     private const val UPDATED = "updated_utc_ms"
     private const val THEMES = "themes"
     private const val MODES = "modes"
+    private const val AUTOMATIC = "automatic"
+    private const val LIGHT = "light_theme"
+    private const val DARK = "dark_theme"
     private const val ID = "id"
-    private val KNOWN = setOf(FORMAT, UPDATED, THEMES, MODES)
+    private val KNOWN = setOf(FORMAT, UPDATED, THEMES, MODES, AUTOMATIC, LIGHT, DARK)
     /** The export-only member holding the background image, base64-encoded PNG. */
     const val IMAGE_DATA = "background_image_png"
     /** The largest export or import read, in bytes (a theme with its picture). */
@@ -154,7 +175,10 @@ internal object ThemeLibraryFormat {
             val mode = Mode.entries.firstOrNull { it.name.lowercase() == k } ?: return@mapNotNull null
             (v as? String)?.let { mode to it }
         }.toMap()
-        return ThemeLibraryData(saved, modes, o.filterKeys { it !in KNOWN || it == FORMAT })
+        /** Treats missing or malformed theme copies as an unconfigured side. */
+        fun copyOfTheme(key: String) = o.obj(key)?.takeIf { it.str("base") != null }?.let { ThemeFormat.read(Json.write(it)) }
+        return ThemeLibraryData(saved, modes, o.filterKeys { it !in KNOWN || it == FORMAT },
+            automatic = o[AUTOMATIC] == true, light = copyOfTheme(LIGHT), dark = copyOfTheme(DARK))
     }
 
     /** Writes the library; the format version never goes below one a newer build wrote. */
@@ -164,6 +188,9 @@ internal object ThemeLibraryFormat {
         out[UPDATED] = nowUtcMs
         out[THEMES] = lib.saved.map { linkedMapOf<String, Any?>(ID to it.id) + ThemeFormat.toMap(it.theme, nowUtcMs) }
         out[MODES] = lib.modes.entries.associate { (m, id) -> m.name.lowercase() to id }
+        out[AUTOMATIC] = lib.automatic
+        lib.light?.let { out[LIGHT] = ThemeFormat.toMap(it, nowUtcMs) }
+        lib.dark?.let { out[DARK] = ThemeFormat.toMap(it, nowUtcMs) }
         lib.extra.forEach { (k, v) -> if (k !in KNOWN) out[k] = v }
         return Json.write(out, indent = true)
     }
@@ -209,8 +236,12 @@ class ThemeLibrary private constructor(private val dir: File) {
     /** The library as last read or written. */
     val state: StateFlow<ThemeLibraryData> = _state
 
-    init {
-        scope.launch { lock.withLock { _state.value = readVersioned(file, ThemeLibraryFormat::read) ?: ThemeLibraryData() } }
+    private val loaded = scope.launch { _state.value = readVersioned(file, ThemeLibraryFormat::read) ?: ThemeLibraryData() }
+
+    /** Waits for the initial read before taking a backup or applying an edit. */
+    suspend fun snapshot(): ThemeLibraryData {
+        loaded.join()
+        return state.value
     }
 
     /** The folder of the background pictures. */
@@ -220,13 +251,39 @@ class ThemeLibrary private constructor(private val dir: File) {
      * Applies [transform] and writes the result.
      * Side effects: rewrites the library file; [state] emits.
      */
-    suspend fun update(transform: (ThemeLibraryData) -> ThemeLibraryData) = withContext(Dispatchers.IO) {
-        lock.withLock {
+    suspend fun update(transform: (ThemeLibraryData) -> ThemeLibraryData) = lock.withLock {
+        loaded.join()
+        withContext(Dispatchers.IO) {
             val next = transform(_state.value)
             if (next != _state.value) {
                 writeAtomically(file, ThemeLibraryFormat.write(next, System.currentTimeMillis()))
                 _state.value = next
             }
+        }
+    }
+
+    /** Saves a theme control change even if navigation disposes the editor immediately after the tap. */
+    fun set(transform: (ThemeLibraryData) -> ThemeLibraryData) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { update(transform) }
+    }
+
+    /** Saves a change to the selected appearance or to the original single theme when [night] is null. */
+    fun edit(store: SettingsStore, night: Boolean?, transform: (Theme) -> Theme) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val current = store.currentTheme()
+            val previous = night?.let { snapshot().variant(it) } ?: current
+            if (night == null) store.updateTheme(transform)
+            else update { it.edit(night, current, transform) }
+            if (previous.image != null) dropUnused(store.currentTheme())
+        }
+    }
+
+    /** Unlinks one copy and removes any background that no remaining theme references. */
+    fun reset(store: SettingsStore, night: Boolean) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val current = store.currentTheme()
+            update { it.edit(night, current) { null } }
+            dropUnused(current)
         }
     }
 
@@ -257,7 +314,7 @@ class ThemeLibrary private constructor(private val dir: File) {
      * Inputs: [current] is the current theme, whose picture stays.
      */
     suspend fun dropUnused(current: Theme) = withContext(Dispatchers.IO) {
-        val used = (_state.value.saved.map { it.theme.image } + current.image).filterNotNull().toSet()
+        val used = snapshot().imageNames(current)
         images.listFiles()?.filter { it.name !in used }?.forEach { it.delete() }
     }
 

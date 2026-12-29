@@ -8,6 +8,13 @@
     <string name="theme_preview_landscape">横屏</string>
     <string name="theme_preview_note">可以试按上方键盘。预览使用示例候选，不会学习输入内容。</string>
     <string name="theme_interface_style">界面风格</string>
+    <string name="theme_automatic">自动切换键盘主题</string>
+    <string name="theme_automatic_desc">随系统明暗切换两套主题。关闭后恢复原主题。</string>
+    <string name="theme_edit_appearance">预览和编辑</string>
+    <string name="theme_choose_keyboard">选择主题</string>
+    <string name="theme_original">原主题</string>
+    <string name="theme_light_palette">浅色模式配色</string>
+    <string name="theme_dark_palette">深色模式配色</string>
     <string name="keys_preview">按键预览</string>
     <string name="keys_preview_desc">按下按键时，在键帽上方显示字符</string>
     <string name="preview_reset">还原键盘预览</string>
@@ -41,7 +48,7 @@
     <string name="theme_import_bad">这个文件不是 Kotomo 主题</string>
     <string name="theme_import_preview">键盘将会是这个样子。使用此主题吗？</string>
     <string name="theme_per_mode">按输入模式使用主题</string>
-    <string name="theme_per_mode_note">每种模式可以有自己的主题；其余模式使用当前主题。</string>
+    <string name="theme_per_mode_note">专属主题优先。选择“当前主题”可让该模式也自动切换。</string>
     <string name="theme_per_mode_same">当前主题</string>
     <string name="theme_color_hex">颜色（#RRGGBB）</string>
     <string name="theme_color_use">使用</string>

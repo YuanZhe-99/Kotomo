@@ -8,6 +8,13 @@
     <string name="theme_preview_landscape">Landscape</string>
     <string name="theme_preview_note">Try the keys above. The preview uses sample suggestions and never learns what you type.</string>
     <string name="theme_interface_style">Interface style</string>
+    <string name="theme_automatic">Switch keyboard themes automatically</string>
+    <string name="theme_automatic_desc">Use separate themes for Android’s light and dark modes. Turning this off restores your original theme.</string>
+    <string name="theme_edit_appearance">Preview and edit</string>
+    <string name="theme_choose_keyboard">Choose theme</string>
+    <string name="theme_original">Original theme</string>
+    <string name="theme_light_palette">Light mode palette</string>
+    <string name="theme_dark_palette">Dark mode palette</string>
     <string name="theme_material" translatable="false">Material 3</string>
     <string name="theme_expressive" translatable="false">Expressive</string>
     <string name="theme_sample_mixed" translatable="false">东京 東京 动静 东经 Tokyo</string>
@@ -45,7 +52,7 @@
     <string name="theme_import_bad">That file is not a Kotomo theme</string>
     <string name="theme_import_preview">This is how the keyboard will look. Use this theme?</string>
     <string name="theme_per_mode">Theme per input mode</string>
-    <string name="theme_per_mode_note">A mode can have its own theme; the others use the current one.</string>
+    <string name="theme_per_mode_note">A theme set here takes priority. Choose Current theme to allow automatic switching.</string>
     <string name="theme_per_mode_same">Current theme</string>
     <string name="theme_color_hex">Color (#RRGGBB)</string>
     <string name="theme_color_use">Use</string>

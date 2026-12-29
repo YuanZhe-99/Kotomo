@@ -7,7 +7,7 @@ Kotomo 支持按模块选择性导出与恢复个人配置和学习数据，并�
 | 模块 | `.kbak` 归档内文件 | 导出与恢复路径 |
 |---|---|---|
 | 设置（`settings`） | `settings/settings.json`（Preferences DataStore 带类型的键值导出） | `SettingsStore.exportRaw` / `importRaw`：在修改 DataStore **之前**预先校验 `format_version`、`values` 结构、字段传输类型、枚举取值域及数值范围（`SettingsFormat.validateRawEntry`）；任一条目非法即整包拒绝，现有设置毫发无损 |
-| 主题（`themes`） | `themes/current.json`、`themes/library.json`、`themes/images/<name>.png` | 当前主题、保存的主题库、分模式绑定关系及自定义背景 PNG 图片（[settings-format.md](settings-format.md)） |
+| 主题（`themes`） | `themes/current.json`、`themes/library.json`、`themes/images/<name>.png` | 单一主题、浅色和深色副本、自动切换开关、已保存的主题、分模式绑定关系及全部引用的 PNG 背景图（[settings-format.md](settings-format.md)） |
 | 个人词库（`dictionary`） | `dictionary/user.json` | `DictionaryStore.exportUser` / `restoreUser`：逐条校验词条并将恢复前的词库轮转为 `user.prev.json` 以支持回滚。密码保护处于锁定状态时不导出；已解锁状态下正常写入（若备份包自身设置了密码则随整包加密） |
 | 已学习读法（`learned`） | `learned/learned.json` | `MixedLearning.export` / `import`：严格校验容量与边界，并分别按使用时间（`used_utc_ms`）与手动排序时间（`rank_utc_ms`）独立合并，保留本机较新的学习记录并自动剥离外部未验证的召回来历标记 |
 | 键盘记忆（`memory`） | `memory/memory.json` | `MemoryFormat`：按应用记忆的输入模式、简繁字形、按应用禁学/代码开关、Emoji 使用历史及按屏幕记忆的单手宽度 |

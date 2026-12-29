@@ -94,14 +94,16 @@ Active keyboard appearance lives in `files/themes/current.json` (`settings/Theme
 
 ### Theme library
 
-Saved custom themes and per-mode theme bindings live in `files/themes/library.json` (`settings/ThemeLibrary.kt`; orphan images in `files/themes/images/` are garbage-collected automatically):
+`files/themes/library.json` stores saved themes, mode assignments and automatic switching. A valid mode assignment wins. Otherwise, automatic switching selects the copy for Android’s current night mode. A missing copy or disabled switching uses `current.json`. Editing a copy leaves the other copy, the original theme and the saved preset intact. The library retains pictures used by any of these themes, even when switching is off.
 
 | Member | Type | Meaning |
 |---|---|---|
-| `format_version` | int | Schema version (`1`) |
+| `format_version` | int | Schema version `2`. Version `1` defaults to a single theme. Newer versions and unknown fields survive a rewrite. |
 | `updated_utc_ms` | long | UTC write timestamp in milliseconds |
 | `themes` | array | Up to 100 saved theme objects, each carrying `"id": "saved.<uuid>"` |
 | `modes` | object | Optional map from mode (`mixed`, `chinese`, `japanese`, `english`) to `saved.<uuid>` or `builtin.<name>` |
+| `automatic` | boolean | Follow Android’s light and dark appearances. Defaults to `false`. |
+| `light_theme`, `dark_theme` | object | Optional independent copies in the same format as `current.json`. Selecting a saved theme copies its values, including its image name. |
 
 Exported theme files inline the background image as base64 `background_image_png`; imports cap file size at 12 MB, validate every hex color and range, re-encode images to `≤ 2048 px` PNGs, and show a live preview before applying.
 

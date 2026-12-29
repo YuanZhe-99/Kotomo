@@ -253,6 +253,14 @@ open class CandidateBar(
         invalidate()
     }
 
+    /** Restores the existing candidates and Space selection after a purely visual theme change. */
+    internal fun restoreFrom(previous: CandidateBar) {
+        search = previous.search
+        show(previous.candidates, 0, previous.notes, previous.tags)
+        chosen = previous.chosen
+        hint = previous.hint
+    }
+
     /**
      * Shortens each candidate to the widest one may be and computes their left edges after the
      * search query, if any.

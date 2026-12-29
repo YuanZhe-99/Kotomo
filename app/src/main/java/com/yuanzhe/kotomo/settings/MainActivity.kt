@@ -153,7 +153,8 @@ private fun DetailPane(page: Page, settings: Settings, store: SettingsStore, ope
     val gutter = dimensionResource(if (wide) R.dimen.settings_detail_pad else R.dimen.home_detail_pad)
     val gap = dimensionResource(R.dimen.settings_card_pad)
     key(page) {
-        val adjustments = if (page == Page.SETUP) trial else remember { PreviewAdjustments() }
+        val editingNight = rememberSaveable { mutableStateOf<Boolean?>(null) }
+        val adjustments = if (page == Page.SETUP) trial else remember { PreviewAdjustments(editingNight) }
         CompositionLocalProvider(LocalPreviewAdjustments provides adjustments) {
             BoxWithConstraints(Modifier.widthIn(max = dimensionResource(R.dimen.home_bound)).fillMaxSize()) {
                 val pin = preview && page != Page.SETUP && maxHeight >= dimensionResource(R.dimen.settings_preview_min_window) &&

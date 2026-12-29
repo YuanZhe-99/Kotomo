@@ -18,7 +18,7 @@
     <string name="preview_iku_definition">ある場所へ向かう。\n\n明日は京都に行く。</string>
     <string name="preview_local_word">「挿入」をタップすると会話の例でこの語を試せます。</string>
     <string name="preview_insert">挿入</string>
-    <string name="preview_appearance">表示モード</string>
+    <string name="preview_appearance">設定画面の外観</string>
     <string name="preview_system">システム</string>
     <string name="preview_palette">キーボードの配色</string>
     <string name="preview_default">標準</string>

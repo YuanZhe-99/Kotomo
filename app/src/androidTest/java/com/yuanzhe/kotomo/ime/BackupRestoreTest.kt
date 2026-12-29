@@ -8,12 +8,15 @@ import com.yuanzhe.kotomo.backup.Backups
 import com.yuanzhe.kotomo.settings.ColorRole
 import com.yuanzhe.kotomo.settings.SettingsStore
 import com.yuanzhe.kotomo.settings.Theme
+import com.yuanzhe.kotomo.settings.ThemeLibrary
+import com.yuanzhe.kotomo.settings.ThemeLibraryData
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /**
  * Backs up, changes, restores and undoes on the device (T19, PLAN §11.6): the settings and theme
@@ -26,6 +29,41 @@ class BackupRestoreTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val store = SettingsStore.get(context)
     private val backups = Backups(context)
+
+    /** T14-theme verifies both pictures survive orphan cleanup, backup, restore and undo. */
+    @Test fun backupIncludesInactiveThemePictures() = runBlocking {
+        val library = ThemeLibrary.get(context)
+        val before = library.snapshot()
+        val names = mutableListOf<String>()
+        try {
+            for (color in listOf(android.graphics.Color.RED, android.graphics.Color.BLUE)) {
+                val bitmap = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(color)
+                val png = java.io.ByteArrayOutputStream().use { out ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                    out.toByteArray()
+                }
+                names += library.addImage(png)
+            }
+            library.update { it.copy(automatic = false, light = Theme(image = names.first()), dark = Theme(image = names.last())) }
+            library.dropUnused(store.currentTheme())
+            val modules = setOf(BackupModule.THEMES)
+            val content = backups.collect(modules)
+            for (name in names) assertTrue(content.files.containsKey("themes/images/$name"))
+            library.update { ThemeLibraryData(automatic = true) }
+            names.forEach { File(library.images, it).delete() }
+            assertEquals(modules, backups.restore(content, modules))
+            val restored = library.snapshot()
+            assertFalse(restored.automatic)
+            assertEquals(names, listOf(restored.light?.image, restored.dark?.image))
+            for (name in names) assertTrue(File(library.images, name).isFile)
+            assertTrue(backups.undo())
+            assertTrue(library.snapshot().automatic)
+        } finally {
+            library.update { before }
+            names.forEach { File(library.images, it).delete() }
+        }
+    }
 
     @Test
     fun backupRestoresAndUndoes() = runBlocking {

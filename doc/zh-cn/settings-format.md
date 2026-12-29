@@ -94,14 +94,16 @@
 
 ### 主题库文件（`library.json`）
 
-已保存的自定义主题及各输入模式的专属主题绑定保存在 `files/themes/library.json`（`settings/ThemeLibrary.kt`；无任何主题引用的背景图片文件会自动清理）：
+`files/themes/library.json` 保存主题、各模式的专属配置和自动切换选项。有效的模式专属主题优先。其余模式开启自动切换后，按 Android 当前明暗使用对应的主题副本。未设置对应主题或关闭自动切换时使用 `current.json`。编辑副本不会改动另一套配置、原主题或已保存的主题。即使关闭自动切换，主题库也会保留这些主题引用的图片。
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
-| `format_version` | int | 格式版本（`1`） |
+| `format_version` | int | 格式版本为 `2`。版本 `1` 默认使用单一主题，重写时保留更高版本号和未知字段。 |
 | `updated_utc_ms` | long | UTC 毫秒写入时间戳 |
 | `themes` | array | 最多 100 个已保存主题对象，每项携带 `"id": "saved.<uuid>"` |
 | `modes` | object | 各模式（`mixed`、`chinese`、`japanese`、`english`）绑定的 `saved.<uuid>` 或 `builtin.<name>` |
+| `automatic` | boolean | 随 Android 系统明暗自动切换，默认为 `false`。 |
+| `light_theme`、`dark_theme` | object | 两套独立的可选主题副本，格式与 `current.json` 相同。应用已保存的主题时一并复制其图片文件名。 |
 
 导出的分享主题文件将背景图内联为 Base64 字段 `background_image_png`；导入时限制文件体积不超过 12 MB，逐项校验颜色与数值，将背景图片重编码为长边不超过 `2048 px` 的 PNG，并在预览确认后才启用。
 

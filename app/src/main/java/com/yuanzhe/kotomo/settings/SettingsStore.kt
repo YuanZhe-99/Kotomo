@@ -28,6 +28,7 @@ import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import java.io.File
 
 /**
@@ -52,6 +53,12 @@ class SettingsStore(private val data: DataStore<Preferences>, private val scope:
      * file exists, when the theme is the settings' base and key radius.
      */
     val themeFlow: StateFlow<Theme?> get() = theme
+
+    /** Reads the original theme after startup, including the legacy preference fallback. */
+    suspend fun currentTheme(): Theme {
+        themeLoaded.join()
+        return theme.value ?: loaded.filterNotNull().first().let { Theme(it.theme, it.keyRadiusDp) }
+    }
 
     /**
      * Emits the settings each time a file changes; null until the file's first read, so a reader

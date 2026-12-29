@@ -95,6 +95,7 @@ Write clear, natural, idiomatic prose aimed at general users and external develo
 | shared `中日` kanji script switching | `中日` 同形汉字字形切换 |
 | emoji style pack | Emoji 字体样式包 |
 | theme / theme library | 主题 / 主题库 |
+| automatic keyboard theme switching | 自动切换键盘主题 |
 | toolbar / inline autofill | 工具栏 / 内联自动填充 |
 | clipboard history / quick phrase | 剪贴板历史 / 快捷短语 |
 | quick-paste strip / verification code | 快捷粘贴条 / 验证码 |

@@ -5,6 +5,7 @@
     <application>
         <activity
             android:name=".fieldtest.FieldTestActivity"
+            android:configChanges="uiMode"
             android:exported="false"
             android:windowSoftInputMode="stateAlwaysVisible" />
         <!-- Debug builds only: answers fill requests with one inline suggestion (InlineAutofillTest). -->

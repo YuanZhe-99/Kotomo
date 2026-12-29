@@ -7,7 +7,7 @@ Kotomo exports and restores user configuration and personal data module by modul
 | Module | Entries inside `.kbak` | Export and Restore Path |
 |---|---|---|
 | Settings | `settings/settings.json` (typed key–value dump of Preferences DataStore) | `SettingsStore.exportRaw` / `importRaw`: validates `format_version`, `values` structure, wire types, enum domains, and numeric ranges (`SettingsFormat.validateRawEntry`) *before* mutating DataStore; any invalid entry aborts the import without altering existing settings |
-| Themes | `themes/current.json`, `themes/library.json`, `themes/images/<name>.png` | Active theme, saved theme library, per-mode assignments, and custom background PNG images ([settings-format.md](settings-format.md)) |
+| Themes | `themes/current.json`, `themes/library.json`, `themes/images/<name>.png` | Single theme, light and dark copies, automatic switching, saved themes, per-mode assignments and all referenced PNG backgrounds ([settings-format.md](settings-format.md)) |
 | Your dictionary | `dictionary/user.json` | `DictionaryStore.exportUser` / `restoreUser`: validates all entries and rotates the previous dictionary into `user.prev.json` for rollback. Omitted when password protection is currently locked; included when unlocked (and encrypted if the backup itself is password-protected) |
 | Learned readings | `learned/learned.json` | `MixedLearning.export` / `import`: strictly validated and merged by independent usage (`used_utc_ms`) and manual-rank (`rank_utc_ms`) timestamps so newer local readings are preserved while unverified recall provenance is stripped |
 | Keyboard memory | `memory/memory.json` | `MemoryFormat`: per-app modes, scripts, per-app privacy/code toggles, emoji usage history, and per-screen one-handed dimensions |

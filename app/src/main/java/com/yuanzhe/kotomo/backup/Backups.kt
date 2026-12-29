@@ -8,7 +8,6 @@ import com.yuanzhe.kotomo.ime.KeyboardMemory
 import com.yuanzhe.kotomo.ime.MemoryFormat
 import com.yuanzhe.kotomo.ime.MixedLearning
 import com.yuanzhe.kotomo.settings.SettingsStore
-import com.yuanzhe.kotomo.settings.Theme
 import com.yuanzhe.kotomo.settings.ThemeFormat
 import com.yuanzhe.kotomo.settings.ThemeLibrary
 import com.yuanzhe.kotomo.settings.ThemeLibraryFormat
@@ -227,10 +226,11 @@ class Backups(context: Context) {
     private suspend fun files(m: BackupModule, now: Long): Map<String, ByteArray> = when (m) {
         BackupModule.SETTINGS -> mapOf(SETTINGS to store.exportRaw().toByteArray())
         BackupModule.THEMES -> buildMap {
-            val theme = store.themeFlow.value ?: store.current.let { Theme(it.theme, it.keyRadiusDp) }
+            val theme = store.currentTheme()
+            val snapshot = library.snapshot()
             put(THEME, ThemeFormat.write(theme, now).toByteArray())
-            put(LIBRARY, ThemeLibraryFormat.write(library.state.value, now).toByteArray())
-            val used = (library.state.value.saved.map { it.theme.image } + theme.image).filterNotNull().toSet()
+            put(LIBRARY, ThemeLibraryFormat.write(snapshot, now).toByteArray())
+            val used = snapshot.imageNames(theme)
             library.images.listFiles()?.filter { it.name in used }?.forEach { put("images/" + it.name, it.readBytes()) }
         }
         BackupModule.DICTIONARY -> mapOf(DICTIONARY to dictionaries.exportUser().toByteArray())

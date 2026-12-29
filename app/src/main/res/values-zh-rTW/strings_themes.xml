@@ -8,6 +8,13 @@
     <string name="theme_preview_landscape">橫向</string>
     <string name="theme_preview_note">可以試按上方鍵盤。預覽使用範例候選字，不會學習輸入內容。</string>
     <string name="theme_interface_style">介面風格</string>
+    <string name="theme_automatic">自動切換鍵盤主題</string>
+    <string name="theme_automatic_desc">隨系統明暗切換兩套主題。關閉後會恢復原本的主題。</string>
+    <string name="theme_edit_appearance">預覽與編輯</string>
+    <string name="theme_choose_keyboard">選擇主題</string>
+    <string name="theme_original">原本的主題</string>
+    <string name="theme_light_palette">淺色模式配色</string>
+    <string name="theme_dark_palette">深色模式配色</string>
     <string name="keys_preview">按鍵預覽</string>
     <string name="keys_preview_desc">按下按鍵時，在鍵帽上方顯示字元</string>
     <string name="preview_reset">重設鍵盤預覽</string>
@@ -41,7 +48,7 @@
     <string name="theme_import_bad">這個檔案不是 Kotomo 主題</string>
     <string name="theme_import_preview">鍵盤將會是這個樣子。使用此主題嗎？</string>
     <string name="theme_per_mode">依輸入模式使用主題</string>
-    <string name="theme_per_mode_note">每種模式可以有自己的主題；其餘模式使用目前的主題。</string>
+    <string name="theme_per_mode_note">專屬主題優先。選擇「目前的主題」可讓此模式也自動切換。</string>
     <string name="theme_per_mode_same">目前的主題</string>
     <string name="theme_color_hex">顏色（#RRGGBB）</string>
     <string name="theme_color_use">使用</string>

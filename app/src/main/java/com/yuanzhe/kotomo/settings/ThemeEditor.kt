@@ -75,8 +75,8 @@ import java.io.IOException
  * group, the base colors, the person's own colors, a background picture with its opacity, the key
  * corners and pressed highlight, the saved themes, import and export, and the theme each input
  * mode uses.
- * Side effects: every change writes the current theme file (or the library) at once and the
- * keyboard repaints; pictures and theme files are read only when the person picks them.
+ * Side effects: changes write the selected light or dark copy, or the original single theme.
+ * The keyboard repaints only when its effective theme changes.
  * Notes: an imported file is untrusted: it is read with a size cap, its colors and values
  * checked by [ThemeFormat], its picture decoded and re-encoded, and it is previewed before use.
  */
@@ -88,16 +88,16 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
     val library = remember { ThemeLibrary.get(context) }
     val stored by store.themeFlow.collectAsState()
     val lib by library.state.collectAsState()
-    val theme = stored ?: Theme(base = settings.theme, keyRadiusDp = settings.keyRadiusDp)
+    val current = stored ?: Theme(base = settings.theme, keyRadiusDp = settings.keyRadiusDp)
+    val night = lib.editingNight()
+    val theme = lib.forMode(null, current, night ?: LocalSystemDark.current)
     var editing by remember { mutableStateOf<ColorRole?>(null) }
     var naming by remember { mutableStateOf(false) }
     var imported by remember { mutableStateOf<Pair<Theme, ByteArray?>?>(null) }
     val gap = dimensionResource(R.dimen.settings_card_gap)
 
-    fun change(transform: (Theme) -> Theme) = scope.launch {
-        store.updateTheme(transform)
-        library.dropUnused(store.themeFlow.value ?: Theme())
-    }
+    /** Captures the side being edited when the control is used. */
+    fun change(transform: (Theme) -> Theme) = library.edit(store, night, transform)
     fun toast(id: Int) = Toast.makeText(context, id, Toast.LENGTH_SHORT).show()
 
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -148,7 +148,7 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
                 }
             }
             Note(stringResource(R.string.theme_colors_note))
-            val palette = previewPalette(theme)
+            val palette = previewPalette(theme, night)
             ColorRole.entries.forEach { role ->
                 Row(Modifier.fillMaxWidth().clickable { editing = role }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(role.label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -192,10 +192,10 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
             if (lib.saved.isEmpty()) Note(stringResource(R.string.theme_saved_none))
             lib.saved.forEach { saved ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Swatch(KeyboardColors.palette(context, saved.theme).getValue(R.color.kb_accent), Modifier.size(20.dp))
+                    Swatch(previewPalette(saved.theme, night).getValue(R.color.kb_accent), Modifier.size(20.dp))
                     Text(saved.theme.name.ifEmpty { stringResource(R.string.theme_unnamed) }, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyLarge)
                     TextButton(onClick = { change { saved.theme } }) { Text(stringResource(R.string.theme_apply)) }
-                    TextButton(onClick = { scope.launch { library.delete(saved.id); library.dropUnused(theme) } }) { Text(stringResource(R.string.theme_delete)) }
+                    TextButton(onClick = { scope.launch { library.delete(saved.id); library.dropUnused(store.currentTheme()) } }) { Text(stringResource(R.string.theme_delete)) }
                 }
             }
         }
@@ -207,13 +207,15 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
     Section(stringResource(R.string.theme_per_mode)) {
         Inset { Note(stringResource(R.string.theme_per_mode_note)) }
         listOf(Mode.MIXED, Mode.CHINESE, Mode.JAPANESE, Mode.ENGLISH).forEach { mode ->
-            ModeTheme(mode, lib) { id -> scope.launch { library.update { l -> l.copy(modes = if (id == null) l.modes - mode else l.modes + (mode to id)) } } }
+            ThemePicker(stringResource(mode.label), lib, lib.modes[mode], stringResource(R.string.theme_per_mode_same)) { id ->
+                library.set { l -> l.copy(modes = if (id == null) l.modes - mode else l.modes + (mode to id)) }
+            }
         }
     }
 
     editing?.let { role ->
         ColorDialog(
-            role, theme.colors[role] ?: KeyboardColors.palette(context, theme).getValue(KeyboardColors.roles.getValue(role)),
+            role, previewPalette(theme, night).getValue(KeyboardColors.roles.getValue(role)),
             onPick = { color -> change { it.copy(colors = if (color == null) it.colors - role else it.colors + (role to color)) } },
             onDismiss = { editing = null },
         )
@@ -235,7 +237,7 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                     Text(stringResource(R.string.theme_import_preview))
-                    ImportPreview(t, image)
+                    ImportPreview(t, image, night)
                 }
             },
             confirmButton = {
@@ -252,21 +254,21 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
     }
 }
 
-/** One input mode's theme: the current one, or a built-in or saved one picked from a menu. */
+/** Offers the fallback, built-in themes and saved themes for a mode or a light/dark copy. */
 @Composable
-private fun ModeTheme(mode: Mode, lib: ThemeLibraryData, pick: (String?) -> Unit) {
+private fun ThemePicker(label: String, lib: ThemeLibraryData, id: String?, fallback: String, custom: Boolean = false, pick: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val id = lib.modes[mode]
     val current = id?.let { i -> lib.saved.firstOrNull { it.id == i }?.theme?.name?.ifEmpty { null } ?: ThemePresets.all.firstOrNull { it.id == i }?.let { presetName(it) } }
     Row(
         Modifier.fillMaxWidth().clickable { open = true }
             .padding(horizontal = dimensionResource(R.dimen.settings_card_pad), vertical = dimensionResource(R.dimen.settings_row_pad)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(mode.label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text(current ?: stringResource(R.string.theme_per_mode_same), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(current ?: if (custom) stringResource(R.string.home_custom) else fallback, Modifier.weight(1f),
+            textAlign = TextAlign.End, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.theme_per_mode_same)) }, onClick = { open = false; pick(null) })
+            DropdownMenuItem(text = { Text(fallback) }, onClick = { open = false; pick(null) })
             ThemePresets.all.forEach { p -> DropdownMenuItem(text = { Text(presetName(p)) }, onClick = { open = false; pick(p.id) }) }
             lib.saved.forEach { s -> DropdownMenuItem(text = { Text(s.theme.name.ifEmpty { stringResource(R.string.theme_unnamed) }) }, onClick = { open = false; pick(s.id) }) }
         }
@@ -276,10 +278,38 @@ private fun ModeTheme(mode: Mode, lib: ThemeLibraryData, pick: (String?) -> Unit
 /** Shares the interface style and six keyboard palettes between Themes and the typing playground. */
 @Composable
 internal fun AppearanceControls(settings: Settings, store: SettingsStore, onThemes: (() -> Unit)? = null) {
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val library = remember { ThemeLibrary.get(context) }
+    val lib by library.state.collectAsState()
     val stored by store.themeFlow.collectAsState()
-    val theme = stored ?: Theme(settings.theme, settings.keyRadiusDp)
+    val current = stored ?: Theme(settings.theme, settings.keyRadiusDp)
+    val adjustments = checkNotNull(LocalPreviewAdjustments.current)
+    val night = lib.editingNight()
+    val theme = lib.forMode(null, current, night ?: LocalSystemDark.current)
     val gap = dimensionResource(R.dimen.settings_card_gap)
+    if (onThemes == null) Section(null) {
+        SwitchRow(R.string.theme_automatic, R.string.theme_automatic_desc, lib.automatic) { on ->
+            adjustments.editingNight = null
+            library.set { it.copy(automatic = on) }
+        }
+        if (night != null) {
+            Inset {
+                Label(stringResource(R.string.theme_edit_appearance))
+                Choice(listOf(stringResource(R.string.theme_light), stringResource(R.string.theme_dark)), if (night) 1 else 0) {
+                    adjustments.editingNight = it == 1
+                }
+            }
+            val variant = lib.variant(night)
+            val id = variant?.let { copy ->
+                lib.saved.firstOrNull { it.theme.name == copy.name && it.theme.looksLike(copy) }?.id
+                    ?: ThemePresets.all.firstOrNull { it.theme.looksLike(copy) }?.id
+            }
+            ThemePicker(stringResource(R.string.theme_choose_keyboard), lib, id, stringResource(R.string.theme_original), variant != null) { choice ->
+                if (choice == null) library.reset(store, night)
+                else lib.find(choice)?.let { chosen -> library.edit(store, night) { chosen } }
+            }
+        }
+    }
     Section(null) {
         if (onThemes == null) {
             Inset {
@@ -299,7 +329,11 @@ internal fun AppearanceControls(settings: Settings, store: SettingsStore, onThem
     Section(null) {
         Inset {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Label(stringResource(R.string.preview_palette)) }
+                Box(Modifier.weight(1f)) { Label(stringResource(when (night) {
+                    true -> R.string.theme_dark_palette
+                    false -> R.string.theme_light_palette
+                    null -> R.string.preview_palette
+                })) }
                 if (onThemes != null) TextButton(onClick = onThemes) { Text(stringResource(R.string.page_themes)) }
             }
             val palettes = remember { listOf(Theme()) + ThemePresets.all.filter { it.group == PresetGroup.CITY }.map { it.theme } }
@@ -312,12 +346,12 @@ internal fun AppearanceControls(settings: Settings, store: SettingsStore, onThem
                             val active = theme.colors == preset.colors && theme.base == preset.base
                             val colors = MaterialTheme.colorScheme
                             Column(Modifier.weight(1f).selectable(active, role = Role.RadioButton) {
-                                scope.launch { store.updateTheme { it.copy(base = preset.base, colors = preset.colors, name = preset.name) } }
+                                library.edit(store, night) { it.copy(base = preset.base, colors = preset.colors, name = preset.name) }
                             }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 val shape = RoundedCornerShape(dimensionResource(R.dimen.preview_mini_radius))
                                 Box(Modifier.fillMaxWidth().border(2.dp, if (active) colors.primary else Color.Transparent, shape)
                                     .padding(4.dp), contentAlignment = Alignment.Center) {
-                                    PaletteKeys(preset)
+                                    PaletteKeys(preset, night)
                                     if (active) Icon(painterResource(R.drawable.art_check), null,
                                         Modifier.size(dimensionResource(R.dimen.preview_tick)).background(colors.primary, CircleShape).padding(4.dp),
                                         tint = colors.onPrimary)
@@ -337,8 +371,8 @@ internal fun AppearanceControls(settings: Settings, store: SettingsStore, onThem
 
 /** Draws each palette as a small keyboard with a wide space bar and contrasting Enter key. */
 @Composable
-private fun PaletteKeys(theme: Theme) {
-    val colors = previewPalette(theme)
+private fun PaletteKeys(theme: Theme, night: Boolean?) {
+    val colors = previewPalette(theme, night)
     val shape = RoundedCornerShape(dimensionResource(R.dimen.preview_mini_radius) - 4.dp)
     Canvas(Modifier.fillMaxWidth().aspectRatio(2f).clip(shape).background(Color(colors.getValue(R.color.kb_background)))
         .border(1.dp, Color(colors.getValue(R.color.kb_ink)).copy(alpha = .1f), shape)) {
@@ -366,9 +400,8 @@ private fun PaletteKeys(theme: Theme) {
 
 /** Shows an untrusted theme in the import confirmation before it becomes active. */
 @Composable
-private fun ImportPreview(theme: Theme, bitmap: Bitmap?) {
-    val context = LocalContext.current
-    val palette = remember(theme) { KeyboardColors.palette(context, theme) }
+private fun ImportPreview(theme: Theme, bitmap: Bitmap?, night: Boolean?) {
+    val palette = previewPalette(theme, night)
     fun c(id: Int) = Color(palette.getValue(id))
     val radius = theme.keyRadiusDp.dp / 2
     val candidates = stringResource(R.string.theme_sample_chinese).split(' ')

@@ -8,6 +8,13 @@
     <string name="theme_preview_landscape">横向き</string>
     <string name="theme_preview_note">上のキーを試せます。候補は表示例で、入力内容は学習されません。</string>
     <string name="theme_interface_style">画面のスタイル</string>
+    <string name="theme_automatic">キーボードのテーマを自動で切り替える</string>
+    <string name="theme_automatic_desc">端末のライトモードとダークモードに合わせて切り替えます。オフにすると元のテーマに戻ります。</string>
+    <string name="theme_edit_appearance">プレビューと編集</string>
+    <string name="theme_choose_keyboard">テーマを選択</string>
+    <string name="theme_original">元のテーマ</string>
+    <string name="theme_light_palette">ライトモードの配色</string>
+    <string name="theme_dark_palette">ダークモードの配色</string>
     <string name="keys_preview">キープレビュー</string>
     <string name="keys_preview_desc">キーを押すと、その上に文字を表示します</string>
     <string name="preview_reset">プレビューをリセット</string>
@@ -41,7 +48,7 @@
     <string name="theme_import_bad">このファイルは Kotomo のテーマではありません</string>
     <string name="theme_import_preview">キーボードはこのようになります。このテーマを使いますか？</string>
     <string name="theme_per_mode">入力モードごとのテーマ</string>
-    <string name="theme_per_mode_note">モードごとに独自のテーマを使えます。ほかのモードは現在のテーマを使います。</string>
+    <string name="theme_per_mode_note">ここで指定したテーマが優先されます。自動で切り替えるには「現在のテーマ」を選びます。</string>
     <string name="theme_per_mode_same">現在のテーマ</string>
     <string name="theme_color_hex">色（#RRGGBB）</string>
     <string name="theme_color_use">使う</string>
