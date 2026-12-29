@@ -393,6 +393,53 @@ void DisplayMerge(const std::vector<PoolEntry>& pool, size_t limit,
   }
 }
 
+/// Reserves space for direct readings without changing the best candidate or dropping alternatives.
+/// Only an unhinted, unpersonalized spelling uses this policy. The bounded window also keeps
+/// diagnostics paired with their original candidates after reordering.
+void BalanceReadings(const Input& input, const Options& options, Snapshot* result, ConvertTrace* trace) {
+  auto& list = result->candidates;
+  if (list.size() < 3 || options.level == Level::kAggressive || !options.context_text.empty() ||
+      input.raw != input.letters || options.japanese_fuzzy || options.bias[1] || options.bias[2] ||
+      (options.bias[0] != 0 && options.bias[0] != -kDefaultChineseWeight * kWeightStep) ||
+      (!options.incognito && std::any_of(std::begin(options.context_bias), std::end(options.context_bias),
+                                         [](int32_t adjustment) { return adjustment != 0; }))) return;
+  const auto direct = [](const Candidate& c) {
+    return c.target == Lang::kChinese && c.pieces.size() == 1 && !c.pieces.front().locked &&
+           c.pieces.front().origin == Origin::kRime && !(c.flags & (kCross | kFuzzy | kLearned));
+  };
+  const auto whole = [&](const Candidate& c) { return (c.flags & kSentence) && direct(c); };
+  const auto stop = list.begin() + std::min<size_t>(list.size(), 64);
+  if (std::any_of(list.begin(), stop, [](const Candidate& c) { return c.flags & kLearned; })) return;
+  if (list.front().target == Lang::kEnglish && list.front().text == input.raw &&
+      !(list.front().flags & kFuzzy) && (list[1].flags & kCross) && whole(list[2]) &&
+      list[2].cost - list[1].cost <= options.costs.original_lang_max_gap / 3) {
+    std::swap(list[1], list[2]);
+    if (trace) std::swap(trace->final_features[1], trace->final_features[2]);
+  }
+  // Preserve the first five results. In the expanded list, reserve one slot per five for
+  // alternate interpretations while both groups still have results, keeping each group's order.
+  constexpr size_t head = 5;
+  constexpr size_t group = 5;
+  if (list.size() <= head || !whole(list.front()) || options.alternatives <= 6) return;
+  std::vector<size_t> primary, other;
+  for (size_t i = head; i < static_cast<size_t>(stop - list.begin()); ++i) {
+    (direct(list[i]) ? primary : other).push_back(i);
+  }
+  if (primary.empty() || other.empty()) return;
+  std::vector<Candidate> ordered;
+  std::vector<ScoreFeatures> features;
+  ordered.reserve(primary.size() + other.size());
+  size_t p = 0, q = 0;
+  while (p < primary.size() || q < other.size()) {
+    const bool prefer = q == other.size() || (p < primary.size() && ordered.size() % group != group - 1);
+    const size_t index = prefer ? primary[p++] : other[q++];
+    ordered.push_back(std::move(list[index]));
+    if (trace) features.push_back(trace->final_features[index]);
+  }
+  std::move(ordered.begin(), ordered.end(), list.begin() + head);
+  if (trace) std::copy(features.begin(), features.end(), trace->final_features.begin() + head);
+}
+
 /// Extracts the trailing ASCII word from `context_text` (matching `ProposeEnglish`) so
 /// `LatticeCache` invalidates cleanly whenever English suggestion context changes.
 std::string CachePrevEnglishWord(const Options& options) {
@@ -1102,6 +1149,9 @@ lattice_ready:
   }
   DisplayMerge(internal, options_.candidates, &snapshot.candidates,
                trace != nullptr ? &trace->final_features : nullptr, &cut);
+  if (locks.empty() && (!learned_ || options_.incognito || learned_->ForInput(input->letters).empty())) {
+    BalanceReadings(*input, options_, &snapshot, trace);
+  }
   snapshot.more = cut;
   return snapshot;
 }

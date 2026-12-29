@@ -3736,6 +3736,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             wholeSentence = m.cross.wholeSentence,
             incognito = !mayPersonalize,
             abbreviation = m.abbreviation,
+            pinyinCorrection = settings.chineseKeyCorrection,
             japaneseFuzzy = JapaneseFuzzyRule.mask(settings.japaneseFuzzy),
             chineseWeight = Core.Options.preference(m.weightChinese),
             japaneseWeight = Core.Options.preference(m.weightJapanese),

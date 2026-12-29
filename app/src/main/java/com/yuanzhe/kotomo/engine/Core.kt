@@ -43,7 +43,15 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
         val chinese: Boolean = true,
         val japanese: Boolean = true,
         val english: Boolean = true,
+        /** Allows one exact pinyin repair during refinement without enabling any fuzzy reading. */
+        val pinyinCorrection: Boolean = true,
     ) {
+        /** Encodes the independent conversion switches in the native options request. */
+        internal fun switches(): Int = (if (pinyinToJapanese) 1 else 0) or
+            (if (englishToKanji) 2 else 0) or (if (englishToKatakana) 4 else 0) or
+            (if (wholeSentence) 8 else 0) or (if (incognito) 16 else 0) or
+            (if (abbreviation) 32 else 0) or (if (pinyinCorrection) 64 else 0)
+
         companion object {
             /** Gives every slider the same response, gentle near 60 and stronger at the ends. */
             fun preference(slider: Int): Int {
@@ -77,12 +85,7 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
 
     /** Sets the level, the cross-language switches, the target languages, the weights and the field's privacy. */
     fun options(generation: Long, options: Options): Snapshot? = call(generation, OPTIONS) {
-        val switches = (if (options.pinyinToJapanese) 1 else 0) or
-            (if (options.englishToKanji) 2 else 0) or
-            (if (options.englishToKatakana) 4 else 0) or
-            (if (options.wholeSentence) 8 else 0) or
-            (if (options.incognito) 16 else 0) or
-            (if (options.abbreviation) 32 else 0)
+        val switches = options.switches()
         val targets = (if (options.chinese) 1 else 0) or (if (options.japanese) 2 else 0) or (if (options.english) 4 else 0)
         it.put(options.level.coerceIn(0, 2).toByte()).put(switches.toByte()).put(targets.toByte())
         for (weight in intArrayOf(options.chineseWeight, options.japaneseWeight, options.englishWeight)) {

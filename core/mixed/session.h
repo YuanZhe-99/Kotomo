@@ -102,7 +102,11 @@ class Session {
   /// kFuzzy, placed by cost with a penalty and never first.
   /// Notes: a key without a touch position, a touch clearly on its key and a locked piece are
   ///   left alone, so input without positions converts exactly as before.
-  void AddKeyCorrections(const Options& options, Snapshot* snapshot) const;
+  void AddKeyCorrections(const Options& options, Snapshot* snapshot, CancelToken cancel) const;
+
+  /// Offers one exact two-syllable word for one transposition or repeated-letter error.
+  /// Runs during refinement on a weak, unlocked reading without boundary hints.
+  void RecoverPinyin(Snapshot* snapshot, CancelToken cancel) const;
 
   /// Removes the first `bytes` of the composition with their touches and locks, and the
   /// delimiters that then lead it.

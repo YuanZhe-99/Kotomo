@@ -40,7 +40,7 @@
 | `chinese.script` | string | `simplified` | 中文输出字形：`simplified`、`traditional`（OpenCC 标准）、`taiwan` 或 `hong_kong`（含地区习惯词提权） |
 | `chinese.double_pinyin` | string | `none` | 双拼方案：`none`（全拼）、`microsoft`、`sogou`、`xiaohe` 或 `ziranma` |
 | `chinese.nine_key` | boolean | `false` | 中文模式启用九宫格（T9）拼音布局 |
-| `chinese.key_correction` | boolean | `true` | 全拼中文模式启用 `librime` QWERTY 邻近按键纠错（[ADR-016](decisions.md#adr-016-中文模式采用-librime-邻键搜索而非触控坐标纠错)） |
+| `chinese.key_correction` | boolean | `true` | 全拼中文模式启用 `librime` QWERTY 邻近按键纠错（[ADR-016](decisions.md#adr-016-中文模式采用-librime-邻键搜索而非触控坐标纠错)），混合模式允许一次编辑的拼音纠错。模糊音与简拼仍独立控制。 |
 | `chinese.fuzzy.<rule>` | boolean | `false` | 11 项互不连带的模糊音独立开关：`z_zh`、`c_ch`、`s_sh`、`n_l`、`f_h`、`l_r`、`an_ang`、`en_eng`、`in_ing`、`ian_iang`、`uan_uang` |
 | `chinese.quick_input`, `chinese.quick_custom` | boolean, string | `true`, `""` | 启用中文 `v` 前缀快捷输入（日期、大小写数字、金额、Unicode、算术）及自定义 `缩写=文本` 替换表 |
 | `chinese.stroke_lookup` | boolean | `true` | 启用中文 `u` 前缀 `h/s/p/n/z` 笔画反查 |

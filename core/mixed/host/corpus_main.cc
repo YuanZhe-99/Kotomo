@@ -410,7 +410,7 @@ void Print(const Snapshot& snapshot, const ConvertTrace* trace = nullptr, bool e
 
 Options CalibratedOptions() {
   Options options;
-  options.bias[0] = -200;  // Core.Options.preference(70) at 40 cost units per point.
+  options.bias[0] = -kDefaultChineseWeight * kWeightStep;
   if (const char* cal_spec = std::getenv("KOTOMO_CALIBRATION"); cal_spec != nullptr) {
     const std::pair<std::string_view, int32_t CalibrationTable::*> cnames[] = {
         {"w_match", &CalibrationTable::w_match},
@@ -739,6 +739,8 @@ int main(int argc, char** argv) {
                                               {"english", Lang::kEnglish}};
   for (Line& line : lines) {
     const std::string full_mode = line.mode;
+    const bool no_correction = line.mode == "mixed+nocorrection";
+    if (no_correction) line.mode = "mixed";
     const auto fuzzy_opt = FuzzyRules(&line.mode);
     const uint16_t fuzzy = fuzzy_opt.value_or(0);
     if (!fuzzy_opt.has_value()) line.mode = full_mode;
@@ -786,6 +788,8 @@ int main(int argc, char** argv) {
       session.Handle({.generation = ++generation, .command = Command::kClear});
       // Same 70/60/60 Mixed sliders and shared midpoint as Core.Options on Android.
       session.Handle({.generation = ++generation, .command = Command::kOptions,
+                      .switches = static_cast<uint8_t>(kSwitchAll & ~kSwitchIncognito &
+                          ~(no_correction ? kSwitchPinyinCorrection : 0)),
                       .weight = {5, 0, 0}, .fuzzy = fuzzy});
       session.Handle({.generation = ++generation, .command = Command::kContext, .text = line.context});
       snapshot = session.Handle({.generation = ++generation, .command = Command::kSet, .text = line.input}, &trace);

@@ -4,13 +4,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace kotomo::mixed {
 namespace {
-
-/// The cost one step of a language's weight is worth (PLAN.md §2.3): the whole range of the
-/// setting moves a language by about one cross-language penalty either way.
-constexpr int32_t kWeightStep = 40;
 
 /// Decides whether a key belongs in a composition: a letter or a boundary hint (PLAN.md §5.1).
 bool Composes(uint32_t c) {
@@ -195,7 +192,8 @@ Options Session::Biased() const {
   return options;
 }
 
-void Session::AddKeyCorrections(const Options& options, Snapshot* snapshot) const {
+void Session::AddKeyCorrections(const Options& options, Snapshot* snapshot, CancelToken cancel) const {
+  if (cancel.Cancelled()) return;
   std::vector<NearKey> near;
   for (size_t i = 0; i < composition_.size(); ++i) {
     const char c = composition_[i];
@@ -223,9 +221,11 @@ void Session::AddKeyCorrections(const Options& options, Snapshot* snapshot) cons
     return learned_.Adjust(orig_key, text, composition_);
   };
   for (const NearKey& key : near) {
+    if (cancel.Cancelled()) return;
     std::string variant = composition_;
     variant[key.at] = key.key;
-    Snapshot other = Coordinator(engines_, lexicon_, options, nullptr, collocations_).Convert(variant, snapshot->generation, locks_);
+    Snapshot other = Coordinator(engines_, lexicon_, options, nullptr, collocations_)
+                         .Convert(variant, snapshot->generation, locks_, nullptr, nullptr, 0, cancel);
     if (other.candidates.empty()) continue;
     Candidate& best = other.candidates.front();
     const int32_t adj = orig_adjust(best.text);
@@ -275,6 +275,72 @@ void Session::AddKeyCorrections(const Options& options, Snapshot* snapshot) cons
     if (at == snapshot->candidates.begin() && !snapshot->candidates.empty()) ++at;
     snapshot->candidates.insert(at, std::move(candidate));
   }
+}
+
+void Session::RecoverPinyin(Snapshot* snapshot, CancelToken cancel) const {
+  if (cancel.Cancelled() || !engines_.English(composition_).empty()) return;
+  std::vector<Spelling> first, second;
+  // Require two exact syllables. A fuzzy rule, abbreviation or completion cannot license an edit.
+  const auto split = [&](std::string_view word) -> size_t {
+    engines_.Spellings(word, &first);
+    for (const auto& s : first) {
+      if (s.partial || s.fuzzy || !s.length || s.length >= word.size()) continue;
+      engines_.Spellings(word.substr(s.length), &second);
+      for (const auto& tail : second) {
+        if (!tail.partial && !tail.fuzzy && s.length + tail.length == word.size()) return s.length;
+      }
+    }
+    return 0;
+  };
+  if (split(composition_)) return;
+  int queries = 0;
+  std::string best, reading;
+  int32_t weight = std::numeric_limits<int32_t>::min();
+  const auto consider = [&](const std::string& alternative) {
+    if (queries >= 4 || cancel.Cancelled()) return;
+    const size_t boundary = split(alternative);
+    if (!boundary || cancel.Cancelled()) return;
+    ++queries;
+    const auto words = engines_.Chinese(alternative.substr(0, boundary) + "'" + alternative.substr(boundary), 1);
+    if (words.empty()) return;
+    const auto& word = words.front();
+    if (word.composed || word.source == ChineseSource::kCompletion || word.text.empty() ||
+        word.weight_milli <= weight || (word.has_weight && word.weight_milli < -12000)) return;
+    if (!options_.incognito && learned_.Adjust(composition_, word.text, composition_) > 0) return;
+    best = word.text;
+    weight = word.weight_milli;
+    reading = alternative;
+  };
+  for (size_t i = 1; i < composition_.size() && queries < 4 && !cancel.Cancelled(); ++i) {
+    std::string alternate = composition_;
+    if (alternate[i] == alternate[i - 1]) {
+      if (i + 1 == alternate.size() || alternate[i] != alternate[i + 1]) consider(alternate.erase(i, 1));
+    } else {
+      std::swap(alternate[i], alternate[i - 1]);
+      consider(alternate);
+    }
+  }
+  // Restore one missing copy of a letter shared by adjacent syllables.
+  for (size_t i = 1; i + 1 < composition_.size() && queries < 4 && !cancel.Cancelled(); ++i) {
+    if (composition_[i] == composition_[i - 1] || composition_[i] == composition_[i + 1]) continue;
+    std::string alternate = composition_;
+    alternate.insert(i, 1, composition_[i]);
+    if (split(alternate) == i + 1) consider(alternate);
+  }
+  if (best.empty() || cancel.Cancelled()) return;
+  auto& list = snapshot->candidates;
+  const auto duplicate = std::find_if(list.begin(), list.end(), [&](const Candidate& c) {
+    return c.text == best && (c.flags & kSentence);
+  });
+  if (duplicate != list.end()) {
+    if (duplicate <= list.begin() + 1 || (duplicate->flags & kLearned)) return;
+    list.erase(duplicate);
+  }
+  const auto end = static_cast<uint16_t>(composition_.size());
+  list.insert(list.begin() + 1, Candidate{.text = best, .target = Lang::kChinese,
+      .cost = list.front().cost + options_.costs.key_correction, .flags = kFuzzy | kSentence,
+      .pieces = {{.begin = 0, .end = end, .text = best, .reading = reading,
+                  .typed = Lang::kChinese, .origin = Origin::kRime}}});
 }
 
 void Session::DropPrefix(size_t bytes) {
@@ -331,6 +397,7 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
       options_.whole_sentence = request.switches & kSwitchWholeSentence;
       options_.incognito = request.switches & kSwitchIncognito;
       options_.abbreviation = request.switches & kSwitchAbbreviation;
+      options_.pinyin_correction = request.switches & kSwitchPinyinCorrection;
       options_.japanese_fuzzy = request.fuzzy;
       if (options_.incognito) {
         context_.clear();
@@ -587,7 +654,18 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
     }
     // A neighbor spelling already accounts for touch distance. Never score its taps twice.
     options.touches = {};
-    AddKeyCorrections(options, &snapshot);
+    AddKeyCorrections(options, &snapshot, active_cancel);
+    if (options.pinyin_correction && options.targets[0] && locks_.empty() && !snapshot.candidates.empty() &&
+        composition_.size() >= 4 && composition_.size() <= 12 &&
+        composition_.find_first_not_of("abcdefghijklmnopqrstuvwxyz") == std::string::npos) {
+      const Candidate& first = snapshot.candidates.front();
+      if (!(first.flags & (kLearned | kCross)) &&
+          ((first.flags & kFuzzy) || first.cost >= options.costs.chinese_composed * 3)) {
+        if (refine) RecoverPinyin(&snapshot, active_cancel);
+        else snapshot.more = true;
+      }
+    }
+    if (active_cancel.Cancelled()) return Snapshot{.generation = request.generation, .stage = 1, .more = true};
     if (snapshot.candidates.size() > listed.candidates) snapshot.candidates.resize(listed.candidates);
     if (refine) {
       snapshot.stage = 1;

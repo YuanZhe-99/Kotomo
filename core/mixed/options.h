@@ -15,6 +15,10 @@
 
 namespace kotomo::mixed {
 
+/// Cost adjustment per language weight step and the default Chinese preference in Mixed mode.
+constexpr int32_t kWeightStep = 40;
+constexpr int32_t kDefaultChineseWeight = 5;
+
 /// Lock-free cooperative cancellation token checked during `Command::kRefine` (PLAN.md §9.12
 /// Q12-F, T15-Q01).
 /// Notes: `counter` is incremented atomically from the UI/service thread when a newer key arrives;
@@ -111,6 +115,7 @@ struct Options {
   bool transliteration = true;      // with english_to_katakana: made-up katakana spellings too
   bool whole_sentence = true;       // false: a cross-language word only for the whole input
   bool abbreviation = true;         // a syllable typed by its initial alone (`tq` → 天气)
+  bool pinyin_correction = true;    // bounded one-edit fallback in the refined list
   uint16_t japanese_fuzzy = 0;      // the Japanese fuzzy rules in force, JapaneseFuzzy bits
                                     // (fuzzy_kana.h); none by default
   bool incognito = false;           // the field must leave no trace: Mozc converts incognito

@@ -1,6 +1,6 @@
 # Engine ↔ app contract
 
-The Android app and native mixed-input coordinator use **contract version 13** (`kContractVersion` in `core/mixed/snapshot.h`, `Snapshot.VERSION` in `engine/Snapshot.kt`). `engine/Core.kt` exchanges requests and snapshots with `libkotomo_core.so` (`core/mixed/session.h`, `jni/core_jni.cc`). Mixed mode uses this contract throughout. Japanese mode also uses it for cross-language and fuzzy-kana proposals. Single-language modes use their respective facades (`engine/Rime.kt`, `Mozc.kt`, `English.kt`). See [ADR-008](decisions.md#adr-008-where-the-coordinator-lives) and [ADR-009](decisions.md#adr-009-the-snapshot-format).
+The Android app and native mixed-input coordinator use **contract version 14** (`kContractVersion` in `core/mixed/snapshot.h`, `Snapshot.VERSION` in `engine/Snapshot.kt`). `engine/Core.kt` exchanges requests and snapshots with `libkotomo_core.so` (`core/mixed/session.h`, `jni/core_jni.cc`). Mixed mode uses this contract throughout. Japanese mode also uses it for cross-language and fuzzy-kana proposals. Single-language modes use their respective facades (`engine/Rime.kt`, `Mozc.kt`, `English.kt`). See [ADR-008](decisions.md#adr-008-where-the-coordinator-lives) and [ADR-009](decisions.md#adr-009-the-snapshot-format).
 
 ## Shape
 
@@ -16,7 +16,7 @@ All integers are little-endian. Strings are encoded as a `u16` byte length follo
 | Field | Type | Meaning |
 |---|---|---|
 | `magic` | 2 bytes | `"KR"` |
-| `version` | `u16` | Only contract version `13` is accepted |
+| `version` | `u16` | Only contract version `14` is accepted |
 | `generation` | `u64` | Monotonic request counter maintained by the app and echoed in the returned snapshot |
 | `command` | `u8` | Command opcode (`0`–`15` below) |
 | `fields` | variable | Command-specific payload in the exact order below |
@@ -27,7 +27,7 @@ All integers are little-endian. Strings are encoded as a `u16` byte length follo
 | `1` | `key` | `u32` code point; `i16` `x`, `i16` `y` (`1000 × 600` QWERTY space, `−1` when absent) | Appends an ASCII letter or a boundary hint (`' '` or `'\''`); non-composable characters or inputs past 256 bytes leave the session unchanged |
 | `2` | `backspace` | — | Deletes the last byte/character of the composition (dropping only the trailing lock if Backspace enters a locked span) |
 | `3` | `clear` | — | Clears the composition, locks, and native undo record without committing |
-| `4` | `options` | `u8` level (`0` conservative, `1` balanced, `2` aggressive); `u8` switches; `u8` targets; `i8 × 3` weights (ZH, JA, EN in `−100..100`, `40` cost units/pt); `u16` Japanese fuzzy mask | Switch bits: `0` pinyin → Japanese, `1` English → Japanese kanji, `2` English → katakana, `3` cross-language inside sentences, `4` incognito / no-trace mode, `5` abbreviated pinyin initials. Target bits: `0` Chinese, `1` Japanese, `2` English. Japanese fuzzy mask bits `0..11`: long vowel, small `っ`, moraic `ん`, voiced, semi-voiced, small `ゃ/ゅ/ょ`, `じ/ぢ` & `ず/づ`, `ら` for `な/だ`, `ひ/し`, loanword variants, `l` as `r`, `cu` for `つ` (unknown bits rejected) |
+| `4` | `options` | `u8` level (`0` conservative, `1` balanced, `2` aggressive), `u8` switches, `u8` targets, `i8 × 3` weights (ZH, JA, EN in `−100..100`, `40` cost units/pt), `u16` Japanese fuzzy mask | Switches use bit `0` for pinyin → Japanese, `1` English → Japanese kanji, `2` English → katakana, `3` cross-language inside sentences, `4` incognito, `5` abbreviated pinyin initials and `6` one-edit pinyin recovery. Target bits `0..2` select Chinese, Japanese and English. Japanese fuzzy bits `0..11` select long vowel, small `っ`, moraic `ん`, voiced, semi-voiced, small `ゃ/ゅ/ょ`, `じ/ぢ` & `ず/づ`, `ら` for `な/だ`, `ひ/し`, loanword variants, `l` as `r`, `cu` for `つ`. Unknown bits are rejected. |
 | `5` | `context` | `string` preceding text, then `u8 × 3` recent language evidence (ZH, JA, EN, each `0..100`) | Replaces the in-memory window and evidence together, preserving locks and undo. Incognito clears both and ignores updates. |
 | `6` | `select` | `u64` snapshot generation; `u8` stage (`0` or `1`); `u16` candidate index | Commits the chosen candidate from the retained Stage-0 or Stage-1 snapshot of that generation: whole-input candidates (`flags` bit `3` set) empty the composition, while prefix candidates (`flags` bit `3` clear) consume only the prefix and re-convert the remainder. Mismatched generations or indices commit nothing |
 | `7` | `alternatives` | `u16` `begin`, `u16` `end` | Non-mutating span query: returns cross-engine candidates covering `[begin, end)` alone and populates `focus begin` / `focus end` (invalid or lock-splitting spans return the normal whole-composition snapshot) |
@@ -65,7 +65,7 @@ Each snapshot encodes pending commit text, the current composition and cursor, o
 | Field | Type | Meaning |
 |---|---|---|
 | `magic` | 2 bytes | `"KS"` |
-| `version` | `u16` | Contract version (`13`) |
+| `version` | `u16` | Contract version (`14`) |
 | `generation` | `u64` | Echoed request generation |
 | `stage` | `u8` | `0` for initial response, `1` for `refine` expansion |
 | `more` | `u8` | `1` when a `refine` call can supply additional candidates, else `0` |
@@ -95,6 +95,8 @@ Regional ranking operates on the displayed Chinese and Mixed lists with the orig
 The UI tracks the `(generation, stage)` pair currently rendered. A newly arrived snapshot replaces the active view if and only if `new.generation > current.generation` or (`new.generation == current.generation && new.stage > current.stage`) (`Replaces` in C++, `Snapshot.replaces` in Kotlin). Outdated responses are discarded immediately.
 
 Display identity consists of the committed text and the end of the consumed input. Two identical whole sentences share a slot and can share the Chinese/Japanese badge. A prefix with the same text keeps its own action and shows the letters it consumes. Selection uses the existing sentence flag and last piece boundary, so the binary layout is unchanged.
+
+In balanced and conservative Mixed mode, a close exact pinyin word can precede the translation of an exact English word while keeping the English word first. For an uninterrupted lowercase spelling led by a Chinese dictionary word, the expanded list gives more room to Chinese words and syllable prefixes after the first five entries. It interleaves the remaining interpretations in order. Context, explicit locks, learning and manual language preferences take precedence. A weak unconfirmed pinyin token can request a later pass with at most four exact two-syllable dictionary lookups. It adds at most one correction after the first choice, using the original input range.
 
 `select` and `commit prefix` transmit the tapped snapshot’s `(generation, stage, index)`. The session retains both stages of the current whole composition. A read-only `alternatives` query keeps its own generation for `lock` and leaves both whole stages selectable. A new whole snapshot clears the focused selection. Learning updates refresh the displayed composition. A change of snapshot during a press cancels the gesture. `MixedEngine.commit` rejects a stale or mismatched selection without changing the composition. Matching by text alone cannot substitute a different selection range.
 

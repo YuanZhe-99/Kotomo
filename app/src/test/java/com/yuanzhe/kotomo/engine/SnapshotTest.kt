@@ -18,6 +18,15 @@ import org.junit.Test
  * boundary.
  */
 class SnapshotTest {
+    /** T08-R01 verifies the extra bit is independent of abbreviation and privacy flags. */
+    @Test fun pinyinCorrectionIsIndependent() {
+        val options = Core.Options(incognito = true, abbreviation = false)
+        assertEquals(14, Snapshot.VERSION)
+        assertEquals(64, options.switches() xor options.copy(pinyinCorrection = false).switches())
+        assertEquals(16, options.switches() and (16 or 32))
+        assertNull(Snapshot.decode(sample(version = 13)))
+    }
+
     /** Writes the contract's little-endian integers and length-prefixed strings. */
     private class Bytes {
         val out = ByteArrayOutputStream()

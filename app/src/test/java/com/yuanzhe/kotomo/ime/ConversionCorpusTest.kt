@@ -788,7 +788,7 @@ class ConversionCorpusTest {
                 check(it.lexiconEntries > 0) { "the cross-language lexicon did not map" }
             }
             c.clear(++generation)
-            c.options(++generation, Core.Options(japaneseFuzzy = JapaneseFuzzyRule.mask(line.japaneseFuzzy)))
+            c.options(++generation, Core.Options(japaneseFuzzy = JapaneseFuzzyRule.mask(line.japaneseFuzzy), pinyinCorrection = line.correction))
             c.context(++generation, line.context)
             var snapshot = checkNotNull(c.clear(++generation))
             for (key in line.input) snapshot = checkNotNull(c.key(++generation, key)) { "no snapshot for a key of ${line.id}" }

@@ -40,7 +40,7 @@ User preferences edited in Kotomo's Settings app live in a single Preferences Da
 | `chinese.script` | string | `simplified` | Output script: `simplified`, `traditional`, `taiwan`, or `hong_kong` (with regional phrase promotion) |
 | `chinese.double_pinyin` | string | `none` | Double-pinyin scheme: `none` (full pinyin), `microsoft`, `sogou`, `xiaohe`, or `ziranma` |
 | `chinese.nine_key` | boolean | `false` | Use the 9-key T9 pinyin keypad in Chinese mode |
-| `chinese.key_correction` | boolean | `true` | Enable `librime` QWERTY neighbouring-key correction in full-pinyin Chinese mode ([ADR-016](decisions.md#adr-016-chinese-mode-corrects-neighbouring-keys-with-librimes-search-not-by-touch-position)) |
+| `chinese.key_correction` | boolean | `true` | Enable `librime` QWERTY neighbouring-key correction in full-pinyin Chinese mode ([ADR-016](decisions.md#adr-016-chinese-mode-corrects-neighbouring-keys-with-librimes-search-not-by-touch-position)) and one-edit pinyin recovery in Mixed mode. Fuzzy rules and abbreviations remain independent. |
 | `chinese.fuzzy.<rule>` | boolean | `false` | 11 independent non-chaining fuzzy-pinyin switches: `z_zh`, `c_ch`, `s_sh`, `n_l`, `f_h`, `l_r`, `an_ang`, `en_eng`, `in_ing`, `ian_iang`, `uan_uang` |
 | `chinese.quick_input`, `chinese.quick_custom` | boolean, string | `true`, `""` | Enable `v`-prefix quick input (dates, numbers, currency, Unicode, math) and custom `abbr=text` lines |
 | `chinese.stroke_lookup` | boolean | `true` | Enable `u`-prefix `h/s/p/n/z` stroke reverse lookup |

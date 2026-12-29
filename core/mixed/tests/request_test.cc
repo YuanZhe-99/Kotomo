@@ -74,7 +74,9 @@ int main() {
   Check(!DecodeRequest(Encode(Request{.generation = 18, .command = Command::kLockText, .text = "x", .target = 1, .begin = 3, .end = 3})),
         "Q10-lock-text-empty-span-refused");
   Check(!DecodeRequest(damaged(body, 3)), "Q7-request-level-refused");
-  Check(!DecodeRequest(damaged(body + 1, 64)), "Q7-request-switch-bit-refused");
+  Check(DecodeRequest(damaged(body + 1, kSwitchPinyinCorrection)).has_value(), "T08-R01-recovery-switch");
+  Check(!DecodeRequest(damaged(body + 1, static_cast<char>(128))), "Q7-request-switch-bit-refused");
+  Check(!DecodeRequest(damaged(2, 13)), "T08-R01-older-recovery-contract-refused");
   Check(!DecodeRequest(damaged(body + 2, 8)), "Q7B-request-target-bit-refused");
   Check(!DecodeRequest(damaged(body + 3, 101)) && !DecodeRequest(damaged(body + 5, -101)),
         "Q7-request-weight-refused");
