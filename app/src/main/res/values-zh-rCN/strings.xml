@@ -87,7 +87,7 @@
     <string name="page_layout_desc">高度 · 单手模式 · 平板与折叠屏</string>
     <string name="page_keys">按键与手势</string>
     <string name="page_keys_desc">长按符号 · 手势 · 声音与震动</string>
-    <string name="page_themes">主题</string>
+    <string name="page_themes">主题与外观</string>
     <string name="page_themes_desc">浅色与深色跟随系统</string>
     <string name="page_dictionaries">词库管理</string>
     <string name="page_dictionaries_desc">你的词语 · 导入与导出 · 内置词库</string>

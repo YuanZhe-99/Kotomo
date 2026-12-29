@@ -265,6 +265,8 @@ data class Settings(
     val keyHints: Boolean = true,
     val keyPreview: Boolean = true,
     val expressive: Boolean = true,
+    /** Sets the Settings interface to the system palette (0), light (1) or dark (2), independently of the keyboard. */
+    val appearance: Int = 0,
     val haptics: Boolean = true,
     /** Vibrates briefly when tapping a candidate (Issue #5; `keys.candidate_haptics`). */
     val candidateHaptics: Boolean = true,
@@ -455,6 +457,7 @@ internal object SettingsFormat {
     private val keyHints = booleanPreferencesKey("keys.corner_hints")
     private val keyPreview = booleanPreferencesKey("keys.preview")
     private val expressive = booleanPreferencesKey("theme.expressive")
+    private val appearance = intPreferencesKey("theme.appearance")
     private val haptics = booleanPreferencesKey("keys.haptics")
     private val candidateHaptics = booleanPreferencesKey("keys.candidate_haptics")
     private val keySound = booleanPreferencesKey("keys.sound")
@@ -558,6 +561,7 @@ internal object SettingsFormat {
             keyHints = p[keyHints] ?: d.keyHints,
             keyPreview = p[keyPreview] ?: d.keyPreview,
             expressive = p[expressive] ?: d.expressive,
+            appearance = p.int(appearance, 0..2, d.appearance),
             haptics = p[haptics] ?: d.haptics,
             candidateHaptics = p[candidateHaptics] ?: d.candidateHaptics,
             keySound = p[keySound] ?: d.keySound,
@@ -666,6 +670,7 @@ internal object SettingsFormat {
         p.put(keyHints, old.keyHints, new.keyHints)
         p.put(keyPreview, old.keyPreview, new.keyPreview)
         p.put(expressive, old.expressive, new.expressive)
+        p.put(appearance, old.appearance, new.appearance)
         p.put(haptics, old.haptics, new.haptics)
         p.put(candidateHaptics, old.candidateHaptics, new.candidateHaptics)
         p.put(keySound, old.keySound, new.keySound)
@@ -839,6 +844,7 @@ internal object SettingsFormat {
             mixedWeightEmoji.name to Settings.WEIGHT_RANGE,
             thumbZone.name to Settings.THUMB_RANGE,
             height.name to Settings.HEIGHT_RANGE,
+            appearance.name to 0..2,
             clipRetention.name to Settings.RETENTION_RANGE,
             keyRadius.name to Settings.RADIUS_RANGE,
             keyGap.name to KeyStyle.GAP_RANGE,

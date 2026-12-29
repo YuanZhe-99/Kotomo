@@ -24,7 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
+import com.yuanzhe.kotomo.settings.KotomoProgress
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuanzhe.kotomo.R
 import com.yuanzhe.kotomo.settings.KotomoTheme
 import com.yuanzhe.kotomo.settings.SettingsStore
@@ -68,13 +69,15 @@ class AiActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val explain = AiHandoff.explainRequest
         val request = AiHandoff.request
-        if (!SettingsStore.get(this).current.ai.enabled || (explain == null && request == null)) {
+        val store = SettingsStore.get(this)
+        if (!store.current.ai.enabled || (explain == null && request == null)) {
             finish()
             return
         }
         enableEdgeToEdge()
         setContent {
-            KotomoTheme {
+            val settings by store.flow.collectAsStateWithLifecycle()
+            KotomoTheme(settings.expressive, settings.appearance, { choice -> store.set { it.copy(appearance = choice) } }) {
                 if (explain != null) {
                     AiExplainScreen(
                         request = explain,
@@ -216,7 +219,7 @@ private fun AiScreen(request: AiRequest, onReplace: (String) -> Unit, onCancel: 
             AiState.Idle -> Text(stringResource(R.string.ai_pick), style = MaterialTheme.typography.bodyMedium)
             AiState.Checking, AiState.Working -> {
                 Text(stringResource(R.string.ai_working), style = MaterialTheme.typography.bodyMedium)
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                KotomoProgress()
             }
             AiState.NeedsDownload -> {
                 Text(stringResource(R.string.ai_download_desc), style = MaterialTheme.typography.bodyMedium)
@@ -225,9 +228,9 @@ private fun AiScreen(request: AiRequest, onReplace: (String) -> Unit, onCancel: 
             is AiState.Downloading -> {
                 Text(stringResource(R.string.ai_downloading), style = MaterialTheme.typography.bodyMedium)
                 if (s.fraction == null) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    KotomoProgress()
                 } else {
-                    LinearProgressIndicator(progress = { s.fraction }, modifier = Modifier.fillMaxWidth())
+                    KotomoProgress(fraction = s.fraction)
                 }
             }
             is AiState.Failed -> {
@@ -393,7 +396,7 @@ private fun AiExplainScreen(request: AiExplainRequest, onClose: () -> Unit) {
             AiState.Idle -> {}
             AiState.Checking, AiState.Working -> {
                 Text(stringResource(R.string.ai_explain_working), style = MaterialTheme.typography.bodyMedium)
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                KotomoProgress()
             }
             AiState.NeedsDownload -> {
                 Text(stringResource(R.string.ai_download_desc), style = MaterialTheme.typography.bodyMedium)
@@ -402,9 +405,9 @@ private fun AiExplainScreen(request: AiExplainRequest, onClose: () -> Unit) {
             is AiState.Downloading -> {
                 Text(stringResource(R.string.ai_downloading), style = MaterialTheme.typography.bodyMedium)
                 if (s.fraction == null) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    KotomoProgress()
                 } else {
-                    LinearProgressIndicator(progress = { s.fraction }, modifier = Modifier.fillMaxWidth())
+                    KotomoProgress(fraction = s.fraction)
                 }
             }
             is AiState.Failed -> {

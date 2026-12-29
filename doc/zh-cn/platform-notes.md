@@ -38,7 +38,7 @@ Kotomo 支持运行 **Android 8.0 及以上（API 26–37）** 的手机、平�
 - **双语文档镜像校验（`tool/CheckDocs.java`）**：自动核查 `doc/en-us/` 与 `doc/zh-cn/` 的文件列表、各级标题顺序、表格行数、逐字节一致的代码块以及全仓相对链接有效性。
 - **主机 C++ 引擎与跨语言词库测试**：`core/rime`（`ctest`）、`core/mozc`（`//kotomo:kotomo_mozc_test`）、`core/english`（`run-host.sh`）、`core/mixed`（11 个单元测试可执行程序，覆盖编解码、增量网格缓存、提议器、日语模糊假名、束搜索解码、校准打分与协作式 Stage-1 取消）以及 `lexicon/CheckSamples.java`（跨语言正反样本校验）。
 - **转换语料库与冻结留出集评估（`tests/conversion/run.sh`）**：通过应用层完整 Kotlin 外观与候选组装路径（`ConversionCorpusTest`）和独立原生协调层路径（`kotomo_mixed_corpus`）双重评估 313 行基线语料（零回退门禁），同时执行多步学习衰减与前文回放（`SequenceReplayTest`）、模糊音部署（`FuzzyRimeTest`）、词库信任分层（`DictionaryRimeTest`、`DictionaryPacksTest`）、五分类机制性失败归因，以及物理隔离的校准集 `calibration.tsv` 与 SHA-256 冻结留出集 `holdout.tsv` 汇总评估。
-- **JVM 测试、R8 与 Android 插桩。** 覆盖 Android Lint、经 R8 压缩的分架构 APK、内存映射资源以及 JNI 和 ML Kit 保留规则。`EngineSessionTest` 检查有任务执行时销毁服务、延迟回调和原生引擎反复启动。`NativeStressTest` 使用临时数据目录回放合成的多语言输入。其他测试覆盖真实输入框上屏、隐私、布局、剪贴板、内联自动填充、词库、备份、翻译、手写、手写笔与按键到绘制的延迟。
+- **JVM 测试、R8 与 Android 插桩。** 覆盖 Android Lint、经 R8 压缩的分架构 APK、内存映射资源以及 JNI 和 ML Kit 保留规则。`EngineSessionTest` 检查有任务执行时销毁服务、延迟回调和原生引擎反复启动。`NativeStressTest` 使用临时数据目录回放合成的多语言输入。界面测试覆盖预览草稿、词库筛选、六个方向的离线查词及组合输入期间的长按操作。其他测试覆盖真实输入框上屏、隐私、布局、剪贴板、内联自动填充、备份、翻译、手写、手写笔与按键到绘制的延迟。
 - **真机实测覆盖**：Canvas 键盘绘制、折叠屏外屏与展开态分体布局、`librime` 预编译启动、ML Kit 设备端离线翻译以及前台 Gemini Nano 校对与改写均已在 Samsung Galaxy Z Fold / Galaxy Z Fold8 实体设备上运行验证。
 
 ## 已知限制
@@ -48,4 +48,4 @@ Kotomo 支持运行 **Android 8.0 及以上（API 26–37）** 的手机、平�
 - **拼音转片假名跨语言开关**：跨语言词库目前已支持“中文拼音 → 日语汉字”、“英文 → 片假名外来语”与“英文 → 同义日语词”；`pinyin_to_katakana` 配置键已预留，暂未接入对应词表。
 - **ML Kit 中日离线翻译中转机制**：ML Kit 在中文与日文之间互译时以英文作为桥接语种（`中 ↔ 英 ↔ 日`），且中文译文固定输出简体中文，不随键盘简繁设置改变。
 - **开机首次解锁前的日文转换**：由于 `mozc.data` 与配置运行于解锁后的凭据保护存储中，设备重启后首次输入锁屏密码前暂不提供日文假名汉字转换。
-- **Android 模拟器默认环境差异**：标准 Android 模拟器镜像通常默认声明连接了硬件键盘（导致系统隐藏屏幕软键盘，需执行 `adb shell settings put secure show_ime_with_hard_keyboard 1`），且 `-no-audio` 镜像未预装系统设备端语音识别模型。
+- **Android 模拟器输入设备。** 连接硬件键盘后，如要显示屏幕键盘，请执行 `adb shell settings put secure show_ime_with_hard_keyboard 1`。测试仅使用硬件键盘的布局前，请用 `adb shell am get-config` 确认结果中包含 `qwerty`。如果显示 `nokeys`，需要连接键盘或注册虚拟输入设备。输入框直写需要已注册的手写笔。离线语音输入依赖系统语音识别模型，部分模拟器镜像未预装该模型。

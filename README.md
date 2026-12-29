@@ -55,8 +55,8 @@ Download the signed APK matching your device from [GitHub Releases](https://gith
 
 After installing the APK:
 1. Open **Kotomo** from your launcher.
-2. Follow the setup card on the home screen: tap **Enable in system settings** to turn on Kotomo, then tap **Choose Kotomo** to switch your active keyboard.
-3. Use the built-in **Try it** field to test Mixed-mode sentences right away, or open **Input modes** and **Mixed mode** to customize language weights and key behavior.
+2. Tap **Enable Kotomo** on the home screen, turn on Kotomo in Android settings, then tap **Select Kotomo** to switch your active keyboard.
+3. Open **Try keyboard** for an interactive sample conversation. Expand **Test the active keyboard** to type real Mixed-mode sentences. Open **Input modes** and **Mixed mode** to customize language weights and key behavior.
 
 For a complete walkthrough of typing modes, Japanese lookup & conjugations, dictionaries, clipboard rules, and backups, read the **[User Guide](doc/en-us/user-guide.md)** ([中文用户指南](doc/zh-cn/user-guide.md)).
 

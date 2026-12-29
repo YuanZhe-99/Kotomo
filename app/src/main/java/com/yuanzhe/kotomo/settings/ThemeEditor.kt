@@ -23,12 +23,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,10 +52,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yuanzhe.kotomo.R
@@ -123,34 +129,7 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
         }
     }
 
-    Section(null) {
-        Inset {
-            Label(stringResource(R.string.theme_interface_style))
-            Choice(listOf(stringResource(R.string.theme_material), stringResource(R.string.theme_expressive)), if (settings.expressive) 1 else 0) { index ->
-                store.set { it.copy(expressive = index == 1) }
-            }
-            Note(stringResource(R.string.theme_preview_note))
-        }
-    }
-
-    Section(stringResource(R.string.theme_builtin)) {
-        Inset {
-            PresetGroup.entries.forEach { group ->
-                Label(stringResource(if (group == PresetGroup.BASIC) R.string.theme_group_basic else R.string.theme_group_city))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    ThemePresets.all.filter { it.group == group }.forEach { p ->
-                        if (p.theme.base == KeyboardTheme.DYNAMIC && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return@forEach
-                        FilterChip(
-                            selected = theme.looksLike(p.theme.copy(keyRadiusDp = theme.keyRadiusDp, image = theme.image, imageOpacity = theme.imageOpacity, pressHighlight = theme.pressHighlight)),
-                            onClick = { change { it.copy(base = p.theme.base, colors = p.theme.colors, name = p.theme.name) } },
-                            label = { Text(presetName(p)) },
-                            leadingIcon = { PaletteKeys(p.theme) },
-                        )
-                    }
-                }
-            }
-        }
-    }
+    AppearanceControls(settings, store)
 
     Section(stringResource(R.string.theme_title)) {
         Inset {
@@ -161,10 +140,15 @@ internal fun ThemesPage(settings: Settings, store: SettingsStore) {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) add(KeyboardTheme.DYNAMIC to stringResource(R.string.theme_dynamic))
             }
             Choice(options.map { it.second }, options.indexOfFirst { it.first == theme.base }.coerceAtLeast(0)) { i ->
-                change { it.copy(base = options[i].first) }
+                change { previous ->
+                    val base = options[i].first
+                    val city = ThemePresets.all.any { it.group == PresetGroup.CITY && it.theme.colors == previous.colors }
+                    if (city || previous.colors.isEmpty()) previous.copy(base = base, colors = emptyMap(), name = "")
+                    else previous.copy(base = base)
+                }
             }
             Note(stringResource(R.string.theme_colors_note))
-            val palette = KeyboardColors.palette(context, theme)
+            val palette = previewPalette(theme)
             ColorRole.entries.forEach { role ->
                 Row(Modifier.fillMaxWidth().clickable { editing = role }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(role.label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -289,29 +273,93 @@ private fun ModeTheme(mode: Mode, lib: ThemeLibraryData, pick: (String?) -> Unit
     }
 }
 
-/** Samples all key roles in each theme chip, including the contrasting Enter key. */
+/** Shares the interface style and six keyboard palettes between Themes and the typing playground. */
+@Composable
+internal fun AppearanceControls(settings: Settings, store: SettingsStore, onThemes: (() -> Unit)? = null) {
+    val scope = rememberCoroutineScope()
+    val stored by store.themeFlow.collectAsState()
+    val theme = stored ?: Theme(settings.theme, settings.keyRadiusDp)
+    val gap = dimensionResource(R.dimen.settings_card_gap)
+    Section(null) {
+        if (onThemes == null) {
+            Inset {
+                Label(stringResource(R.string.preview_appearance))
+                Choice(listOf(stringResource(R.string.preview_system), stringResource(R.string.theme_light), stringResource(R.string.theme_dark)),
+                    LocalSettingsAppearance.current, LocalSetSettingsAppearance.current)
+            }
+            RowDivider()
+        }
+        Inset {
+            Label(stringResource(R.string.theme_interface_style))
+            Choice(listOf(stringResource(R.string.theme_material), stringResource(R.string.theme_expressive)), if (settings.expressive) 1 else 0) { index ->
+                store.set { it.copy(expressive = index == 1) }
+            }
+        }
+    }
+    Section(null) {
+        Inset {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Label(stringResource(R.string.preview_palette)) }
+                if (onThemes != null) TextButton(onClick = onThemes) { Text(stringResource(R.string.page_themes)) }
+            }
+            val palettes = remember { listOf(Theme()) + ThemePresets.all.filter { it.group == PresetGroup.CITY }.map { it.theme } }
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                for (row in palettes.chunked(3)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap / 2)) {
+                        for (preset in row) {
+                            val name = ThemePresets.all.firstOrNull { it.theme == preset }?.let { presetName(it) }
+                                ?: stringResource(R.string.preview_default)
+                            val active = theme.colors == preset.colors && theme.base == preset.base
+                            val colors = MaterialTheme.colorScheme
+                            Column(Modifier.weight(1f).selectable(active, role = Role.RadioButton) {
+                                scope.launch { store.updateTheme { it.copy(base = preset.base, colors = preset.colors, name = preset.name) } }
+                            }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                val shape = RoundedCornerShape(dimensionResource(R.dimen.preview_mini_radius))
+                                Box(Modifier.fillMaxWidth().border(2.dp, if (active) colors.primary else Color.Transparent, shape)
+                                    .padding(4.dp), contentAlignment = Alignment.Center) {
+                                    PaletteKeys(preset)
+                                    if (active) Icon(painterResource(R.drawable.art_check), null,
+                                        Modifier.size(dimensionResource(R.dimen.preview_tick)).background(colors.primary, CircleShape).padding(4.dp),
+                                        tint = colors.onPrimary)
+                                }
+                                Text(name, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
+                                    color = if (active) colors.primary else colors.onSurfaceVariant,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Draws each palette as a small keyboard with a wide space bar and contrasting Enter key. */
 @Composable
 private fun PaletteKeys(theme: Theme) {
-    val context = LocalContext.current
-    val night = androidx.compose.foundation.isSystemInDarkTheme()
-    val colors = remember(theme, night) { KeyboardColors.palette(context, theme) }
-    val width = dimensionResource(R.dimen.settings_palette_width)
-    val height = dimensionResource(R.dimen.settings_palette_height)
-    Canvas(Modifier.size(width, height)) {
-        val gap = size.width / 22f
+    val colors = previewPalette(theme)
+    val shape = RoundedCornerShape(dimensionResource(R.dimen.preview_mini_radius) - 4.dp)
+    Canvas(Modifier.fillMaxWidth().aspectRatio(2f).clip(shape).background(Color(colors.getValue(R.color.kb_background)))
+        .border(1.dp, Color(colors.getValue(R.color.kb_ink)).copy(alpha = .1f), shape)) {
+        val gap = size.width / 35f
         val radius = androidx.compose.ui.geometry.CornerRadius(gap)
-        val unit = (size.width - gap) / 5f
-        val row = (size.height - gap) / 3f
-        drawRoundRect(Color(colors.getValue(R.color.kb_background)), cornerRadius = androidx.compose.ui.geometry.CornerRadius(gap * 2))
+        val pad = size.width / 13f
+        val unit = (size.width - 2 * pad + gap) / 5f
+        val row = (size.height - 2 * pad + gap) / 3f
         for (y in 0..2) for (x in 0..4) {
-            if (y == 2 && x in 2..3) continue
+            if (y == 2 && (x == 2 || x == 4)) continue
             val role = when {
-                y == 2 && x == 4 -> R.color.kb_accent
+                y == 2 && x == 3 -> R.color.kb_accent
                 y > 0 && (x == 0 || x == 4) -> R.color.kb_key_function
                 else -> R.color.kb_key
             }
-            drawRoundRect(Color(colors.getValue(role)), androidx.compose.ui.geometry.Offset(gap + unit * x, gap + row * y),
-                androidx.compose.ui.geometry.Size(unit * (if (y == 2 && x == 1) 3 else 1) - gap, row - gap), radius)
+            val start = if (y == 2 && x == 3) 3.65f else x.toFloat()
+            val units = if (y == 2 && x == 1) 2.65f else if (y == 2 && x == 3) 1.35f else 1f
+            val top = androidx.compose.ui.geometry.Offset(pad + unit * start, pad + row * y)
+            val cap = androidx.compose.ui.geometry.Size(unit * units - gap, row - gap)
+            drawRoundRect(Color(colors.getValue(R.color.kb_key_shadow)), top.copy(y = top.y + 1.dp.toPx()), cap, radius)
+            drawRoundRect(Color(colors.getValue(role)), top, cap, radius)
         }
     }
 }
@@ -423,7 +471,7 @@ private fun Swatch(argb: Int, modifier: Modifier) {
 
 /** The name a built-in theme shows. */
 @Composable
-private fun presetName(p: Preset): String = stringResource(
+internal fun presetName(p: Preset): String = stringResource(
     when (p.id) {
         "builtin.light" -> R.string.theme_light
         "builtin.dark" -> R.string.theme_dark
@@ -514,11 +562,6 @@ private const val EXPORT_NAME = "kotomo-theme.json"
 
 /** The preview's letter rows (the bottom row is drawn apart). */
 private val LETTER_ROWS = listOf("qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫").map { row -> row.map { it.toString() } }
-
-/** The preview's emoji rows. */
-internal val EMOJI_ROWS = listOf("😀😂🥰😎🤔😴🥳😭", "👍👏🙏💪🎉❤️🔥✨", "🍣🍜🍙☕🌸🗼🚃⛩️").map { row ->
-    Regex("\\X").findAll(row).map { it.value }.toList()
-}
 
 /** The color dialog's swatches: Kotomo's own picks across hues, light to dark. */
 private val SWATCHES = listOf(

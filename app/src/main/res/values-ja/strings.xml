@@ -87,7 +87,7 @@
     <string name="page_layout_desc">高さ · 片手モード · タブレットと折りたたみ端末</string>
     <string name="page_keys">キーとジェスチャー</string>
     <string name="page_keys_desc">長押しで記号 · ジェスチャー · 音とバイブレーション</string>
-    <string name="page_themes">テーマ</string>
+    <string name="page_themes">テーマと外観</string>
     <string name="page_themes_desc">ライトとダークはシステムに従います</string>
     <string name="page_dictionaries">辞書</string>
     <string name="page_dictionaries_desc">自分の単語・インポートとエクスポート・内蔵辞書</string>

@@ -38,7 +38,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ripple
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -547,33 +546,52 @@ internal fun LayoutPage(settings: Settings, store: SettingsStore) {
     // One-handed mode is kept per screen and orientation: this page changes the one it is shown on.
     val screen = Posture.screenKey(config.smallestScreenWidthDp, config.orientation == Configuration.ORIENTATION_LANDSCAPE)
     val hand = remembered.oneHandedOn(screen, settings.oneHanded)
+    /** Saves the chosen side or width for the current posture. */
     fun changeHand(change: (OneHandedMemory) -> OneHandedMemory) = memory.update { it.withOneHanded(screen, settings.oneHanded, change) }
     val phone: @Composable ColumnScope.() -> Unit = {
+        Inset {
+            SliderRow(
+                stringResource(R.string.height_title), settings.heightPercent, Settings.HEIGHT_RANGE, HEIGHT_STEP,
+                preview = PreviewValue.HEIGHT, label = { stringResource(R.string.value_percent, it) },
+            ) { v -> store.set { it.copy(heightPercent = v) } }
+        }
+        RowDivider()
         Inset {
             Label(stringResource(R.string.one_handed_title))
             val labels = listOf(stringResource(R.string.one_handed_off), stringResource(R.string.one_handed_left), stringResource(R.string.one_handed_right))
             Choice(labels, hand.side.ordinal) { i -> changeHand { it.copy(side = OneHanded.entries[i]) } }
-            SliderRow(
+            if (hand.side != OneHanded.OFF) SliderRow(
                 stringResource(R.string.one_handed_width), hand.widthPercent, OneHandedMemory.WIDTH_RANGE, ONE_HANDED_STEP,
                 label = { stringResource(R.string.value_percent, it) }, note = stringResource(R.string.one_handed_note),
                 preview = PreviewValue.HAND,
             ) { v -> changeHand { it.copy(widthPercent = v) } }
-            SliderRow(
-                stringResource(R.string.height_title), settings.heightPercent, Settings.HEIGHT_RANGE, HEIGHT_STEP,
-                preview = PreviewValue.HEIGHT,
-                label = { stringResource(R.string.value_percent, it) },
-            ) { v -> store.set { it.copy(heightPercent = v) } }
+        }
+        RowDivider()
+        SwitchRow(R.string.keystyle_number_row, R.string.keystyle_number_row_desc, settings.keyStyle.numberRow) { on ->
+            store.set { it.copy(keyStyle = it.keyStyle.copy(numberRow = on)) }
+        }
+    }
+    val spacing: @Composable ColumnScope.() -> Unit = {
+        Inset {
+            SliderRow(stringResource(R.string.keystyle_gap), settings.keyStyle.gapDp, KeyStyle.GAP_RANGE, 1,
+                label = { stringResource(R.string.value_dp, it) }, preview = PreviewValue.GAP) { gap ->
+                store.set { it.copy(keyStyle = it.keyStyle.copy(gapDp = gap)) }
+            }
         }
     }
     BoxWithConstraints {
-        if (maxWidth >= dimensionResource(R.dimen.settings_columns_min)) {
+        if (maxWidth >= dimensionResource(R.dimen.settings_columns_min) && LocalDensity.current.fontScale < 1.6f) {
             Row(horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_gutter))) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_card_gap))) {
+                    Section(stringResource(R.string.layout_phone), content = phone)
+                    Section(null, content = spacing)
+                }
                 Section(stringResource(R.string.layout_large), Modifier.weight(1f), large)
-                Section(stringResource(R.string.layout_phone), Modifier.weight(1f), phone)
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_section_gap))) {
-                Section(stringResource(R.string.layout_phone), content = phone)
+            Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_card_gap))) {
+                Section(null, content = phone)
+                Section(null, content = spacing)
                 Section(stringResource(R.string.layout_large), content = large)
             }
         }
@@ -620,57 +638,71 @@ private fun ToolbarSection(settings: Settings, store: SettingsStore) {
  */
 @Composable
 internal fun KeysPage(settings: Settings, store: SettingsStore) {
+    val g = settings.gestures
+    /** Updates one gesture without overriding concurrent changes to the others. */
+    fun gesture(change: (Gestures) -> Gestures) = store.set { it.copy(gestures = change(it.gestures)) }
+    Section(null) {
+        SwitchRow(R.string.keys_hints, R.string.keys_hints_desc, settings.keyHints) { on -> store.set { it.copy(keyHints = on) } }
+        RowDivider()
+        SwitchRow(R.string.keys_preview, R.string.keys_preview_desc, settings.keyPreview) { on -> store.set { it.copy(keyPreview = on) } }
+        RowDivider()
+        SwitchRow(R.string.gesture_space_cursor, R.string.gesture_space_cursor_desc, g.spaceCursor) { on -> gesture { it.copy(spaceCursor = on) } }
+        RowDivider()
+        SwitchRow(R.string.keys_haptics, R.string.keys_haptics_desc, settings.haptics) { on -> store.set { it.copy(haptics = on) } }
+    }
+    KeyStyleSection(settings.keyStyle, settings.floating, { on -> store.set { it.copy(floating = on) } }) { change -> store.set { it.copy(keyStyle = change(it.keyStyle)) } }
     Section(null) {
         SwitchRow(R.string.keys_long_press, R.string.keys_long_press_desc, settings.longPressSymbols) { on -> store.set { it.copy(longPressSymbols = on) } }
-        SwitchRow(R.string.keys_hints, R.string.keys_hints_desc, settings.keyHints) { on -> store.set { it.copy(keyHints = on) } }
-        SwitchRow(R.string.keys_preview, R.string.keys_preview_desc, settings.keyPreview) { on -> store.set { it.copy(keyPreview = on) } }
-        SwitchRow(R.string.keys_haptics, R.string.keys_haptics_desc, settings.haptics) { on -> store.set { it.copy(haptics = on) } }
+        RowDivider()
         SwitchRow(R.string.keys_candidate_haptics, R.string.keys_candidate_haptics_desc, settings.candidateHaptics) { on ->
             store.set { it.copy(candidateHaptics = on) }
         }
+        RowDivider()
         SwitchRow(R.string.keys_sound, R.string.keys_sound_desc, settings.keySound) { on -> store.set { it.copy(keySound = on) } }
+        RowDivider()
         SwitchRow(R.string.keys_shift_separator, R.string.keys_shift_separator_desc, settings.shiftSeparator) { on -> store.set { it.copy(shiftSeparator = on) } }
+        RowDivider()
         SwitchRow(R.string.keys_backspace_restores, R.string.keys_backspace_restores_desc, settings.backspaceRestores) { on -> store.set { it.copy(backspaceRestores = on) } }
     }
-    val g = settings.gestures
-    fun gesture(change: (Gestures) -> Gestures) = store.set { it.copy(gestures = change(it.gestures)) }
     Section(stringResource(R.string.gestures_section)) {
-        SwitchRow(R.string.gesture_space_cursor, R.string.gesture_space_cursor_desc, g.spaceCursor) { on -> gesture { it.copy(spaceCursor = on) } }
         SwitchRow(R.string.gesture_delete_swipe, R.string.gesture_delete_swipe_desc, g.deleteSwipe) { on -> gesture { it.copy(deleteSwipe = on) } }
+        RowDivider()
         SwitchRow(R.string.gesture_double_space, R.string.gesture_double_space_desc, g.doubleSpacePeriod) { on -> gesture { it.copy(doubleSpacePeriod = on) } }
+        RowDivider()
         SwitchRow(R.string.gesture_space_language, R.string.gesture_space_language_desc, g.spaceLanguage) { on -> gesture { it.copy(spaceLanguage = on) } }
+        RowDivider()
         SwitchRow(R.string.gesture_smart_space, R.string.gesture_smart_space_desc, g.smartSpace) { on -> gesture { it.copy(smartSpace = on) } }
     }
-    KeyStyleSection(settings.keyStyle, settings.floating, { on -> store.set { it.copy(floating = on) } }) { change -> store.set { it.copy(keyStyle = change(it.keyStyle)) } }
     Section(stringResource(R.string.punct_section)) {
         SwitchRow(R.string.punct_smart_quotes, R.string.punct_smart_quotes_desc, settings.smartQuotes) { on -> store.set { it.copy(smartQuotes = on) } }
+        RowDivider()
         SwitchRow(R.string.punct_auto_pair, R.string.punct_auto_pair_desc, settings.autoPair) { on -> store.set { it.copy(autoPair = on) } }
     }
     HandwritingModels()
 }
 
 /**
- * Draws the key and row customizations (PLAN §10.9): the gap, the label size and the space width
- * as sliders, the floating keyboard, the number row and mirrored function keys as switches, and the person's long-press
+ * Draws the key customizations (PLAN §10.9): label size and space width as sliders,
+ * the floating keyboard and mirrored function keys as switches, and the person's long-press
  * symbols as text (one `letter=symbols` per line, applied when the field loses focus or Done).
  */
 @Composable
 private fun KeyStyleSection(style: KeyStyle, floating: Boolean, setFloating: (Boolean) -> Unit, change: ((KeyStyle) -> KeyStyle) -> Unit) {
-    Section(stringResource(R.string.keystyle_section)) {
+    Section(null) {
         Inset {
-            SliderRow(stringResource(R.string.keystyle_gap), style.gapDp, KeyStyle.GAP_RANGE, 1, label = { stringResource(R.string.value_dp, it) }, preview = PreviewValue.GAP) { v ->
-                change { it.copy(gapDp = v) }
-            }
             SliderRow(stringResource(R.string.keystyle_text), style.textPercent, KeyStyle.TEXT_RANGE, 10, label = { stringResource(R.string.value_percent, it) }, preview = PreviewValue.TEXT) { v ->
                 change { it.copy(textPercent = v) }
             }
+            RowDivider()
             SliderRow(stringResource(R.string.keystyle_space), style.spacePercent, KeyStyle.SPACE_RANGE, 10, label = { stringResource(R.string.value_percent, it) }, preview = PreviewValue.SPACE) { v ->
                 change { it.copy(spacePercent = v) }
             }
         }
+        RowDivider()
         SwitchRow(R.string.tool_floating, R.string.keystyle_floating_desc, floating) { on -> setFloating(on) }
-        SwitchRow(R.string.keystyle_number_row, R.string.keystyle_number_row_desc, style.numberRow) { on -> change { it.copy(numberRow = on) } }
+        RowDivider()
         SwitchRow(R.string.keystyle_mirrored, R.string.keystyle_mirrored_desc, style.mirrored) { on -> change { it.copy(mirrored = on) } }
+        RowDivider()
         Inset {
             var text by remember(style.longPress) { mutableStateOf(KeyStyle.format(style.longPress)) }
             val apply = { change { it.copy(longPress = KeyStyle.parse(text)) } }
@@ -848,19 +880,25 @@ private fun Measure(label: String, value: String?) {
     }
 }
 
-/**
- * Draws a home group: its title (none for null) above a rounded card of rows, as in SettingsHome.
- */
+/** Applies the common panel surface, radius and light-mode shadow to a settings group. */
+@Composable
+private fun Modifier.settingsCard(): Modifier {
+    val shape = MaterialTheme.shapes.large
+    return fillMaxWidth().shadow(dimensionResource(R.dimen.home_card_elevation), shape, clip = false)
+        .clip(shape).background(MaterialTheme.colorScheme.surface)
+}
+
+/** Draws the muted group heading above the card of navigation rows. */
 @Composable
 internal fun Group(title: String?, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_group_gap))) {
+    Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.home_group_gap))) {
         if (title != null) {
             Text(
-                title, Modifier.padding(horizontal = dimensionResource(R.dimen.settings_group_title_pad)),
-                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                title, Modifier.padding(horizontal = dimensionResource(R.dimen.home_group_inset)).semantics { heading() },
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(dimensionResource(R.dimen.settings_card_radius))).background(MaterialTheme.colorScheme.surface), content = content)
+        Column(Modifier.settingsCard(), content = content)
     }
 }
 
@@ -871,13 +909,10 @@ internal fun Group(title: String?, content: @Composable ColumnScope.() -> Unit) 
 @Composable
 internal fun Section(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val pad = dimensionResource(R.dimen.settings_card_pad)
-    Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(dimensionResource(R.dimen.settings_card_radius)))
-            .background(MaterialTheme.colorScheme.surface).padding(vertical = pad / 2),
-    ) {
+    Column(modifier.settingsCard().padding(vertical = pad / 4)) {
         if (title != null) {
             Text(
-                title, Modifier.padding(horizontal = pad, vertical = pad / 2),
+                title, Modifier.padding(horizontal = pad, vertical = pad / 2).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             )
         }
@@ -896,34 +931,22 @@ internal fun Inset(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-/**
- * Draws a row's round badge: a page icon ([icon]) or a language's short name ([text]), in the
- * same circle and colour, so icons and language names read as one set. Two-letter names (EN)
- * are set smaller to sit in the circle like one character.
- */
+/** Draws a line icon in a tinted rounded square on the home page. */
 @Composable
-internal fun Badge(@DrawableRes icon: Int? = null, text: String? = null) {
+internal fun Badge(@DrawableRes icon: Int) {
     Box(
-        Modifier.size(dimensionResource(R.dimen.settings_badge)).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+        Modifier.size(dimensionResource(R.dimen.home_row_icon)).background(MaterialTheme.colorScheme.primaryContainer,
+            RoundedCornerShape(dimensionResource(R.dimen.home_icon_radius))),
         contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) {
-            Icon(painterResource(icon), null, Modifier.size(dimensionResource(R.dimen.settings_icon)), tint = MaterialTheme.colorScheme.primary)
-        } else if (text != null) {
-            val size = dimensionResource(if (text.codePointCount(0, text.length) > 1) R.dimen.settings_badge_text_two else R.dimen.settings_badge_text)
-            // The badge is a fixed circle: its name keeps its size at any font scale.
-            Text(
-                text, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, maxLines = 1,
-                fontSize = with(LocalDensity.current) { size.toSp() },
-            )
-        }
+        Icon(painterResource(icon), null, Modifier.size(dimensionResource(R.dimen.settings_icon)), tint = MaterialTheme.colorScheme.primary)
     }
 }
 
 /** Draws the thin line between rows of a card. */
 @Composable
 internal fun RowDivider() {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(Modifier.padding(start = dimensionResource(R.dimen.settings_card_pad)), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** Draws a switch row: title, description and a switch; the whole row toggles. */
@@ -1014,29 +1037,39 @@ internal fun LanguagePage() {
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun Choice(labels: List<String>, selected: Int, select: (Int) -> Unit) {
-    val style = if (labels.size > 3) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
+    val style = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
-    val inner = dimensionResource(R.dimen.settings_choice_segment_inner)
+    val inset = dimensionResource(R.dimen.settings_segment_inset)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val room = with(LocalDensity.current) { (maxWidth / labels.size - inner).roundToPx() }
-        val fits = room > 0 && labels.all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room }
+        val width = (maxWidth - inset * 2) / labels.size
+        val room = with(LocalDensity.current) { (width - inset * 2).roundToPx() }
+        val bold = style.copy(fontWeight = FontWeight.SemiBold)
+        val fits = width >= dimensionResource(R.dimen.settings_touch) && labels.all {
+            measurer.measure(it, bold, maxLines = 1, softWrap = false).size.width <= room
+        }
         if (fits) {
-            val inset = dimensionResource(R.dimen.settings_segment_inset)
-            val height = dimensionResource(R.dimen.settings_touch)
-            Row(Modifier.fillMaxWidth().selectableGroup().clip(CircleShape).background(MaterialTheme.colorScheme.background).padding(inset)) {
-                labels.forEachIndexed { i, label ->
-                    val active = i == selected
-                    val interaction = remember { MutableInteractionSource() }
-                    val pressed by interaction.collectIsPressedAsState()
-                    val radius by animateDpAsState(if (pressed) dimensionResource(R.dimen.kb_pressed_radius) else height / 2, tween(200))
-                    androidx.compose.foundation.layout.Box(
-                        Modifier.weight(1f).heightIn(min = height).clip(RoundedCornerShape(radius))
-                            .background(if (active) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                            .selectable(active, interaction, ripple(), role = Role.RadioButton) { select(i) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(label, maxLines = 1, style = style, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+            val height = maxOf(dimensionResource(R.dimen.home_segment_height), with(LocalDensity.current) { style.lineHeight.toDp() } + inset * 2)
+            val expressive = LocalSettingsExpressive.current
+            val scheme = MaterialTheme.colorScheme
+            val shape = if (expressive) CircleShape else MaterialTheme.shapes.medium
+            Box(Modifier.fillMaxWidth().heightIn(min = dimensionResource(R.dimen.settings_touch)), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().clip(shape).background(if (expressive) scheme.background else scheme.surfaceVariant).padding(inset)) {
+                    if (selected in labels.indices) {
+                        val left by animateDpAsState(width * selected, tween(if (expressive) 200 else 0))
+                        Box(Modifier.offset(x = left).size(width, height).background(if (expressive) scheme.primaryContainer else scheme.surface, shape))
+                    }
+                    Row(Modifier.fillMaxWidth().selectableGroup()) {
+                        labels.forEachIndexed { i, label ->
+                            val active = i == selected
+                            val interaction = remember { MutableInteractionSource() }
+                            val pressed by interaction.collectIsPressedAsState()
+                            val radius by animateDpAsState(if (pressed && expressive) dimensionResource(R.dimen.home_icon_radius) else height / 2, tween(200))
+                            Box(Modifier.weight(1f).heightIn(min = height).clip(if (expressive) RoundedCornerShape(radius) else shape)
+                                .selectable(active, interaction, ripple(), role = Role.RadioButton) { select(i) }, contentAlignment = Alignment.Center) {
+                                Text(label, maxLines = 1, style = if (active) bold else style,
+                                    color = if (active) scheme.primary else scheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }
@@ -1067,11 +1100,12 @@ internal fun SliderRow(
     val adjustments = LocalPreviewAdjustments.current
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text(label(dragged.roundToInt()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.weight(1f)) { Label(title) }
+            Text(label(dragged.roundToInt()), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary)
         }
-        Slider(
-            dragged, { dragged = it; if (preview != null) adjustments?.drag = preview to it.roundToInt() },
+        SettingsSlider(
+            title, dragged, { dragged = it; if (preview != null) adjustments?.drag = preview to it.roundToInt() },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = (range.last - range.first) / step - 1,
             onValueChangeFinished = { if (preview != null) adjustments?.drag = null; commit(dragged.roundToInt()) },
@@ -1083,7 +1117,7 @@ internal fun SliderRow(
 /** Draws a control's label inside a section. */
 @Composable
 internal fun Label(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium)
+    Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
 }
 
 /** Draws secondary explanatory text. */

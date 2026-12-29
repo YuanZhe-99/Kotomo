@@ -101,7 +101,7 @@
     <string name="page_layout_desc">Height · one-handed mode · tablets and foldables</string>
     <string name="page_keys">Keys and gestures</string>
     <string name="page_keys_desc">Long-press symbols · gestures · sound and vibration</string>
-    <string name="page_themes">Themes</string>
+    <string name="page_themes">Themes and appearance</string>
     <string name="page_themes_desc">Light and dark follow the system</string>
     <string name="page_dictionaries">Dictionaries</string>
     <string name="page_dictionaries_desc">Your words · import and export · built-in dictionaries</string>
