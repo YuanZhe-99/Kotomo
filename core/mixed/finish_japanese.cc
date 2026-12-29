@@ -193,7 +193,7 @@ StretchResult ConvertStretch(const Input& input, const Path& path, size_t first,
       constexpr int32_t kMaxSegDelta = 3500;
       for (size_t k = 1; k < segment.words.size() && choices.alts.size() < kMaxSegAlts; ++k) {
         const JapaneseWord& w = segment.words[k];
-        if (w.text.empty()) continue;
+        if (w.text.empty() || (!w.reading.empty() && w.reading != segment.reading)) continue;
         bool dup = false;
         for (const auto& prev : choices.alts) {
           if (prev.text == w.text) {
@@ -335,6 +335,8 @@ void FinishJapanese(const Input& input, const Path& path, Engines& engines, cons
   if (!alternatives.empty()) {
     int32_t floor = sentence.cost;
     for (size_t rank = 1; rank < alternatives.size() && rank < options.alternatives; ++rank) {
+      if (alternatives[rank].text.empty() || (!alternatives[rank].reading.empty() &&
+          alternatives[rank].reading != sentence.pieces.front().reading)) continue;
       Candidate other = sentence;
       other.text = alternatives[rank].text;
       other.pieces.front().text = alternatives[rank].text;

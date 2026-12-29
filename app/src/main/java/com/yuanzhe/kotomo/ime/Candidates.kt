@@ -88,7 +88,11 @@ internal object Candidates {
         if (added.isEmpty() && fuzzyLeading.isEmpty() && fuzzyTrailing.isEmpty()) return own
         val first = added.filter { it.particle }
         val (leading, trailing) = added.filter { !it.particle }.partition { it.leads }
-        val at = if (reading.any { it in 'a'..'z' || it in 'A'..'Z' }) 0 else minOf(1, own.size)
+        val at = when {
+            reading.any { it in 'a'..'z' || it in 'A'..'Z' } -> 0
+            reading.length in 1..2 && own.getOrNull(1)?.text == reading -> 2
+            else -> minOf(1, own.size)
+        }
         val rest = own.drop(at)
         val early = (JAPANESE_FUZZY_AFTER - at).coerceIn(0, rest.size)
         return first + own.take(at) + leading + fuzzyLeading + rest.take(early) + fuzzyTrailing + rest.drop(early) + trailing
@@ -101,7 +105,7 @@ internal object Candidates {
      * Lists Japanese candidates for a conversion: the whole sentence, the first
      * [JAPANESE_PREDICTIONS] words predicted from the whole reading that are longer than it
      * (completions such as ありがとう for ありがと), the first segment's alternatives with the
-     * rest of the sentence, the other predictions, then the reading in hiragana and in katakana.
+     * rest of the sentence, other predictions and kana. After a choice, only free spans may vary.
      * Inputs: [segments] of the whole composition; [predicted] Mozc's predictions for its reading.
      * Returns: each candidate with its reading (a sentence's is the whole reading, a word's its
      * own); empty for no segments; no text twice.
@@ -110,15 +114,35 @@ internal object Candidates {
         if (segments.isEmpty()) return emptyList()
         val reading = segments.joinToString("") { it.reading }
         val firsts = segments.map { s -> s.candidates.firstOrNull()?.value ?: s.reading }
+        if (segments.any { it.pinned }) {
+            val text = firsts.joinToString("")
+            return buildList {
+                add(Japanese(text, reading))
+                var start = 0
+                for ((i, part) in segments.withIndex()) {
+                    val end = start + firsts[i].length
+                    if (!part.pinned) {
+                        for (choice in segment(part)) {
+                            if (choice.reading == part.reading && choice.text != firsts[i]) {
+                                add(Japanese(text.replaceRange(start, end, choice.text), reading))
+                            }
+                        }
+                    }
+                    start = end
+                }
+            }.distinctBy { it.text }
+        }
         val rest = firsts.drop(1).joinToString("")
         val restReading = segments.drop(1).joinToString("") { it.reading }
         val seen = HashSet<String>()
-        val (completions, others) = predicted.partition { it.reading.length > reading.length }
+        val (completions, others) = predicted.partition { it.reading.length > reading.length && it.reading.startsWith(reading) }
         val early = completions.take(JAPANESE_PREDICTIONS)
         return buildList {
             add(Japanese(firsts.joinToString(""), reading))
+            if (reading.length in 1..2 && reading.all { it in 'ぁ'..'ゖ' }) add(Japanese(reading, reading))
             early.forEach { add(Japanese(it.value, it.reading)) }
-            segments.first().candidates.forEach { add(Japanese(it.value + rest, it.reading + restReading)) }
+            segments.first().candidates.filter { it.reading == segments.first().reading }
+                .forEach { add(Japanese(it.value + rest, it.reading + restReading)) }
             (completions.drop(early.size) + others).forEach { add(Japanese(it.value, it.reading)) }
             add(Japanese(reading, reading))
             add(Japanese(katakana(reading), reading))
@@ -132,7 +156,7 @@ internal object Candidates {
      */
     fun segment(segment: Mozc.Segment): List<Japanese> {
         val seen = HashSet<String>()
-        return (segment.candidates.map { Japanese(it.value, it.reading) } +
+        return (segment.candidates.filter { it.reading == segment.reading }.map { Japanese(it.value, it.reading) } +
             Japanese(segment.reading, segment.reading) + Japanese(katakana(segment.reading), segment.reading))
             .filter { seen.add(it.text) }
     }
@@ -320,39 +344,51 @@ internal object Candidates {
     /**
      * Builds the spans that shrinking or extending segment [index] by [delta] characters asks
      * Mozc to convert: the segments before it keep their boundaries, the segment keeps its new
-     * length, and the rest of the reading is converted again.
+     * length, and the remaining free reading is converted up to the next pinned segment.
      * Returns: spans in reading order; null when the segment cannot change that way (it would be
      * empty, or reach past the end of the reading, or [index] is out of range).
      */
     fun resize(segments: List<Mozc.Segment>, index: Int, delta: Int): List<Mozc.Span>? {
-        if (index !in segments.indices || delta == 0) return null
+        if (index !in segments.indices || delta == 0 || segments[index].pinned) return null
         val reading = segments.joinToString("") { it.reading }
         val start = segments.take(index).sumOf { it.reading.length }
         val length = segments[index].reading.length + delta
-        if (length <= 0 || start + length > reading.length) return null
+        val nextLock = (index + 1 until segments.size).firstOrNull { segments[it].pinned } ?: segments.size
+        val freeEnd = segments.take(nextLock).sumOf { it.reading.length }
+        if (length <= 0 || length > freeEnd - start) return null
         val spans = ArrayList<Mozc.Span>()
         segments.take(index).forEach { s ->
             spans += if (s.pinned) Mozc.Span(s.reading, s.candidates.firstOrNull()?.value ?: s.reading) else Mozc.Span(s.reading, fixed = true)
         }
         spans += Mozc.Span(reading.substring(start, start + length), fixed = true)
-        if (start + length < reading.length) spans += Mozc.Span(reading.substring(start + length))
-        return spans
+        if (start + length < freeEnd) spans += Mozc.Span(reading.substring(start + length, freeEnd))
+        for (s in segments.drop(nextLock)) {
+            spans += Mozc.Span(s.reading, if (s.pinned) s.candidates.firstOrNull()?.value ?: s.reading else null)
+        }
+        return merged(spans)
     }
 
     /**
-     * Builds the spans that keep the segments the person chose while the reading grows: chosen
-     * segments stay pinned, the rest and the new reading are converted again.
-     * Returns: null when nothing was chosen or [reading] does not start with the old reading (a
-     * deletion undoes the choices).
+     * Preserves complete choices in the unchanged prefix when typing, deleting or finishing romaji.
+     * Returns null when no confirmed segment survives the edit.
      */
     fun extend(segments: List<Mozc.Segment>, reading: String): List<Mozc.Span>? {
         if (segments.none { it.pinned }) return null
-        val old = segments.joinToString("") { it.reading }
-        if (!reading.startsWith(old)) return null
-        val spans = segments.map { s ->
-            if (s.pinned) Mozc.Span(s.reading, s.candidates.firstOrNull()?.value ?: s.reading) else Mozc.Span(s.reading)
+        var end = 0
+        var freeStart = 0
+        val spans = mutableListOf<Mozc.Span>()
+        for (s in segments) {
+            if (!reading.startsWith(s.reading, end)) break
+            if (s.pinned) {
+                if (freeStart < end) spans += Mozc.Span(reading.substring(freeStart, end))
+                spans += Mozc.Span(s.reading, s.candidates.firstOrNull()?.value ?: s.reading)
+                freeStart = end + s.reading.length
+            }
+            end += s.reading.length
         }
-        return merged(if (reading.length > old.length) spans + Mozc.Span(reading.substring(old.length)) else spans)
+        if (spans.isEmpty()) return null
+        if (freeStart < reading.length) spans += Mozc.Span(reading.substring(freeStart))
+        return spans
     }
 
     /** Joins neighbouring free spans, so Mozc segments them as one stretch of reading. */

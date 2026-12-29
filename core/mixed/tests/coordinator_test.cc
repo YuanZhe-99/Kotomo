@@ -439,6 +439,28 @@ int main() {
     Check(Place(multi, "猫読む") >= 0 && Place(multi, "ねこ読む") >= 0,
           "T10-Q03-japanese-multisegment-nbest", Shown(multi));
 
+    /// Supplies a rewriter completion with a longer reading than the requested segment (T09-R01).
+    class OtherReading : public test::FakeEngines {
+     public:
+      /// Adds both a different reading and a distracting alternative to fixed spans.
+      std::optional<std::vector<JapaneseSegment>> Japanese(
+          const std::vector<JapaneseSpan>& spans, bool incognito) override {
+        auto result = test::FakeEngines::Japanese(spans, incognito);
+        if (result) for (auto& segment : *result) {
+          if (segment.reading == "ねこ") segment.words.push_back({"猫舌", "ねこじた", 3200});
+          if (segment.pinned) segment.words.push_back({"別", segment.reading, 1});
+        }
+        return result;
+      }
+    } rewritten;
+    Coordinator checked(rewritten, *lexicon);
+    const Snapshot single = checked.Convert("neko", 1);
+    const Snapshot together = checked.Convert("nekoyomu", 2);
+    const Snapshot fixed = checked.Convert("book yomu", 3, {&locked_raw, 1});
+    Check(Place(single, "猫") >= 0 && Place(single, "猫舌") < 0 && Place(together, "猫舌読む") < 0 &&
+          Place(together, "ねこ読む") >= 0 && Place(fixed, "別読む") < 0,
+          "T09-R01-japanese-alternatives-respect-readings-and-pins", Shown(together));
+
     // T08-Q01: high-confidence LatinIME suggestions propose fuzzy English (with T08-P01 raw
     // spelling slot-0 guard when no non-fuzzy candidate exists) and feed En->Ja loanwords, while
     // low/negative-score noise on exact Chinese words is filtered out.

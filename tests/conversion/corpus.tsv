@@ -69,8 +69,12 @@ T03-003	japanese		toukyou	東京	1	place name
 T03-004	japanese		arigatou	ありがとう|有難う	3	common expression
 T03-005	japanese		kyouhaiitenkidesune	今日はいい天気ですね	1	sentence with the particle は typed ha
 T03-006	japanese		sakura	桜|さくら	3	word
-T03-007	japanese		shi	し	0	romaji: shi gives the kana し
-T03-008	japanese		si	し	0	romaji: si gives the same kana (PLAN §9.6)
+T03-007	japanese		shi	し	3	The direct kana stays visible beside the kanji
+T03-008	japanese		si	し	3	An alternate romanization retains the same kana
+T03-013	japanese		konnichiwa	こんにちは|こんにちわ	5	Moraic n and a final particle
+T03-014	japanese		gakkou	学校|がっこう	3	Gemination and long vowel
+T03-015	japanese		コーヒー	コーヒー	3	Direct katakana loanword
+T03-016	japanese		し	し	3	Direct hiragana
 T03-009	japanese		kitte	切手|きって	3	sokuon: doubled consonant
 T03-010	japanese		konnichiha	こんにちは	3	nn before a vowel
 T03-011	japanese		arigato	ありがとう	3	prediction: an unfinished word completes (PLAN §8.2)

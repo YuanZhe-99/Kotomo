@@ -4257,7 +4257,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * first segment's alternatives with the rest of the sentence, words predicted from the
      * reading, then hiragana and katakana (PLAN §8.2).
      * Notes: segments the person already chose in the segment panel stay pinned while more is
-     * typed; a deletion converts afresh. Nothing is learned (Mozc never commits).
+     * typed or deleted beyond them. Nothing is learned (Mozc never commits).
      */
     private fun suggestJapanese(typed: String, gen: Int) {
         val incognito = !mayPersonalize
@@ -4275,9 +4275,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             val session = m?.sessionConvert(typed, incognito = incognito).orEmpty()
             val reading = session.joinToString("") { it.reading }
             val segments = Candidates.extend(chosen, reading)?.let { m?.pinnedConvert(it, incognito) } ?: session
-            val predicted = if (reading.isEmpty()) emptyList() else m?.predict(reading, incognito).orEmpty()
+            val pinned = segments.any { it.pinned }
+            val predicted = if (reading.isEmpty() || pinned) emptyList() else m?.predict(reading, incognito).orEmpty()
             // Pinyin and English read as Japanese, from the coordinator (`japanese.cross.*`).
-            val crossed = if (cross != null && m != null) {
+            val crossed = if (!pinned && cross != null && m != null) {
                 attachMixed()
                 // Japanese mode shows one list: the full answer at once.
                 Candidates.japaneseCross(mixed.type(typed, touches, cross, PrecedingText.EMPTY).let { mixed.refine() ?: it }, fuzzy = cross.japaneseFuzzy != 0)

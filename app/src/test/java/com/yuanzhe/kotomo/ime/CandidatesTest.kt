@@ -59,9 +59,9 @@ class CandidatesTest {
 
     @Test
     fun japaneseListsSentenceSegmentPredictionsAndKana() { // T03, PLAN §8.2
-        val list = Candidates.japanese(sentence, listOf(Mozc.Candidate("私たちは日本人です", "わたしたちはにほんじんです"), Mozc.Candidate("私", "わたし")))
+        val list = Candidates.japanese(sentence, listOf(Mozc.Candidate("私は日本人です", "わたしはにほんじんです"), Mozc.Candidate("私", "わたし")))
         // A completion longer than the reading comes right after the sentence; a shorter one later.
-        assertEquals(listOf("私は日本人", "私たちは日本人です", "渡しは日本人", "私", "わたしはにほんじん", "ワタシハニホンジン"), list.map { it.text })
+        assertEquals(listOf("私は日本人", "私は日本人です", "渡しは日本人", "私", "わたしはにほんじん", "ワタシハニホンジン"), list.map { it.text })
         // Each candidate carries its own reading, not the whole composition's.
         assertEquals("わたし", list.first { it.text == "私" }.reading)
         assertEquals("わたしはにほんじん", list.first().reading)
@@ -79,6 +79,37 @@ class CandidatesTest {
         val spans = Candidates.pick(chosen, 0, "渡し")!!
         assertEquals(Mozc.Span("にほんじん", "二本人"), spans.last())
         assertEquals(Mozc.Span("わたし", "渡し"), spans.first())
+    }
+
+    /** T09-R01 checks editing the middle segment with locks on both sides. */
+    @Test fun japaneseChoicesAndResizingPreserveOtherLocks() {
+        val chosen = listOf(seg("えー", "A", pinned = true), seg("かい", "会", "回"), seg("に", "2", pinned = true))
+        val words = Candidates.japanese(chosen, listOf(Mozc.Candidate("別の文", "えーかいにほん")))
+        assertEquals(listOf("A会2", "A回2", "Aかい2", "Aカイ2"), words.map { it.text })
+        assertTrue(words.all { it.reading == "えーかいに" })
+        val shorter = Candidates.resize(chosen, 1, -1)!!
+        assertEquals(Mozc.Span("えー", "A"), shorter.first())
+        assertEquals(Mozc.Span("に", "2"), shorter.last())
+        assertNull(Candidates.resize(chosen, 1, 1))
+        assertNull(Candidates.resize(chosen, 0, -1))
+    }
+
+    /** T03-007 keeps a complete short kana choice ahead of a group of cross-language guesses. */
+    @Test fun shortKanaSurvivesLeadingCrossLanguageChoices() {
+        val own = Candidates.japanese(listOf(seg("し", "子", "死", "氏")))
+        val conversions = listOf("式", "視", "時").map { Candidates.Japanese(it, "し", cross = true, leads = true) }
+        assertEquals(listOf("子", "し", "式"), Candidates.japaneseWithCross(own, conversions, "し").take(3).map { it.text })
+    }
+
+    /** T09-R01 keeps complete locked readings, even when the trailing romaji is reinterpreted. */
+    @Test fun japaneseBackspaceOnlyReleasesTheEditedChoice() {
+        val chosen = listOf(seg("きょ", "キョ", pinned = true), seg("う", "う"), seg("かい", "回", pinned = true), seg("n", "n"))
+        val first = Mozc.Span("きょ", "キョ")
+        assertEquals(listOf(first, Mozc.Span("う"), Mozc.Span("かい", "回"), Mozc.Span("に")),
+            Candidates.extend(chosen, "きょうかいに"))
+        assertEquals(listOf(first, Mozc.Span("うか")), Candidates.extend(chosen, "きょうか"))
+        assertNull(Candidates.extend(chosen, "き"))
+        assertNull(Candidates.extend(chosen, "あした"))
     }
 
     @Test
