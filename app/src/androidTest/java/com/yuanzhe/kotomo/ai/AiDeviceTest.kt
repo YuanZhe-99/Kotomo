@@ -79,19 +79,20 @@ class AiDeviceTest {
                 device.waitForIdle()
                 if (capture) {
                     // A completed answer scrolls into view. The title also scrolls in short windows.
-                    val pane = device.findObject(By.scrollable(true).pkg(context.packageName))?.visibleBounds
-                    if (pane != null) {
-                        repeat(3) { device.swipe(pane.centerX(), pane.top + pane.height() / 5, pane.centerX(), pane.bottom - pane.height() / 5, 15) }
-                        device.waitForIdle()
-                    }
+                    // The scroll node is replaced when swapping the two Compose pages. Use the
+                    // center of the current viewport to avoid holding that node across frames.
+                    check(device.currentPackageName == context.packageName)
+                    val x = device.displayWidth / 2
+                    val top = device.displayHeight / 4
+                    val bottom = device.displayHeight * 7 / 10
+                    repeat(3) { device.swipe(x, top, x, bottom, 15) }
+                    device.waitForIdle()
                     check(device.wait(Until.hasObject(By.text(title)), wait)) { "AI title missing after scrolling to the source" }
                     val page = if (explain) "explain" else "write"
                     captureExample(page)
                     if (args.getString("captureEnd") == "true") {
-                        if (pane != null) {
-                            repeat(3) { device.swipe(pane.centerX(), pane.bottom - pane.height() / 5, pane.centerX(), pane.top + pane.height() / 5, 15) }
-                            device.waitForIdle()
-                        }
+                        repeat(3) { device.swipe(x, bottom, x, top, 15) }
+                        device.waitForIdle()
                         val action = if (explain) R.string.ai_explain_copy else R.string.ai_replace_original
                         scenario.onActivity { title = it.getString(action) }
                         check(device.wait(Until.hasObject(By.text(title)), wait)) { "Transfer button unreachable" }
