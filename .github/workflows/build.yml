@@ -163,7 +163,7 @@ jobs:
       - name: Install Ninja, CMake and the NDK
         run: |
           sudo apt-get install -y ninja-build > /dev/null
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1" "ndk;30.0.16248370" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;4.4.5" "ndk;30.0.16248370" > /dev/null
 
       - uses: actions/cache/restore@v6
         with:
@@ -232,7 +232,7 @@ jobs:
 
       # The Rime data staging runs the SDK's CMake before the native build would install it.
       - name: Install CMake and the NDK
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1" "ndk;30.0.16248370" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;4.4.5" "ndk;30.0.16248370" > /dev/null
 
       # The English dictionary and emoji tasks read the pinned sources in .deps/.
       - uses: actions/cache/restore@v6

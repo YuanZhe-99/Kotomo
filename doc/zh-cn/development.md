@@ -5,7 +5,7 @@ Kotomo 支持在 **Linux**、**macOS** 与 **Windows（配合 WSL2）** 开发�
 ## 环境要求
 
 - **JDK 21 及以上**：供 `CheckDocs.java`、Java 词库与词典编译管线、Gradle 以及 Mozc 的 Bazel 构建使用。构建主机原生目标时请将 `JAVA_HOME` 指向包含 `include/` JNI 头文件的完整 JDK（Android Studio 内置的 JetBrains Runtime 不含 `include/`，原生构建时请指向标准 OpenJDK / Temurin）。
-- **Android SDK 与 NDK**：按 `build-lock.json` 安装 Platform `37.2`、Build-Tools `37.0.0`、NDK `30.0.16248370` 与 CMake `3.22.1`，通过 `ANDROID_HOME` 环境变量（或被忽略的 `local.properties` 中的 `sdk.dir`）定位。Gradle Wrapper（`./gradlew` / `gradlew.bat`）会自动下载并校验 Gradle `9.9.4` 的 SHA-256 哈希。
+- **Android SDK 与 NDK**：按 `build-lock.json` 安装 Platform `37.2`、Build-Tools `37.0.0`、NDK `30.0.16248370` 与 CMake `4.4.5`，通过 `ANDROID_HOME` 环境变量（或被忽略的 `local.properties` 中的 `sdk.dir`）定位。Gradle Wrapper（`./gradlew` / `gradlew.bat`）会自动下载并校验 Gradle `9.9.4` 的 SHA-256 哈希。
 - **主机 C++ 与数据构建工具**：CMake、Ninja、C++17/C++20 编译器（`gcc` 或 `clang`）、Python 3、`rsync`、`curl`、`tar` 与 `sha256sum`（在 Linux/macOS 上直接安装，Windows 上在 WSL2 Linux 中运行）。
   - **Mozc Android 交叉编译说明**：`scripts/build-mozc.sh` 会自动将锁定的 Bazelisk（`v1.31.0`）与 Android NDK r29 下载到 `build/mozc/` 工作目录，不会污染系统环境。由于上游 NDK r29 仅分发 `x86_64` Linux 与 macOS 的主机工具链，编译 Android 版 `libkotomo_mozc.so`（`--abi arm64-v8a --abi x86_64`）需在 `x86_64` Linux 或 macOS 上执行；`--abi host` 主机目标在 `aarch64` Linux（包括 Windows ARM64 WSL2）上也可原生构建。
 - **Android 模拟器与真机**：使用 API 36/37 的 `arm64-v8a` 或 `x86_64`（16 KB 页大小）模拟器镜像验证界面布局与插桩逻辑测试；涉及输入延迟、内存占用与 AICore 硬件能力时必须在实体 Android 设备上实测。

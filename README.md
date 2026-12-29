@@ -90,7 +90,7 @@ build/host/mixed/kotomo_mixed_corpus . --convert "chidai ni kai ni ikou"
 ### Prerequisites
 
 - **JDK 21+** (`JAVA_HOME` pointing to a full JDK with `include/` headers for JNI and Bazel builds).
-- **Android SDK** (API `37.2`, Build-Tools `37.0.0`, NDK `30.0.16248370`, CMake `3.22.1`) via `ANDROID_HOME`.
+- **Android SDK** (API `37.2`, Build-Tools `37.0.0`, NDK `30.0.16248370`, CMake `4.4.5`) via `ANDROID_HOME`.
 - **Host native tools**: CMake, Ninja, a C++17/C++20 compiler, Python 3, `rsync`, and `curl` on Linux, macOS, or Windows (via WSL2 Linux).
   - Android cross-compilation of Mozc (`scripts/build-mozc.sh --abi arm64-v8a --abi x86_64`) requires an `x86_64` Linux or macOS host because upstream Android NDK r29 distributes host toolchains for those platforms only. Without `build/mozc-prebuilt`, Gradle still builds the app for UI and non-Japanese testing unless `KOTOMO_REQUIRE_MOZC=1` is set.
 

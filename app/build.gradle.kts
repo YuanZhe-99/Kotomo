@@ -39,7 +39,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("../core/CMakeLists.txt")
-            version = "3.22.1"
+            version = "4.4.5"
         }
     }
 
@@ -351,7 +351,7 @@ abstract class RimeDataTask : DefaultTask() {
 val rimeData = tasks.register<RimeDataTask>("rimeData") {
     script = rootProject.layout.projectDirectory.file("core/rime/stage-data.cmake")
     cmake = androidComponents.sdkComponents.sdkDirectory.map {
-        it.file("cmake/3.22.1/bin/" + if (System.getProperty("os.name").startsWith("Windows")) "cmake.exe" else "cmake")
+        it.file("cmake/4.4.5/bin/" + if (System.getProperty("os.name").startsWith("Windows")) "cmake.exe" else "cmake")
     }
     root = rootProject.layout.projectDirectory
     prebuilt = rootProject.layout.projectDirectory.dir("build/rime-prebuilt")

@@ -16,7 +16,7 @@
     "minSdk": 26,
     "buildTools": "37.0.0",
     "ndk": "30.0.16248370",
-    "cmake": "3.22.1",
+    "cmake": "4.4.5",
     "bazelisk": {
       "version": "v1.31.0",
       "sha256": {
