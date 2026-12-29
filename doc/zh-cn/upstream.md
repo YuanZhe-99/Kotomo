@@ -53,7 +53,7 @@
 
 | SDK 契约与限制 | Kotomo 集成方案 |
 |---|---|
-| ML Kit GenAI（`genai-proofreading` 与 `genai-rewriting` `1.0.0-beta1`、`genai-prompt` `1.0.0`）经系统 AICore 运行，强制要求调用方处于前台顶层 Activity（从 `InputMethodService` 直接调用会触发 `BACKGROUND_USE_BLOCKED`）且设备未解锁 Bootloader；校对与改写限 256 token 以内（支持英、日，不支持中文），Prompt API 限 4,000 token 以内 | 写作助手与日语词典 `AI Explain` 均在内存中交接至独立任务栈的前台 `AiActivity`（`taskAffinity=""`），超长文本按句号与换行分段（每段 `≤ 400` 字符），中文文本不进入校对与改写 |
+| ML Kit GenAI 要求应用处于前台且设备的 Bootloader 已锁定。校对与改写接口（`1.0.0-beta1`）要求输入少于 256 个 token，未列出中文。[Prompt API](https://developers.google.com/ml-kit/genai/prompt/android/get-started)（`1.0.0`）的输入输出共享上下文窗口，大小取决于模型，通常为 4,000 个 token。`checkStatus()` 只能判断模型是否可用，具体语言的输出质量须另行验证。 | 键盘通过内存将请求交给前台 `AiActivity`。写作助手提供英文与日文，长文尽量按句切分。日语词典的 `AI Explain` 使用 Prompt API，可请求简体中文、繁体中文、英文或日文解释。 |
 | ML Kit `translate`（`17.0.3`，每语种约 30 MB）与 `digital-ink-recognition`（`19.0.0`，每语种约 20 MB：`zh-Hani-CN`、`zh-Hani-TW`、`zh-Hani-HK`、`ja`）可在输入法进程内直接通过 `RemoteModelManager` 管理模型；非英语语种对经英文中转（`中 ↔ 英 ↔ 日`）且中文固定输出简体 | 翻译面板与手写面板均在下载前明确告知模型来自 Google 及体积大小，仅在用户点击**下载**后获取，支持在设置中随时删除，且手写识别仅在允许个性化时传入光标前最多 20 字作为 `RecognitionContext` |
 | ML Kit 官方数据披露页面载明 SDK 会收集自身运行诊断信息（应用包名与版本、配置语种、安装标识符、耗时与输入输出字节长度、错误码，其中 Translate 还会使用 Firebase Remote Config 与 Installations） | 在 `PRIVACY_POLICY.md` 与 `third-party.md` 中完整如实披露；`ai.enabled` 关闭期间（及用户未下载手写模型前）绝不创建对应 ML Kit 客户端 |
 

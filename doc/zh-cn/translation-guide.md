@@ -101,6 +101,7 @@
 | quick-paste strip / verification code | 快捷粘贴条 / 验证码 |
 | writing help / on-device AI | 写作助手 / 设备端 AI |
 | proofreading / rewriting / word explanation | 校对 / 改写 / 词义解析 |
+| IME insets / plain text / formatted preview | 键盘避让区域 / 纯文本 / 排版预览 |
 | physical (hardware) keyboard | 外接实体键盘 |
 | handwriting / stylus handwriting | 手写输入 / 手写笔直写 |
 | voice typing / on-device speech recognition | 语音输入 / 设备端语音识别 |

@@ -17,9 +17,9 @@ Kotomo 的写作助手在支持设备上通过 ML Kit GenAI（Android AICore）�
 ## 键盘与前台界面的交接流程
 
 1. 点击工具栏 **AI** 按钮时，键盘通过 `getExtractedText` 读取焦点输入框：若有选区则取选中文本，无选区且全文不超过 2,000 字时取全文（超过 2,000 字时提示用户先选中片段）。
-2. 自动语言识别：文本含假名（或处于日文模式且无拉丁字母）时设为日文，否则设为英文；纯中文且不含拉丁字母的文本会被直接拒绝，因为 ML Kit 校对与改写接口仅支持英文和日文而不支持中文。用户可在界面内手动切换语言。
+2. 文本含假名，或处于日文模式且不含拉丁字母时，写作助手选择日文。其余文本中，有汉字且没有拉丁字母时会提示暂不支持，其他情况默认英文，包括中英混排。Kotomo 提供英文和日文两种选择。Google 的[校对](https://developers.google.com/ml-kit/genai/proofreading/android)和[改写](https://developers.google.com/ml-kit/genai/rewriting/android)接口都未列出中文。
 3. `AiActivity` 在独立任务栈（`taskAffinity=""`）中打开，关闭或确认替换后直接返回原先正在输入的应用。
-4. 点击**替换**并切回原输入框时，`KotomoService` 会重新核验当前焦点输入框身份（包名、控件 ID 与输入框会话序号）、再次检查敏感框/无痕隐私门禁，并确认目标字符区间仍保留着未经改动的原文。全部核验通过后才执行替换并启用 `AiUndo`；若用户已切换输入框、进入受限输入框或原文本已被宿主应用改动，则改为将建议文本复制到剪贴板并提示用户。
+4. 点击**替换**并切回输入框时，`KotomoService` 会重新检查 AI 开关及输入框是否允许操作。若已受限，既不写入输入框，也不复制到剪贴板。允许操作时，若包名、控件 ID 或目标区间的原文发生变化，会将建议复制到剪贴板并提示。其余情况下，替换成功后启用 `AiUndo`。
 5. 点击候选栏**撤销**仅在当前输入框会话序号与替换区间未被后续编辑改动时恢复原文。
 
 ## 校对与改写操作
@@ -37,6 +37,7 @@ Kotomo 的写作助手在支持设备上通过 ML Kit GenAI（Android AICore）�
 
 - 点击 `AI Explain` 会通过 `AiHandoff.beginExplain` 在内存中传入当前查询词条（辞书原型或选中的活用变形）、激活的假名读音、词性及可选的当前整句组合上下文，并启动前台 `AiActivity`（`AiExplainScreen`）。
 - 用户可在**简体中文**、**繁體中文**、**English** 与 **日本語**之间即时切换解析输出语言（`ExplainLanguage`）。推理通过 `com.google.mlkit:genai-prompt`（`GenAiPrompt`）在本地完成；若 AICore 返回模型尚未下载，界面会等待用户明确点击**下载**。
+- Kotomo 通过[自定义提示](https://developers.google.com/ml-kit/genai/prompt/android)指定 Gemini Nano 的解释语言。输出质量取决于设备上的模型。词汇解释和写作建议均以纯文本显示和复制，模型返回的 Markdown 标记可能直接出现在正文中。
 - 词条、上下文与解析结果均不写日志、不落盘，关闭 `AiActivity` 即刻销毁未确认状态。
 
 ## 离线翻译

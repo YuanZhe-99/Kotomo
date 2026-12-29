@@ -155,7 +155,7 @@ In **Layout and size**, **Keys and gestures**, **Themes** and **Emoji**, type in
   - **AI button** (foreground Gemini Nano via AICore on supported devices): **Proofread** or rewrite (**Rephrase**, **More formal**, **Friendlier**, **Longer**, **Shorter**) selected English or Japanese text.
   - **AI Explain** (inside the Japanese Dictionary panel): Generate word meanings, usage nuances, and examples in Simplified Chinese, Traditional Chinese, English, or Japanese.
   - **Translate tool** (keyboard panel, ML Kit on-device models ~30 MB per language): Translate offline between Chinese, English, and Japanese.
-- Every AI or translation result previews before touching your text; tap **Replace** to apply (with one-tap **Undo** on the candidate bar) or **Copy**.
+- Preview a writing suggestion or translation and tap **Replace** to apply it, or **Copy** to keep it on the clipboard. The candidate bar offers **Undo** after replacement. Word explanations can be copied or regenerated without changing the text you are typing.
 
 ### Backups, Sync, and Diagnostics (`Settings › Backup and sync`, `Settings › Diagnostics`)
 - **Manual & automatic backups**: Export selected modules (**Settings**, **Themes**, **Your dictionary**, **Learned readings**, **Keyboard memory** — never the clipboard) to a `.kbak` archive with optional password encryption, schedule daily/weekly automatic folder backups, preview newer-data warnings before restoring, and use **Undo restore** if needed.

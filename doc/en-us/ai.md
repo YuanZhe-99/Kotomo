@@ -17,9 +17,9 @@ Kotomo's writing help proofreads and rewrites text and explains Japanese diction
 ## The hand-off
 
 1. Tapping the **AI** toolbar button reads the focused editor via `getExtractedText`: the current selection, or the entire field when nothing is selected and its length is at most 2,000 characters (longer fields prompt the user to select a passage first).
-2. Language detection selects Japanese if the text contains kana (or when in Japanese mode without Latin letters) and English otherwise; pure Chinese text without Latin letters is refused because ML Kit's proofreading and rewriting APIs support English and Japanese rather than Chinese. Users can switch between English and Japanese inside the screen.
+2. Writing help selects Japanese for text containing kana or for Japanese mode with no Latin letters. Otherwise it declines Han text with no Latin letters and defaults to English for the rest, including mixed Chinese and Latin text. Kotomo offers English and Japanese. Neither Google's [Proofreading](https://developers.google.com/ml-kit/genai/proofreading/android) nor [Rewriting](https://developers.google.com/ml-kit/genai/rewriting/android) API lists Chinese.
 3. `AiActivity` launches in a dedicated task (`taskAffinity=""`), so closing or confirming returns directly to the host app being typed in.
-4. On **Replace**, once focus returns to the editor, `KotomoService` re-verifies the active field identity (package name, field ID, and field serial), re-checks privacy/sensitive-field eligibility, and confirms that the target character range still holds the exact original text. If all checks pass, it replaces the range and arms `AiUndo`; if the user switched fields, entered a restricted field, or the host editor modified the text meanwhile, Kotomo copies the suggestion to the clipboard instead and notifies the user.
+4. On **Replace**, when focus returns, `KotomoService` checks that AI is still enabled and the editor still permits the operation. A restricted editor receives nothing, including no clipboard copy. In an eligible editor, a changed package, field ID or original text at the target range sends the suggestion to the clipboard with a notice. Otherwise, a successful replacement enables `AiUndo`.
 5. **Undo** restores the original text only while the active field serial and replaced span remain unchanged.
 
 ## Actions
@@ -37,6 +37,7 @@ The Japanese Dictionary view (`FormsPanel` → `Dict`) displays an inline **`AI 
 
 - Tapping `AI Explain` passes the inspected lemma (base dictionary form or active conjugated form), selected kana reading, part of speech, and optional current composition context in memory via `AiHandoff.beginExplain`, opening `AiActivity` (`AiExplainScreen`).
 - Users can switch explanation output among **Simplified Chinese**, **Traditional Chinese**, **English**, and **Japanese** (`ExplainLanguage`). Inference uses `com.google.mlkit:genai-prompt` (`GenAiPrompt`); if AICore reports that the Gemini Nano model needs downloading, inference waits for an explicit tap on **Download**.
+- Gemini Nano receives the requested explanation language in a [custom prompt](https://developers.google.com/ml-kit/genai/prompt/android). Output quality depends on the on-device model. Both explanations and writing suggestions are displayed and copied as plain text, so Markdown markers can appear literally.
 - No headwords, context strings, or explanations are logged or written to disk, and transient state clears as soon as `AiActivity` closes.
 
 ## Translation

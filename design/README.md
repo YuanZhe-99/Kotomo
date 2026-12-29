@@ -1,5 +1,11 @@
 # Kotomo design drafts
 
+Open [Kotomo-AI.html](Kotomo-AI.html) for two interactive foreground screens. Compare writing
+help with Japanese word explanation, or open [writing help](Kotomo-AI.html#write) or
+[word explanation](Kotomo-AI.html#explain) separately. The offline examples use fixed responses.
+See [AI interaction notes](ai.md) for the proposed Chinese flow, output formatting and device checks.
+The [current Android behavior](../doc/en-us/ai.md) is documented separately.
+
 Open [Kotomo-Settings.html](Kotomo-Settings.html) directly for the offline interactive settings,
 keyboard and dictionary designs. On a wide screen choose the phone preview for the grouped home
 page. The preview uses local sample data. Its SVG artwork supplies the Android `art_*` line icons,
