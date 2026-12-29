@@ -152,6 +152,18 @@ class CandidatesTest {
         assertEquals(emptyList<Pair<String, Int>>(), Candidates.mixed(emptyList(), " ", emptyList(), 2))
     }
 
+    /** T09-R01 keeps distinct consumption ranges across raw input and emoji insertion. */
+    @Test fun sameSurfaceCanCommitEitherThePrefixOrTheWhole() {
+        val part = Piece(0, 2, "你", "ni", Lang.CHINESE, Origin.RIME, false)
+        val prefix = SnapshotCandidate("你", Lang.CHINESE, 5, 0, listOf(part))
+        val full = prefix.copy(flags = SnapshotCandidate.FLAG_SENTENCE, pieces = listOf(part.copy(end = 6)))
+        val choices = listOf(full, prefix, prefix)
+        val displayed = Candidates.mixed(choices.map { it.text }, "ni hao", listOf("🙂"), 1, native = choices)
+        assertEquals(listOf(0, Candidates.MIXED_EMOJI, 1, Candidates.MIXED_TYPED), displayed.map { it.second })
+        assertEquals(mapOf(1 to "ni"), Candidates.prefixLabels(Snapshot(2, 0, "ni hao", 6, "", choices.take(2))))
+        assertTrue(Candidates.prefixLabels(Snapshot(3, 0, "ni hao", 6, "", listOf(prefix))).isEmpty())
+    }
+
     @Test
     fun tapsMapIntoTheEnglishEnginesLayout() {
         // The centre of r is (350, 75); a tap at its left edge lands next to e.

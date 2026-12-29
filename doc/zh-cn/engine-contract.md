@@ -94,7 +94,9 @@ Android 应用与原生混合输入协调层使用**契约第 13 版**（`core/m
 
 界面记录当前屏幕上快照的 `(generation, stage)`。新到达的快照仅在 `new.generation > current.generation` 或（`new.generation == current.generation && new.stage > current.stage`）时才允许替换屏幕内容（C++ `Replaces` 与 Kotlin `Snapshot.replaces`），任何旧代号或同代号低阶段的慢速响应一律直接丢弃。
 
-为防止用户点击 Stage-0 候选的瞬间恰好收到 Stage-1 更新导致错位，`select` 与 `commit prefix` 显式携带所点快照的 `(generation, stage, index)`，原生 `Session` 会同时保留当前最新代号的 Stage-0 与 Stage-1 两份候选列表。应用侧 `MixedEngine.commit` 先按对应阶段核对所点词面（若代号已推进则在相同输入串的新快照中安全重定位同词面候选），不匹配时保持原组合串不变并返回拒绝结果，绝不误删未上屏内容。
+展示候选按上屏文字和已消费输入的终点去重。同文整句可合并并显示中日共享标记。同文前缀保留独立操作并标明对应的原始字母。选词沿用整句标记和末片段边界，二进制布局不变。
+
+`select` 和 `commit prefix` 传递所点快照的 `(generation, stage, index)`。原生会话保留当前整句的两阶段候选。只读的 `alternatives` 查询为 `lock` 单独保留片段代号，原有两阶段整句候选仍可点选。新的整句快照会清除片段选择。学习记录变化时同步刷新当前组合串的候选。按住候选期间若快照被替换，手势会取消。`MixedEngine.commit` 拒绝过期或不匹配的点选并保留组合串，避免按同文重定位时误用另一项的消费范围。
 
 ## 协调层背后的三引擎函数表
 

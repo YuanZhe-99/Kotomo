@@ -263,7 +263,11 @@ void Session::AddKeyCorrections(const Options& options, Snapshot* snapshot) cons
   }
   for (Candidate& candidate : corrected) {
     const bool known = std::any_of(snapshot->candidates.begin(), snapshot->candidates.end(),
-                                   [&candidate](const Candidate& c) { return c.text == candidate.text; });
+        [&candidate](const Candidate& c) {
+          if (c.text != candidate.text || ((c.flags ^ candidate.flags) & kSentence)) return false;
+          return (c.flags & kSentence) || (!c.pieces.empty() && !candidate.pieces.empty() &&
+                                         c.pieces.back().end == candidate.pieces.back().end);
+        });
     if (known) continue;
     // By cost, but never first: a correction is a suggestion (PLAN.md §9.7).
     auto at = std::find_if(snapshot->candidates.begin(), snapshot->candidates.end(),
@@ -343,7 +347,7 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
       evidence_ = context_.empty() ? std::array<uint8_t, 3>{} : request.evidence;
       break;
     case Command::kSelect:
-      if (answers_last && last_focus_end_ == 0 && request.shown_stage < 2 &&
+      if (answers_last && request.shown_stage < 2 &&
           has_stage_[request.shown_stage] &&
           request.index < last_stages_[request.shown_stage].size()) {
         const Candidate& chosen = last_stages_[request.shown_stage][request.index];
@@ -370,15 +374,15 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
       break;
     }
     case Command::kLock:
-      if (answers_last && last_focus_end_ != 0 &&
-          (request.index == kAsTyped || request.index < last_.size())) {
+      if (request.shown == focus_generation_ && last_focus_end_ != 0 &&
+          (request.index == kAsTyped || request.index < focused_.size())) {
         Piece lock{.begin = last_focus_begin_, .end = last_focus_end_, .text = {}, .reading = {},
                    .typed = Lang::kEnglish, .origin = Origin::kEnglish, .pinned = false,
                    .locked = true};
         if (request.index == kAsTyped) {
           lock.text = composition_.substr(lock.begin, lock.end - lock.begin);
         } else {
-          const Candidate& chosen = last_[request.index];
+          const Candidate& chosen = focused_[request.index];
           lock.text = chosen.text;
           if (!chosen.pieces.empty()) {
             lock.typed = chosen.pieces.front().typed;
@@ -445,7 +449,7 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
       locks_.clear();
       break;
     case Command::kCommitPrefix:
-      if (answers_last && last_focus_end_ == 0 && request.shown_stage < 2 &&
+      if (answers_last && request.shown_stage < 2 &&
           has_stage_[request.shown_stage] &&
           request.index < last_stages_[request.shown_stage].size()) {
         const Candidate& cand = last_stages_[request.shown_stage][request.index];
@@ -521,7 +525,7 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
       has_stage_[1] = false;
     }
     last_generation_ = empty_snap.generation;
-    last_.clear();
+    focused_.clear();
     last_stages_[0].clear();
     has_stage_[0] = true;
     last_focus_begin_ = 0;
@@ -535,6 +539,8 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
     snapshot = Coordinator(engines_, lexicon_, options, &learned_, collocations_)
                    .Convert(std::string_view(composition_).substr(request.begin, request.end - request.begin),
                             request.generation, {}, trace);
+    // A span choice locks the entire selection. A shorter prefix here would swallow its tail.
+    std::erase_if(snapshot.candidates, [](const Candidate& c) { return !(c.flags & kSentence); });
     for (Candidate& candidate : snapshot.candidates) {
       for (Piece& piece : candidate.pieces) {
         piece.begin = static_cast<uint16_t>(piece.begin + request.begin);
@@ -546,6 +552,11 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
     snapshot.focus_begin = request.begin;
     snapshot.focus_end = request.end;
     snapshot.more = false;  // kRefine converts the composition, not a span
+    focus_generation_ = snapshot.generation;
+    focused_ = snapshot.candidates;
+    last_focus_begin_ = request.begin;
+    last_focus_end_ = request.end;
+    return snapshot;
   } else if (request.command != Command::kRefine && commit.empty() && Letters(composition_) >= kStagedLetters) {
     // Stage 0 of a long composition (PLAN.md §5.5, §9.12 Q12-D T10-Q05): keep 2–3 structurally
     // diverse Japanese paths and 2 Chinese paths so Stage 0 evaluates both pure-language and
@@ -591,7 +602,7 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
     has_stage_[1] = false;
   }
   last_generation_ = snapshot.generation;
-  last_ = snapshot.candidates;
+  focused_.clear();
   if (snapshot.stage < 2) {
     last_stages_[snapshot.stage] = snapshot.candidates;
     has_stage_[snapshot.stage] = true;

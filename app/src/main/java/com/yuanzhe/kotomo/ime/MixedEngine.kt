@@ -38,8 +38,6 @@ internal class MixedEngine {
     private var last: Snapshot? = null
     /** Stage 0 and Stage 1 snapshots for [last]'s generation, for stage-safe selection (T09-C01). */
     private var stages = arrayOfNulls<Snapshot>(2)
-    /** The engine's last answer listed one span's readings, so [last] must be asked for again. */
-    private var spanShown = false
     private var generation = 0L
     /** What the person's history adds to readings: as wanted, and as the open coordinator was told. */
     private var learned: Map<Pair<String, String>, Core.LearnEntry> = emptyMap()
@@ -90,10 +88,12 @@ internal class MixedEngine {
         learnedEntries(adjustments.mapValues { (k, adj) -> Core.LearnEntry(k.first, k.second, adj) })
     }
 
-    /** Sets full learned entries (including recall metadata and flags) and syncs via [Core.learnBatch]. */
-    fun learnedEntries(entries: Map<Pair<String, String>, Core.LearnEntry>) {
+    /** Returns the new whole snapshot when updated history changed the engine generation. */
+    fun learnedEntries(entries: Map<Pair<String, String>, Core.LearnEntry>): Snapshot? {
         learned = entries
+        val previous = last
         tellLearned()
+        return last?.takeUnless { it === previous }
     }
 
     /** Sends all differences since the open coordinator was last told in one `kLearnBatch` JNI call (T15-L01). */
@@ -118,7 +118,6 @@ internal class MixedEngine {
         // When composition is empty, kLearnBatch returns an empty snapshot with zero engine calls.
         record(answer)
         held = answer?.input.orEmpty()
-        spanShown = false
     }
 
     /**
@@ -136,7 +135,6 @@ internal class MixedEngine {
         told = emptyMap()
         last = null
         stages = arrayOfNulls(2)
-        spanShown = false
     }
 
     /**
@@ -167,7 +165,6 @@ internal class MixedEngine {
         context = PrecedingText.EMPTY
         last = null
         stages = arrayOfNulls(2)
-        spanShown = false
         if (c != null) {
             if (wanted != null && options != wanted) {
                 c.options(++generation, wanted)
@@ -186,7 +183,7 @@ internal class MixedEngine {
     fun alternatives(raw: String, touches: List<Pair<Int, Int>?>, wanted: Core.Options, begin: Int, end: Int): Snapshot? {
         type(raw, touches, wanted) ?: return null
         val span = core?.alternatives(++generation, begin, end) ?: return null
-        if (span.focused) spanShown = true else record(span)
+        if (!span.focused) record(span)
         return span.takeIf { it.focused }
     }
 
@@ -227,8 +224,9 @@ internal class MixedEngine {
      * Returns: a snapshot whose [Snapshot.commit] is their text and whose input is the rest,
      * still composed with its locks; one with an empty commit when the boundary does not hold.
      */
-    fun commitPrefix(raw: String, touches: List<Pair<Int, Int>?>, wanted: Core.Options, end: Int, index: Int = 0): Snapshot? {
-        val shown = type(raw, touches, wanted) ?: return null
+    fun commitPrefix(raw: String, touches: List<Pair<Int, Int>?>, wanted: Core.Options, end: Int, index: Int, shown: Snapshot): Snapshot? {
+        val current = type(raw, touches, wanted) ?: return null
+        if (shown.input != raw || current.generation != shown.generation) return current
         return answer(core?.commitPrefix(++generation, shown.generation, index, end, shown.stage))
     }
 
@@ -250,7 +248,6 @@ internal class MixedEngine {
         }
         record(full)
         held = full?.input.orEmpty()
-        spanShown = false
         return full
     }
 
@@ -277,12 +274,11 @@ internal class MixedEngine {
      */
     fun type(raw: String, touches: List<Pair<Int, Int>?>, wanted: Core.Options, before: PrecedingText? = null): Snapshot? {
         val c = core ?: return null
-        if (options != wanted || spanShown) {
+        if (options != wanted) {
             // Sending the options changes nothing else and answers with the whole composition.
             record(c.options(++generation, wanted))
             options = wanted
             if (wanted.incognito) context = PrecedingText.EMPTY
-            spanShown = false
         }
         if (before != null) context(before)
         val current = last
@@ -307,7 +303,7 @@ internal class MixedEngine {
      * complete, was about one span, or there is no coordinator.
      */
     fun refine(): Snapshot? {
-        val shown = last?.takeIf { it.more && !spanShown } ?: return null
+        val shown = last?.takeIf { it.more } ?: return null
         val full = core?.refine(shown.generation) ?: return null
         // Cooperatively cancelled mid-flight (T15-Q01): keep Stage-0 state intact.
         if (full.stage == 1 && full.more && full.candidates.isEmpty()) return null
@@ -327,10 +323,8 @@ internal class MixedEngine {
      * snapshot of [raw] (or null for the best candidate); [expected] the text the person tapped
      * (or null for default commit); [stage] and [shownGeneration] the snapshot identity the tap
      * came from (contract v11).
-     * Notes: on an explicit selection (`expected != null`), tries the requested `(shownGeneration,
-     * stage, index)` first, then safely relocates `expected` inside the current snapshot of [raw].
-     * If neither matches, does NOT clear the engine and returns `rejected = true` so the caller
-     * preserves the unconsumed composition (T09-P04, T09-C01).
+     * Notes: explicit taps require the original generation, stage, index and surface. A different
+     * candidate with the same text may consume a different prefix. Rejection preserves the input.
      */
     fun commit(
         raw: String,
@@ -347,28 +341,13 @@ internal class MixedEngine {
             return if (expected != null) Commit("", null, snapshot, rejected = true) else Commit(raw.trim(), null, null)
         }
         if (expected != null) {
-            val preferred = stage?.takeIf { it in 0..1 && (shownGeneration == null || shownGeneration == snapshot.generation) }
-                ?.let { stages[it]?.takeIf { s -> s.generation == snapshot.generation && s.input == raw } }
-            val exactFromStage = preferred?.let { s ->
-                val i = index ?: 0
-                s.candidates.getOrNull(i)?.takeIf { it.text == expected }?.let { Triple(s.stage, i, it) }
-            }
-            val exactFromCurrent = if (exactFromStage != null) null else {
-                val i = index ?: -1
-                snapshot.candidates.getOrNull(i)?.takeIf { it.text == expected && snapshot.input == raw }
-                    ?.let { Triple(snapshot.stage, i, it) }
-            }
-            val relocated = exactFromStage ?: exactFromCurrent ?: if (snapshot.input == raw) {
-                snapshot.candidates.indexOfFirst { it.text == expected }.takeIf { it >= 0 }
-                    ?.let { Triple(snapshot.stage, it, snapshot.candidates[it]) }
-            } else {
-                null
-            }
-            if (relocated == null) {
+            val shown = stages.getOrNull(stage ?: snapshot.stage)
+            val matched = index?.let { shown?.candidates?.getOrNull(it) }
+            if (shown == null || index == null || matched == null || matched.text != expected || shown.input != raw ||
+                shown.generation != snapshot.generation || (shownGeneration != null && shownGeneration != shown.generation)) {
                 return Commit("", null, snapshot, rejected = true)
             }
-            val (pickStage, pickIndex, matched) = relocated
-            val next = c.select(++generation, snapshot.generation, pickIndex, pickStage)
+            val next = c.select(++generation, shown.generation, index, shown.stage)
             if (next == null || next.commit.isEmpty()) {
                 if (next != null) {
                     record(next)

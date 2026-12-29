@@ -306,6 +306,7 @@ class MixedTypingTest {
             assertEquals(SENTENCE_KEYS, read(scenario))
             enter()
             assertEquals(changed, read(scenario))
+            assertFalse("the restored choice must be committed after undo", composing(scenario))
         }
     }
 

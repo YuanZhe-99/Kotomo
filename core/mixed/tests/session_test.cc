@@ -356,6 +356,18 @@ int main() {
     }
     return true;
   };
+  // T09-R01: looking at another piece must not invalidate the still-visible whole selection.
+  const Snapshot shown_sentence = set("tushuguan book");
+  alternatives(10, 14);
+  const Snapshot returned = session.Handle({.generation = ++generation, .command = Command::kSelect,
+      .shown = shown_sentence.generation, .index = 0});
+  Check(!shown_sentence.candidates.empty() && returned.commit == shown_sentence.candidates[0].text,
+        "T09-whole-after-inspecting-span");
+  set("tushuguan book");
+  const Snapshot only_span = alternatives(10, 14);
+  const Snapshot wrong = session.Handle({.generation = ++generation, .command = Command::kSelect,
+      .shown = only_span.generation, .index = 0});
+  Check(wrong.commit.empty() && wrong.input == "tushuguan book", "T09-span-is-not-whole");
   const Snapshot free_run = set("tushuguan book");
   Check(Place(free_run, "图书馆book") >= 0 && Place(free_run, "図書館本") >= 0, "T09-free");
   Snapshot span = alternatives(10, 14);
@@ -408,6 +420,7 @@ int main() {
   // Partial commit: the first piece goes to the field, the rest stays composed with its lock.
   const int chinese = Place(s, "图书馆book");
   Check(chinese >= 0, "T09-sentence-before-partial-commit");
+  alternatives(0, 9);
   Snapshot partial = session.Handle({.generation = ++generation, .command = Command::kCommitPrefix,
                                      .shown = s.generation, .index = static_cast<uint16_t>(chinese),
                                      .end = 9});
@@ -460,6 +473,36 @@ int main() {
   Check(s.commit == "图书馆" && s.input == "book" && session.composition() == "book",
         "Q7-session-mixed-prefix-skips-delimiter");
   Send(&session, Command::kClear);
+
+  // T09-R01: identical surfaces with different commit ranges must remain independently selectable.
+  {
+    class SameText final : public test::FakeEngines {
+     public:
+      /// Produces one shared prefix/whole spelling and a duplicate whole action.
+      std::vector<ChineseWord> Chinese(std::string_view syllables, size_t limit) override {
+        if (syllables == "ni'hao") return {{"你", false}, {"你", false}};
+        return test::FakeEngines::Chinese(syllables, limit);
+      }
+    } same;
+    Session ranges(same, *lexicon);
+    for (bool whole : {false, true}) {
+      auto first = ranges.Handle({.generation = ++generation, .command = Command::kSet, .text = "ni hao"});
+      int index = -1;
+      int count = 0;
+      for (size_t i = 0; i < first.candidates.size(); ++i) {
+        const auto& word = first.candidates[i];
+        if (word.text != "你") continue;
+        ++count;
+        if (static_cast<bool>(word.flags & kSentence) == whole) index = static_cast<int>(i);
+      }
+      Check(count == 2 && index >= 0, "T09-R01-both-ranges");
+      if (first.more) ranges.Handle({.generation = first.generation, .command = Command::kRefine});
+      const auto chosen = ranges.Handle({.generation = ++generation, .command = Command::kSelect,
+          .shown = first.generation, .index = static_cast<uint16_t>(index)});
+      Check(chosen.commit == "你" && chosen.input == (whole ? "" : "hao"), "T09-R01-exact-range");
+      Check(Send(&ranges, Command::kUndo).input == "ni hao", "T09-R01-undo-range");
+    }
+  }
 
   // Contract v10: kLockText locks an explicit surface and reading on a span, reconverts around it,
   // survives commitPrefix and undo, is cleared by restore, and rejects invalid/partial spans.

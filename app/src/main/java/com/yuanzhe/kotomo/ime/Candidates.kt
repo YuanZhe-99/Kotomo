@@ -244,17 +244,36 @@ internal object Candidates {
      * With [whole] ([emojiWhole]) the best emoji comes after the first [EMOJI_WHOLE] candidates.
      * Inputs: [texts] are the snapshot's candidate texts, best first; [typed] is its composition.
      * Returns: each entry's text with where it comes from: its index in the snapshot,
-     * [MIXED_EMOJI] or [MIXED_TYPED]; no text twice.
+     * [MIXED_EMOJI] or [MIXED_TYPED]. Identical text is distinct only for different consumption ends.
      */
-    fun mixed(texts: List<String>, typed: String, emoji: List<String>, emojiPosition: Int, whole: Boolean = false): List<Pair<String, Int>> {
+    fun mixed(texts: List<String>, typed: String, emoji: List<String>, emojiPosition: Int, whole: Boolean = false,
+              native: List<SnapshotCandidate> = emptyList()): List<Pair<String, Int>> {
         val indexed = texts.withIndex().map { it.value to it.index }
         val at = minOf(emojiPosition, indexed.size)
-        val letters = typed.trim().let { if (it.isEmpty() || it in texts) emptyList() else listOf(it to MIXED_TYPED) }
+        val letters = typed.trim().let { if (it.isEmpty()) emptyList() else listOf(it to MIXED_TYPED) }
         val seen = HashSet<String>()
+        val prefixes = HashSet<Pair<String, Int>>()
         val first = minOf(EMOJI_WHOLE, at)
         val early = if (whole) emoji.take(1) else emptyList()
         return (indexed.take(first) + early.map { it to MIXED_EMOJI } + indexed.subList(first, at) + emoji.map { it to MIXED_EMOJI } + indexed.drop(at) + letters)
-            .filter { seen.add(it.first) }
+            .filter { (text, index) ->
+                val candidate = native.getOrNull(index)
+                val end = candidate?.takeUnless { it.sentence }?.pieces?.lastOrNull()?.end ?: typed.length
+                if (end in 1 until typed.length) prefixes.add(text to end) else seen.add(text)
+            }
+    }
+
+    /** Labels only ambiguous prefix actions with their original input, even when badges are disabled. */
+    fun prefixLabels(snapshot: Snapshot): Map<Int, String> {
+        if (snapshot.candidates.none { !it.sentence }) return emptyMap()
+        val counts = snapshot.candidates.groupingBy { it.text }.eachCount()
+        return buildMap {
+            snapshot.candidates.forEachIndexed { i, choice ->
+                if (choice.sentence || counts[choice.text] == 1 && choice.text != snapshot.input.trim()) return@forEachIndexed
+                val end = choice.pieces.lastOrNull()?.end ?: return@forEachIndexed
+                if (end in 1 until snapshot.input.length) put(i, snapshot.input.take(end))
+            }
+        }
     }
 
     /**

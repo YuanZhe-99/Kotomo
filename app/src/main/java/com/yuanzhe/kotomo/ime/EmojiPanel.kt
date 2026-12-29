@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -553,6 +554,7 @@ fun CandidatesPanel(
     onBack: () -> Unit,
     onLongPick: (Int) -> Unit = {},
     tags: androidx.compose.runtime.State<List<String>>? = null,
+    revision: Long = 0L,
 ) {
     val shownTags = tags?.value.orEmpty()
     val gap = dimensionResource(R.dimen.panel_grid_gap)
@@ -567,7 +569,7 @@ fun CandidatesPanel(
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             candidates.value.forEachIndexed { i, text ->
-                CandidateTile(text, shownTags.getOrNull(i).orEmpty(), i, onPick, onLongPick)
+                key(revision, i, text) { CandidateTile(text, shownTags.getOrNull(i).orEmpty(), i, onPick, onLongPick) }
             }
         }
         CollapsePanelButton(onBack)
@@ -621,6 +623,7 @@ data class SegmentView(
     val shorterLabel: Int = R.string.segment_shorter,
     val longerLabel: Int = R.string.segment_longer,
     val hasForms: Boolean = false,
+    val revision: Long = 0L,
 )
 
 /**
@@ -680,7 +683,7 @@ fun SegmentPanel(
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 v.wholeCandidates.forEachIndexed { i, text ->
-                    CandidateTile(text, v.wholeTags.getOrNull(i).orEmpty(), i, onPick, onLongPick)
+                    key(v.revision, i, text) { CandidateTile(text, v.wholeTags.getOrNull(i).orEmpty(), i, onPick, onLongPick) }
                 }
             }
         } else {

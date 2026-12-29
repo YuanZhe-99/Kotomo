@@ -698,7 +698,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     val now = System.currentTimeMillis()
                     lastLearnedSyncMs = now
                     val entries = learned.learnEntries(now)
-                    engine.post { mixed.learnedEntries(entries) }
+                    syncMixedLearning(entries)
                 }
             }
             // `privacy.learned_encrypted`: the stored value (not the default before the first
@@ -1082,6 +1082,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     onBack = ::showKeyboard,
                     onLongPick = ::showDetails,
                     tags = shownTags,
+                    revision = mixedRevision.longValue,
                 )
             }
         }
@@ -1416,6 +1417,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     }
 
     private val shownCandidates = androidx.compose.runtime.mutableStateOf(emptyList<String>())
+    /** Invalidates pending taps in both candidate grids when a different native snapshot arrives. */
+    private val mixedRevision = androidx.compose.runtime.mutableLongStateOf(0L)
+    private var prefixLabels = emptyMap<Int, String>()
     private val shownTags = androidx.compose.runtime.mutableStateOf(emptyList<String>())
 
     /**
@@ -2592,7 +2596,23 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (!locked && mayPersonalize && lastLearnedSyncMs > 0L && nowMs - lastLearnedSyncMs >= LEARNED_REFRESH_MS) {
             lastLearnedSyncMs = nowMs
             val entries = MixedLearning.get(this).current.learnEntries(nowMs)
-            engine.post { mixed.learnedEntries(entries) }
+            syncMixedLearning(entries)
+        }
+    }
+
+    /** Refreshes a visible remainder when an asynchronous history update invalidates its generation. */
+    private fun syncMixedLearning(entries: Map<Pair<String, String>, Core.LearnEntry>) {
+        val serial = fieldSerial
+        val requested = generation
+        engine.post {
+            val current = mixed.learnedEntries(entries) ?: return@post
+            if (current.input.isEmpty()) return@post
+            main.post {
+                if (serial == fieldSerial && requested == generation && mode == Mode.MIXED && !direct &&
+                    !mixedAwaiting && composing.toString() == current.input) {
+                    suggestMixed(current.input, ++generation, 0)
+                }
+            }
         }
     }
 
@@ -3810,6 +3830,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     ) {
         currentFormsTarget = formsTarget
         mixedSnapshot = snapshot
+        mixedRevision.longValue++
+        candidateBar.selectionRevision = mixedRevision.longValue
+        prefixLabels = snapshot?.let(Candidates::prefixLabels).orEmpty()
         val emoji = emojiFor(raw)
         emojiShown = emoji.toSet()
         val rawEntries = Candidates.drawable(
@@ -3819,6 +3842,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 emoji,
                 Candidates.emojiPosition(settings.mixed.weightEmoji),
                 emojiWhole(raw),
+                snapshot?.candidates.orEmpty(),
             ),
             ::canDraw,
         )
@@ -3927,10 +3951,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         emptyList()
     }
 
-    /** Language badges (`中` / `EN` / `日` / `中日`) matching [mixedIndexes] when `mixed.language_tags` is on. */
-    private fun mixedTags(): List<String> = if (settings.mixed.languageTags) {
+    /** Shows explicit prefix actions before optional language badges. */
+    private fun mixedTags(): List<String> = if (settings.mixed.languageTags || prefixLabels.isNotEmpty()) {
         mixedIndexes.map { i ->
-            if (i >= 0) mixedSnapshot?.candidates?.getOrNull(i)?.let { langBadge(it.target, isSharedZhJa(it)) }.orEmpty() else ""
+            prefixLabels[i] ?: if (i >= 0 && settings.mixed.languageTags) {
+                mixedSnapshot?.candidates?.getOrNull(i)?.let { langBadge(it.target, isSharedZhJa(it)) }.orEmpty()
+            } else ""
         }
     } else {
         emptyList()
@@ -3993,6 +4019,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     repeat(snapshot.input.length) { taps += null }
                     ic.setComposingText(composing, 1)
                     ic.endBatchEdit()
+                    // An immediate StateFlow collector can enqueue the updated learning batch
+                    // inside store.update. Give it the restored generation before publishing it.
+                    mixedHeld = true
+                    mixedLatest = ++generation
+                    takes(mixedLatest, 1)
                     contextTracker.onUndo()
                     // The commit taught nothing after all (only if same field and no clear/restore intervened).
                     mixedLearned?.let { (learnedSerial, savedEpoch, delta) ->
@@ -4002,8 +4033,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                         }
                     }
                     mixedLearned = null
-                    mixedHeld = true
-                    takes(++generation, 1)
                     showMixed(snapshot, snapshot.input, 0, formsTarget)
                 } else if (serial == fieldSerial) {
                     // Nothing to take back: the key deletes as usual.
@@ -4451,8 +4480,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     subtitle = "",
                     groupTitle = "",
                     wholeCandidates = sentences.map { it.first },
-                    wholeTags = if (!showBadges) emptyList() else sentences.map { (text, i) ->
-                        mixedSnapshot?.candidates?.getOrNull(i)?.let { langBadge(it.target, isSharedZhJa(it)) }
+                    revision = mixedRevision.longValue,
+                    wholeTags = sentences.map { (text, i) ->
+                        prefixLabels[i] ?: if (!showBadges) "" else mixedSnapshot?.candidates?.getOrNull(i)?.let { langBadge(it.target, isSharedZhJa(it)) }
                             ?: matchedWords[text]?.let { langBadge(if (it.reading.isEmpty()) Lang.ENGLISH else Lang.JAPANESE, false) }.orEmpty()
                     },
                     shorter = false,
@@ -4832,12 +4862,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun commitMixedPrefix() {
         val first = mixedIndexes.firstOrNull { it >= 0 } ?: 0
-        val baseCand = mixedSnapshot?.candidates?.getOrNull(first)
+        val shown = mixedSnapshot ?: return
+        val baseCand = shown.candidates.getOrNull(first)
         val piece = mixedPieces().getOrNull(mixedFocus ?: return) ?: return
         val serial = fieldSerial
         val incog = mixedOptions().incognito
         mixedFocus = null
-        askMixed({ raw, touches, options -> mixed.commitPrefix(raw, touches, options, piece.end, first) }) { snapshot, raw ->
+        askMixed({ raw, touches, options -> mixed.commitPrefix(raw, touches, options, piece.end, first, shown) }) { snapshot, raw ->
             if (snapshot.commit.isNotEmpty()) {
                 val ic = currentInputConnection ?: return@askMixed null
                 ic.beginBatchEdit() // one edit, as in undoMixed

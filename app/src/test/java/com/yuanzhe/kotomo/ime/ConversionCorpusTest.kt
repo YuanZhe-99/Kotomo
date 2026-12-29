@@ -4,6 +4,7 @@ import com.yuanzhe.kotomo.engine.Core
 import com.yuanzhe.kotomo.engine.English
 import com.yuanzhe.kotomo.engine.Mozc
 import com.yuanzhe.kotomo.engine.Rime
+import com.yuanzhe.kotomo.engine.Snapshot
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -792,14 +793,14 @@ class ConversionCorpusTest {
             var snapshot = checkNotNull(c.clear(++generation))
             for (key in line.input) snapshot = checkNotNull(c.key(++generation, key)) { "no snapshot for a key of ${line.id}" }
             val stage0Shown = if (snapshot.more) {
-                assembleMixed(snapshot.candidates.map { it.text }, snapshot.input, line.input, line.eager)
+                assembleMixed(snapshot, line.input, line.eager)
             } else {
                 null
             }
             if (snapshot.more) snapshot = checkNotNull(c.refine(generation)) { "no later stage for ${line.id}" }
             check(snapshot.generation == generation && snapshot.input == line.input) { "${line.id}: the snapshot answers another request" }
             val rawTexts = snapshot.candidates.map { it.text }
-            val finalShown = assembleMixed(rawTexts, snapshot.input, line.input, line.eager)
+            val finalShown = assembleMixed(snapshot, line.input, line.eager)
             val crossByText = snapshot.candidates.associate { it.text to it.crossLanguage }
             val top1Cross = finalShown.firstOrNull()?.let { crossByText[it] == true } ?: false
             val matchedCand = snapshot.candidates.firstOrNull { it.text in line.expected }
@@ -851,8 +852,10 @@ class ConversionCorpusTest {
         Mode.PC -> EvalLists(emptyList())
     }
 
-    private fun assembleMixed(texts: List<String>, snapshotInput: String, rawInput: String, eager: Boolean): List<String> =
-        Candidates.mixed(texts, snapshotInput, Candidates.emoji(emoji, rawInput), Candidates.emojiPosition(MIXED_EMOJI_WEIGHT), eager && Candidates.emojiWhole(emoji, rawInput)).map { it.first }
+    /** Preserves distinct consumption ranges when inserting emoji and the typed input. */
+    private fun assembleMixed(snapshot: Snapshot, rawInput: String, eager: Boolean): List<String> =
+        Candidates.mixed(snapshot.candidates.map { it.text }, snapshot.input, Candidates.emoji(emoji, rawInput),
+            Candidates.emojiPosition(MIXED_EMOJI_WEIGHT), eager && Candidates.emojiWhole(emoji, rawInput), snapshot.candidates).map { it.first }
 
     private fun useRules(rules: Set<FuzzyRule>, double: DoublePinyin? = null, correction: Boolean = true) {
         if (rules == rimeRules && double == rimeDouble && correction == rimeCorrection) return

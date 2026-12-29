@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <optional>
 #include <unordered_map>
 
@@ -357,7 +358,7 @@ void OriginalLanguageFirst(std::vector<PoolEntry>* pool, int32_t max_gap) {
   }
 }
 
-/// Merges internal pool entries into display candidates by identical surface text, preserving
+/// Merges only identical actions (surface and consumed end), preserving
 /// `kSharedZhJa` when Chinese and Japanese whole sentences share the same surface and retaining
 /// the winning entry's segmentation metadata.
 void DisplayMerge(const std::vector<PoolEntry>& pool, size_t limit,
@@ -365,9 +366,14 @@ void DisplayMerge(const std::vector<PoolEntry>& pool, size_t limit,
                   bool* cut) {
   out_cands->clear();
   if (out_feats != nullptr) out_feats->clear();
-  std::unordered_map<std::string, size_t> seen;
+  // Zero denotes a whole-input action. Prefix ends are positive original byte offsets.
+  std::map<std::pair<std::string_view, uint16_t>, size_t> seen;
   for (const PoolEntry& entry : pool) {
-    const auto existing = seen.find(entry.cand.text);
+    const Candidate& candidate = entry.cand;
+    const uint16_t end = (candidate.flags & kSentence) || candidate.pieces.empty()
+                             ? 0 : candidate.pieces.back().end;
+    const std::pair<std::string_view, uint16_t> action{candidate.text, end};
+    const auto existing = seen.find(action);
     if (existing != seen.end()) {
       Candidate& kept = (*out_cands)[existing->second];
       if ((kept.flags & kSentence) && (entry.cand.flags & kSentence) &&
@@ -381,7 +387,7 @@ void DisplayMerge(const std::vector<PoolEntry>& pool, size_t limit,
       if (cut != nullptr) *cut = true;
       continue;
     }
-    seen.emplace(entry.cand.text, out_cands->size());
+    seen.emplace(action, out_cands->size());
     out_cands->push_back(entry.cand);
     if (out_feats != nullptr) out_feats->push_back(entry.feat);
   }

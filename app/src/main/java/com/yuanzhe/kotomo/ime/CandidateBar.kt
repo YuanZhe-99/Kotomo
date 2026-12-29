@@ -145,6 +145,12 @@ open class CandidateBar(
     private val slotsBefore get() = if (autofillWaiting) 1 else 0
 
     private var candidates = emptyList<String>()
+    /** Cancels an in-flight tap when refinement changes the action behind unchanged text. */
+    internal var selectionRevision: Long = 0
+        set(value) {
+            if (value != field) cancelTouch()
+            field = value
+        }
     /** A short note drawn after a candidate (a Japanese reading), by index; "" or missing for none. */
     private var notes = emptyList<String>()
     /** A short language badge drawn beside a Mixed candidate (`中` / `EN` / `日`), by index. */
@@ -255,6 +261,7 @@ open class CandidateBar(
 
     /** Restores the existing candidates and Space selection after a purely visual theme change. */
     internal fun restoreFrom(previous: CandidateBar) {
+        selectionRevision = previous.selectionRevision
         search = previous.search
         show(previous.candidates, 0, previous.notes, previous.tags)
         chosen = previous.chosen

@@ -121,6 +121,9 @@ class CandidateBarTest {
             bar.show(listOf("一"), 0)
             touch(bar, firstX) { bar.show(listOf("二"), 0) }
             assertTrue(picked.isEmpty())
+            // T09-R01: refinement can change the consumed range without changing a label.
+            touch(bar, firstX) { bar.selectionRevision++ }
+            assertTrue(picked.isEmpty())
             touch(bar, firstX) { bar.show(listOf("二", "三"), 0) }
             assertEquals(listOf(0), picked)
         }

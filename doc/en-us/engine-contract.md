@@ -94,7 +94,9 @@ Regional ranking operates on the displayed Chinese and Mixed lists with the orig
 
 The UI tracks the `(generation, stage)` pair currently rendered. A newly arrived snapshot replaces the active view if and only if `new.generation > current.generation` or (`new.generation == current.generation && new.stage > current.stage`) (`Replaces` in C++, `Snapshot.replaces` in Kotlin). Outdated responses are discarded immediately.
 
-Because Stage 1 may arrive right as the user taps a Stage-0 pill, `select` and `commit prefix` transmit the tapped snapshot's exact `(generation, stage, index)`, and the native session retains both Stage-0 and Stage-1 candidate vectors for the latest generation. `MixedEngine.commit` verifies the tapped surface against that stage first (falling back to safe surface relocation within the same input), rejecting stale mismatches cleanly without wiping the composition.
+Display identity consists of the committed text and the end of the consumed input. Two identical whole sentences share a slot and can share the Chinese/Japanese badge. A prefix with the same text keeps its own action and shows the letters it consumes. Selection uses the existing sentence flag and last piece boundary, so the binary layout is unchanged.
+
+`select` and `commit prefix` transmit the tapped snapshot’s `(generation, stage, index)`. The session retains both stages of the current whole composition. A read-only `alternatives` query keeps its own generation for `lock` and leaves both whole stages selectable. A new whole snapshot clears the focused selection. Learning updates refresh the displayed composition. A change of snapshot during a press cancels the gesture. `MixedEngine.commit` rejects a stale or mismatched selection without changing the composition. Matching by text alone cannot substitute a different selection range.
 
 ## The engines behind the coordinator
 

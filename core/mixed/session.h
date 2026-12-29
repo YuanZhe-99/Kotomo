@@ -36,10 +36,9 @@ class Session {
 
   /// Applies one request and converts the composition it leaves.
   /// Returns: the snapshot for the request's generation (stage 0). A key that is not a letter, a
-  ///   space or an apostrophe, a key beyond kMaxInput and a selection that names another
-  ///   snapshot than the last one or a candidate it does not have change nothing: the snapshot
-  ///   then shows the composition as it was. A selection that holds sets `commit` to the
-  ///   candidate's text and empties the composition.
+  ///   space or an apostrophe, a key beyond kMaxInput and an invalid selection leave the
+  ///   composition intact. A valid selection in either retained stage commits the chosen
+  ///   candidate's text and consumes its input range. A span query has an independent generation.
   ///   kAlternatives answers with the readings of one span (`focus_begin`, `focus_end`) and
   ///   changes nothing; kLock fixes that span to one of them (or to its letters) and converts
   ///   the rest around it; kLockText fixes a span to an explicit surface and optional reading;
@@ -109,8 +108,9 @@ class Session {
   /// delimiters that then lead it.
   void DropPrefix(size_t bytes);
 
-  uint64_t last_generation_ = 0;         // of the last snapshot returned
-  std::vector<Candidate> last_;          // its candidates, for kLock
+  uint64_t last_generation_ = 0;         // of the latest whole composition
+  uint64_t focus_generation_ = 0;        // read-only span queries leave whole selections intact
+  std::vector<Candidate> focused_;       // latest alternatives, for kLock only
   std::vector<Candidate> last_stages_[2];  // stage 0 and stage 1 candidates of `last_generation_`
   bool has_stage_[2] = {false, false};
   uint16_t last_focus_begin_ = 0, last_focus_end_ = 0;  // its span when it answered kAlternatives
