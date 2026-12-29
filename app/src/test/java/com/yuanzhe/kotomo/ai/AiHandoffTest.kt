@@ -130,14 +130,14 @@ class AiHandoffTest {
     fun buildsWordExplainPromptForEveryLanguage() {
         val cn = buildExplainPrompt(explain.copy(app = "test.private.app"))
         assertFalse(cn.contains("test.private.app"))
-        assertTrue(cn.contains("Simplified Chinese"))
+        assertTrue(cn.contains("简体中文"))
         assertTrue(cn.contains("紹介"))
         assertTrue(cn.contains("しょうかい"))
         assertTrue(cn.contains("友達を紹介する"))
 
         val tw = buildExplainPrompt(explain.copy(outputLanguage = ExplainLanguage.ZH_TW, context = ""))
-        assertTrue(tw.contains("Traditional Chinese"))
-        assertFalse(tw.contains("Sentence context:"))
+        assertTrue(tw.contains("繁體中文"))
+        assertFalse(tw.contains("原句："))
 
         val en = buildExplainPrompt(explain.copy(outputLanguage = ExplainLanguage.ENGLISH))
         assertTrue(en.contains("English"))

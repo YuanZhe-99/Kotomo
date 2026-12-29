@@ -129,7 +129,7 @@ private fun restoreSpacing(source: String, lines: List<String>): String? {
 // Preserve complete tokens (including sign, time, decimal separator and URL query), in order.
 private const val HAN_DIGITS = "零〇一二三四五六七八九十百千万萬两兩廿"
 private val url = Regex("""(?i)(?:[a-z]{2,12}://|www\.)[^\s<>`，。！？；、（）「」]+""")
-private val protectedToken = Regex(
+internal val protectedToken = Regex(
     url.pattern + "|" +
         """[a-z0-9._%+-]{1,64}@[a-z0-9.-]+|[+\-−]?\p{Nd}++(?:[.,:/\-]\p{Nd}++)*+[%％]?|""" +
         """(?:周|週|星期)[一二三四五六日天]|(?<![$HAN_DIGITS])[$HAN_DIGITS]++(?=[年月日号號点點時时分秒週周岁歲元])|""" +

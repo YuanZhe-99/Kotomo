@@ -54,9 +54,12 @@ class GenAiTest {
                 assertThrows(IllegalArgumentException::class.java) { buildWritingPrompt(AiAction.PROOFREAD, source, language) }
                 continue
             }
-            val prompts = AiAction.entries.map { buildWritingPrompt(it, source, language) }
+            val passage = ChinesePassage(source)
+            val prompts = AiAction.entries.map { buildWritingPrompt(it, passage.masked, language) }
             assertEquals(6, prompts.distinct().size)
-            assertTrue(prompts.all { it.endsWith(source) && "<body>" in it && "</body>" in it })
+            assertTrue(prompts.all { passage.masked in it && "<body>" in it && "</body>" in it })
+            assertEquals(source, passage.restore(passage.masked))
+            assertFalse(prompts.any { "10:20" in it || "李明\r\n不要" in it || "example.org" in it })
             val script = if (language == AiLanguage.ZH_CN) "简体中文" else "繁體中文"
             assertTrue(prompts.all { script in it })
         }
@@ -73,8 +76,27 @@ class GenAiTest {
             assertEquals(2, prompt.lines().count { it.startsWith("> ") })
             val general = buildExplainPrompt(request.copy(context = "  "))
             assertFalse(request.context in general)
-            assertFalse(prompt.lines()[1] == general.lines()[1])
+            assertFalse(prompt.lines().first { it.startsWith("## ") } == general.lines().first { it.startsWith("## ") })
         }
+    }
+
+    /** T18 restores only an ordered, complete set of literal markers, including literal bracketed names. */
+    @Test fun protectLiteralsBeforeChineseWriting() {
+        val source = "明天下午3点不能参加 API 会议，麻烦告诉小林。"
+        val edited = ChinesePassage(source)
+        assertEquals("明天下午[A]点[B]参加 [C] 会议，麻烦告诉小林。", edited.masked)
+        assertEquals("请告知小林，明天下午3点不能参加 API 会议。", edited.restore("请告知小林，明天下午[A]点[B]参加 [C] 会议。"))
+        for (bad in listOf("[A][C]", "[B][A][C]", "[A][B][B][C]", "[A][B][C][D]", "[A]3[B]")) assertNull(edited.restore(bad))
+        val brackets = "[B] 与 [A]，请保留 `x = 12`，网址 https://example.org/123。" + "不行，".repeat(30)
+        val protected = ChinesePassage(brackets)
+        assertEquals(brackets, protected.restore(protected.masked))
+    }
+
+    /** T18 permits a quoted Japanese term in Chinese while rejecting an untranslated Japanese sentence. */
+    @Test fun allowJapaneseHeadwordInTranslationOnly() {
+        val answer = "## 常用义\n枝叶间的阳光。\n## 用法\n描写树林。\n## 例句\n> 木漏れ日が差す。\n> 树间洒下了木漏れ日。"
+        assertEquals(answer, promptAnswer(answer, FinishReason.STOP, null, AiLanguage.ZH_CN, "木漏れ日"))
+        assertNull(promptAnswer(answer.replace("树间洒下了木漏れ日。", "木漏れ日が差す。"), FinishReason.STOP, null, AiLanguage.ZH_CN, "木漏れ日"))
     }
 
     /** Checks exact-fit, expansion, invalid model counts and overflow without a fixed device limit. */

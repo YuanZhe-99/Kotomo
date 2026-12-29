@@ -36,6 +36,8 @@ The dedicated English and Japanese APIs take fewer than 256 input tokens per cal
 
 The source stays literal. Suggestions and explanations use native text for headings, paragraphs, emphasis, lists, quotes and inline code. Unclosed markers remain visible. The display does not execute HTML, fetch images or open links. **Show text** reveals the exact writing suggestion used for copying and replacement, including markup that belongs to the source. Switching suggestions changes both the preview and the text to transfer. Unchanged text, incomplete responses and suggestions that cannot be separated reliably from commentary are ineligible for replacement. Check names, numbers and meaning before confirming.
 
+Before a Chinese edit, Kotomo substitutes ordered markers for numbers, URLs, foreign words, quoted text and common negations. A short example shows the model how to return one complete passage. Kotomo restores the protected text locally only when every marker is present once and in order. An explanation can cite the Japanese headword in its translation without changing the requested explanation language.
+
 Switching languages or actions, stopping generation or leaving the screen cancels the active request. A late result cannot replace the next one. A copy is an explicit transfer to the Android clipboard and is subject to [clipboard history settings](clipboard.md).
 
 ## Word explanation

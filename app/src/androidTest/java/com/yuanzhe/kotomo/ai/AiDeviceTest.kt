@@ -25,6 +25,7 @@ import com.yuanzhe.kotomo.ime.Tool
 import com.yuanzhe.kotomo.settings.KotomoTheme
 import com.yuanzhe.kotomo.settings.MainActivity
 import com.yuanzhe.kotomo.settings.SettingsStore
+import com.google.mlkit.genai.common.GenAiException
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.filterNotNull
@@ -224,7 +225,9 @@ class AiDeviceTest {
                             report(name, if (ok) "PASS" else "INVALID")
                             if (!ok) failures += name
                         } catch (e: Exception) {
-                            report(name, (e as? AiException)?.failure?.name ?: e.javaClass.simpleName)
+                            val code = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<GenAiException>().firstOrNull()?.errorCode
+                            val stage = (e as? AiException)?.failure?.name ?: e.javaClass.simpleName
+                            report(name, "$stage sdk=$code cause=${e.cause?.javaClass?.simpleName}")
                             failures += name
                         }
                     }
