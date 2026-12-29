@@ -90,6 +90,8 @@ Each snapshot encodes pending commit text, the current composition and cursor, o
 
 ## Stale updates
 
+Regional ranking operates on the displayed Chinese and Mixed lists with the original engine indexes attached. OpenCC phrase outputs have priority within the first eight slots. Hong Kong output also considers two-to-six-character Han names that CLDR lists identically for Hong Kong and Cantonese, with a different Traditional Chinese name and no matching Traditional keyword. The first suggestion is protected from this supplemental signal. The keyboard loads the sorted index on the engine thread. No regional rule invents a candidate or promotes an emoji or literal input.
+
 The UI tracks the `(generation, stage)` pair currently rendered. A newly arrived snapshot replaces the active view if and only if `new.generation > current.generation` or (`new.generation == current.generation && new.stage > current.stage`) (`Replaces` in C++, `Snapshot.replaces` in Kotlin). Outdated responses are discarded immediately.
 
 Because Stage 1 may arrive right as the user taps a Stage-0 pill, `select` and `commit prefix` transmit the tapped snapshot's exact `(generation, stage, index)`, and the native session retains both Stage-0 and Stage-1 candidate vectors for the latest generation. `MixedEngine.commit` verifies the tapped surface against that stage first (falling back to safe surface relocation within the same input), rejecting stale mismatches cleanly without wiping the composition.

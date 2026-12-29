@@ -90,6 +90,8 @@ Android 应用与原生混合输入协调层使用**契约第 13 版**（`core/m
 
 ## 过期更新丢弃规则
 
+中文和混合模式在展示列表中按地区习惯排序，保留原引擎索引。前八项中的 OpenCC 地区词优先。香港繁体还参考 CLDR 的短名称，要求香港繁体与粤语的两至六字汉字名称一致，通用繁体的名称不同且其关键词中不含该词。这项辅助信号保留原首选。输入法在引擎线程加载已排序的索引。地区规则只调整已有引擎候选，原始字母和 Emoji 不参与提升。
+
 界面记录当前屏幕上快照的 `(generation, stage)`。新到达的快照仅在 `new.generation > current.generation` 或（`new.generation == current.generation && new.stage > current.stage`）时才允许替换屏幕内容（C++ `Replaces` 与 Kotlin `Snapshot.replaces`），任何旧代号或同代号低阶段的慢速响应一律直接丢弃。
 
 为防止用户点击 Stage-0 候选的瞬间恰好收到 Stage-1 更新导致错位，`select` 与 `commit prefix` 显式携带所点快照的 `(generation, stage, index)`，原生 `Session` 会同时保留当前最新代号的 Stage-0 与 Stage-1 两份候选列表。应用侧 `MixedEngine.commit` 先按对应阶段核对所点词面（若代号已推进则在相同输入串的新快照中安全重定位同词面候选），不匹配时保持原组合串不变并返回拒绝结果，绝不误删未上屏内容。

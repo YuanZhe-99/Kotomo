@@ -254,6 +254,7 @@ public final class EmojiData {
             }
         }
         write(out);
+        writeHongKongNames(out.resolveSibling("regional-hk.txt"), cldr.get("zh-Hant"));
         System.out.println("emoji: " + emoji.size() + " base emoji, "
                 + emoji.stream().mapToInt(x -> x.variants().size()).sum() + " tone variants, "
                 + keys.size() + " keys; " + missing + " emoji without annotations, "
@@ -305,6 +306,27 @@ public final class EmojiData {
 
     /** The keywords ("default") and names ("tts") of one emoji in one locale. */
     private record Annotation(List<String> keywords, List<String> names) {}
+
+    /** Collects distinctive Hong Kong short names independently corroborated by Cantonese CLDR. */
+    private static void writeHongKongNames(Path target, Map<String, Annotation> traditional) throws IOException {
+        Map<String, Annotation> hongKong = new HashMap<>(), cantonese = new HashMap<>();
+        readAnnotations(DEPS.resolve("cldr/annotations-zh-Hant-HK.json"), hongKong);
+        readAnnotations(DEPS.resolve("cldr/annotations-yue.json"), cantonese);
+        var shortName = java.util.regex.Pattern.compile("\\p{IsHan}{2,6}");
+        var words = new java.util.TreeSet<String>();
+        hongKong.forEach((symbol, local) -> {
+            var common = traditional.get(symbol);
+            var yue = cantonese.get(symbol);
+            if (common == null || common.names().isEmpty() || yue == null) return;
+            for (String word : local.names()) {
+                if (shortName.matcher(word).matches() && yue.names().contains(word)
+                        && !common.names().contains(word) && !common.keywords().contains(word)) words.add(word);
+            }
+        });
+        if (words.isEmpty()) throw new IOException("CLDR regional names missing");
+        Files.writeString(target, String.join("\n", words) + "\n");
+        System.out.println("regional: " + words.size() + " Hong Kong short names");
+    }
 
     /**
      * Reads one cldr-json annotations file into map, keyed by the emoji sequence; a later file

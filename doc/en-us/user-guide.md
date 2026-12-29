@@ -94,7 +94,7 @@ Long-pressing a Japanese word or conjugable sentence in Japanese or Mixed mode o
 ## 4. Chinese, Japanese, and English Typing Features
 
 ### Chinese Tools (`Settings › Chinese`)
-- **Scripts & regional vocabulary**: Switch output among **Simplified**, **Traditional** (OpenCC standard), **Traditional (Taiwan)**, and **Traditional (Hong Kong)** (promoting regional terms such as `滑鼠` and `資訊`). You can also switch scripts per app from the **More** panel.
+- Choose **Simplified**, **Traditional**, **Traditional (Taiwan)** or **Traditional (Hong Kong)**. Taiwan vocabulary such as `滑鼠` and `資訊` and Hong Kong words such as `的士` appear earlier when the engine offers them. Use **More** to choose a script for one app.
 - **Double pinyin & 9-key**: Choose full pinyin or **Microsoft**, **Sogou**, **Xiaohe**, or **Ziranma** double pinyin, or enable the **9-key** keypad layout.
 - **Fuzzy pinyin & key correction**: Toggle 11 independent, non-chaining fuzzy-pinyin pairs (`z/zh`, `c/ch`, `s/sh`, `n/l`, `f/h`, `l/r`, `an/ang`, `en/eng`, `in/ing`, `ian/iang`, `uan/uang`) and QWERTY neighbouring-key correction (`nohao` → `你好`). Schema redeployment runs in a background `:deploy` process so typing never pauses.
 - **`v` quick input**: Type `v` at the start of a Chinese composition for dates (`vrq`), times (`vsj`), weekdays (`vxq`), Chinese numerals and formal currency (`v1234` → `一千二百三十四` / `壹仟贰佰叁拾肆`), arithmetic (`v1+2*3` → `7`), Unicode hex (`vu4e2d`), or your own `key=text` shortcuts.

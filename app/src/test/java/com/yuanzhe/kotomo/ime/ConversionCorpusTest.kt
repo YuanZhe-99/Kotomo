@@ -639,6 +639,7 @@ class ConversionCorpusTest {
     private var generation = 0L
     private lateinit var emoji: EmojiIndex
     private lateinit var rimeShared: File
+    private lateinit var hongKongNames: Set<String>
     private lateinit var tmp: File
     private var rimeRules = emptySet<FuzzyRule>()
     private var rimeDouble: DoublePinyin? = null
@@ -730,6 +731,7 @@ class ConversionCorpusTest {
     private fun open(root: File, tmp: File) {
         val build = root.resolve("build")
         rimeShared = build.resolve("rime-prebuilt")
+        hongKongNames = build.resolve("emoji/${Regional.HK_NAMES}").readLines().toSet()
         val rimeUser = tmp.resolve("rime").apply { mkdirs() }
         check(Rime.initialize(rimeShared.path, rimeUser.path)) { "librime did not open on build/rime-prebuilt" }
         Rime.setOption("zh_hans", true)
@@ -770,6 +772,7 @@ class ConversionCorpusTest {
             val shown = Regional.promote(
                 Candidates.chinese(texts, Rime.getInput(), Candidates.emoji(emoji, Rime.getComposition()), Candidates.emojiPosition(MIXED_EMOJI_WEIGHT), line.eager && Candidates.emojiWhole(emoji, Rime.getComposition())),
                 regional,
+                if (line.script == "hong_kong") hongKongNames else emptySet(),
             ) { it >= 0 }.map { it.first }
             Rime.clear()
             EvalLists(finalShown = shown, rawShown = texts, poolShown = texts)

@@ -282,6 +282,7 @@
     <string name="use_rime_data">拼音方案、詞典與語言模型</string>
     <string name="use_mozc_dict">跨語言詞庫中的日文詞條</string>
     <string name="use_unihan">漢字讀音與異體字</string>
+    <string name="use_cldr">Emoji 名稱與香港用語</string>
     <string name="use_cedict">漢語拼音讀音和中英釋義</string>
     <string name="use_wiktextract">選取詞條、讀音和釋義，轉換為可離線查閱的詞典</string>
     <string name="use_shinjitai">日文字形</string>

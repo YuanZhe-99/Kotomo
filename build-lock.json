@@ -178,6 +178,8 @@
         "cldr-annotations-full/annotations/en/annotations.json": "6b6b6e0e5f211bc31cf3fa39f385d80dea6cd19ee19bbc6db9071fce3ae5d360",
         "cldr-annotations-full/annotations/zh/annotations.json": "7d49968f977021fefe6ceea2613e0313de5ea416d8f3c0a8fe3032c9b7f2ebfb",
         "cldr-annotations-full/annotations/zh-Hant/annotations.json": "38d8fc6cf4589cb55d24b0aa8becea2023ab83f3836b4c7a94ec8cacc66123e5",
+        "cldr-annotations-full/annotations/zh-Hant-HK/annotations.json": "04d44c7de6f39cc9c6529b9beef0bb9eae30479d347103bdadfd71b64d118097",
+        "cldr-annotations-full/annotations/yue/annotations.json": "fcb7e2e02fd00c6f1e3dea21a67e3690b09db2b357a742dad8e9eaccc9be7cd1",
         "cldr-annotations-full/annotations/ja/annotations.json": "e42dacabf2eee0aab36c168c995efeaf8add896f8940c5ee86a809d85c2816e7",
         "cldr-annotations-derived-full/annotationsDerived/en/annotations.json": "7aad034f689cb6553f8d7366bfee8c4ea2818c7776907bc5118aab575223dea3",
         "cldr-annotations-derived-full/annotationsDerived/zh/annotations.json": "1b86f6dd0b295e64efddaf6028151b6c5c95616b8c98c15f5727cff2b2429d48",

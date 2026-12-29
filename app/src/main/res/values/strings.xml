@@ -298,6 +298,7 @@
     <string name="use_rime_data">Pinyin schema, dictionary and language model</string>
     <string name="use_mozc_dict">Japanese words for the cross-language dictionary</string>
     <string name="use_unihan">Character readings and variants</string>
+    <string name="use_cldr">Emoji names and Hong Kong vocabulary</string>
     <string name="use_cedict">Pinyin readings and Chinese–English definitions</string>
     <string name="use_wiktextract">Selected words, pronunciations and definitions adapted for offline lookup</string>
     <string name="use_shinjitai">Japanese character forms</string>

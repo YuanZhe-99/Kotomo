@@ -282,6 +282,7 @@
     <string name="use_rime_data">ピンインのスキーマ、辞書、言語モデル</string>
     <string name="use_mozc_dict">言語をまたぐ辞書の日本語の語</string>
     <string name="use_unihan">漢字の読みと異体字</string>
+    <string name="use_cldr">絵文字の名称と香港で使われる語彙</string>
     <string name="use_cedict">中国語のピンインと英語の語義</string>
     <string name="use_wiktextract">見出し語、発音、語義を抽出し、オフライン辞書用に加工</string>
     <string name="use_shinjitai">日本語の字体</string>

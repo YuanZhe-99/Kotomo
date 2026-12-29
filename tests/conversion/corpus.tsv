@@ -178,10 +178,16 @@ T11-005	chinese+script:taiwan		yinbiaoji	印表機	3	§10.3: 印表機, the Taiw
 T11-006	chinese+script:taiwan		jichengche	計程車	3	§10.3: 計程車, the Taiwan word for taxi
 T11-007	chinese+script:taiwan		jieyun	捷運	3	§10.3: 捷運, Taiwan's metro
 T11-008	chinese+script:taiwan		zixun	資訊	3	§10.3: 資訊, the Taiwan word for information
-T11-009	chinese+script:hong_kong		dishi	的士	3	§10.3: 的士, the Hong Kong word for taxi; known gap: OpenCC's HKPhrases does not list it
+T11-009	chinese+script:hong_kong		dishi	的士	3	Hong Kong vocabulary survives literal and emoji insertions
 T11-010	chinese+script:hong_kong		dianyou	電郵	3	§10.3: 電郵, the Hong Kong word for e-mail
 T11-N01	chinese		ruanti	!軟體	3	negative: Simplified output never shows the Taiwan form
 T11-011	chinese+script:taiwan		nihao	你好	1	§10.3: regional words never push an ordinary first word aside when none is among the candidates
+T11-012	chinese+script:hong_kong		dishi	的是	1	Supplemental vocabulary preserves the first choice
+T11-013	chinese		dishi	!的士	3	Simplified output has no Hong Kong boost
+T11-014	chinese+script:traditional		dishi	!的士	3	Standard traditional output has no Hong Kong boost
+T11-015	chinese+script:taiwan		dishi	!的士	3	Taiwan uses its own vocabulary
+T11-016	chinese+script:hong_kong		nihao	你好	1	Ordinary high-frequency word stays first
+T11-017	chinese+script:hong_kong		bashi	巴士	3	Independent regional transport term
 T01-030	chinese+nine		64426	你好	1	9-key layout (PLAN §10.9): keypad digits read as pinyin, 6 mno 4 ghi 2 abc
 T01-031	chinese+nine		94664486	中国	3	9-key: zhong (94664) guo (486)
 T01-032	chinese+nine		96'744	我是	3	9-key: wo (96), the 1 key (') to separate, shi (744)

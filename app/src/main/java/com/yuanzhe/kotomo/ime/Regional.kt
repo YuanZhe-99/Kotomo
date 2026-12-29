@@ -4,16 +4,15 @@ import com.yuanzhe.kotomo.settings.ChineseScript
 import java.io.File
 
 /**
- * Lets Taiwan and Hong Kong words take part in ranking (PLAN §10.3), not only in the output
- * conversion: in those scripts a candidate that is one of the region's words (the words OpenCC's
- * regional phrase tables write, `TWPhrases.txt` and `HKPhrases.txt`, the same files the output
- * conversion uses) moves to the front when it is among the first [WITHIN] candidates.
+ * Ranks existing Taiwan and Hong Kong candidates using OpenCC phrase outputs and supplementary
+ * Hong Kong vocabulary from CLDR. Supplemental evidence never displaces the first suggestion.
  *
  * Notes: pure Kotlin besides [words], which reads a file (engine thread); unit-tested
  * (RegionalTest) and run by the conversion corpus (T11). Words are matched as librime shows them,
  * after its OpenCC filter.
  */
 object Regional {
+    const val HK_NAMES = "regional-hk.txt"
     /** How far down the list a regional word may be and still move to the front. */
     const val WITHIN = 8
 
@@ -40,15 +39,25 @@ object Regional {
         .toSet()
 
     /**
-     * Moves the regional words among the first [WITHIN] of [entries] to the front, keeping their
-     * order and the order of everything else; entries that are not the engine's (a negative
-     * index: the letters as typed, an emoji) never move.
+     * Moves OpenCC phrases in the first [WITHIN] slots first, followed by supplemental names.
+     * Preserves the leading candidate ahead of supplemental names and retains each engine index.
+     * Only the bounded head needs inspection. Entries outside the head stay in place.
      */
-    fun <T> promote(entries: List<Pair<String, T>>, words: Set<String>, isEngine: (T) -> Boolean): List<Pair<String, T>> {
-        if (words.isEmpty()) return entries
-        val head = entries.take(WITHIN)
-        val regional = head.filter { (text, at) -> isEngine(at) && text in words }
-        if (regional.isEmpty()) return entries
-        return regional + entries.filterNot { e -> regional.any { it === e } }
+    fun <T> promote(entries: List<Pair<String, T>>, words: Set<String>, names: Set<String> = emptySet(),
+                    isEngine: (T) -> Boolean): List<Pair<String, T>> {
+        if (entries.size < 2 || (words.isEmpty() && names.isEmpty())) return entries
+        val end = minOf(WITHIN, entries.size)
+        val head = entries.subList(0, end)
+        if (head.none { (text, at) -> isEngine(at) && (text in words || text in names) }) return entries
+        val sorted = head.sortedBy { (text, at) ->
+            when {
+                !isEngine(at) -> 2
+                text in words -> 0
+                text in names -> 1
+                else -> 2
+            }
+        }.toMutableList()
+        if (sorted.first().first !in words) sorted.add(0, sorted.removeAt(sorted.indexOf(entries.first())))
+        return sorted + entries.subList(end, entries.size)
     }
 }

@@ -1020,11 +1020,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 Rime.setOption("zh_hant_tw", script == ChineseScript.TAIWAN)
                 Rime.setOption("zh_hant_hk", script == ChineseScript.HONG_KONG)
             }
-            // The region's words, read once per script from the same OpenCC tables (PLAN §10.3).
+            // Load the bounded ranking indexes off the key path when the output region changes.
             if (script != regionalScript) {
                 regionalScript = script
                 val words = Regional.table(script)?.let { Regional.words(java.io.File(RimeFiles(this).shared, "opencc/$it")) }.orEmpty()
-                main.post { regionalWords = words }
+                val names = if (script == ChineseScript.HONG_KONG) {
+                    assets.open(Regional.HK_NAMES).bufferedReader().useLines { it.toSet() }
+                } else emptySet()
+                main.post { regionalWords = words; regionalNames = names }
             }
         }
     }
@@ -1036,6 +1039,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var regionalScript: ChineseScript? = null
     /** Main thread: the regional words of the Taiwan or Hong Kong script, empty otherwise (PLAN §10.3). */
     private var regionalWords: Set<String> = emptySet()
+    /** Supplemental names for the current region, published with its OpenCC phrase set. */
+    private var regionalNames: Set<String> = emptySet()
 
     /**
      * Changes the Chinese script from the quick panel: for every app, and remembered for the
@@ -3145,7 +3150,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         } else {
             rawEntries
         }
-        val entries = Regional.promote(rerankedEntries, regionalWords) { it >= 0 }
+        val entries = Regional.promote(rerankedEntries, regionalWords, regionalNames) { it >= 0 }
         chineseCandidates = entries.map { it.first } + postCommit
         // Completions and next-word predictions are not librime's: picking one commits it as it is (index −1).
         rimeIndexes = entries.map { it.second } + postCommit.map { -1 }
@@ -3832,7 +3837,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         } else {
             rawEntries
         }
-        val entries = Regional.promote(rerankedEntries, regionalWords) { it >= 0 }
+        val entries = Regional.promote(rerankedEntries, regionalWords, regionalNames) { it >= 0 }
         matchedWords = emptyMap()
         mixedIndexes = entries.map { it.second }
         candidates = entries.map { it.first }

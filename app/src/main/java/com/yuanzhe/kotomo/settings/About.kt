@@ -91,6 +91,10 @@ internal val DATA = listOf(
         "https://github.com/google/mozc/blob/master/src/data/dictionary_oss/README.txt", notes = listOf(R.string.note_build_input),
     ),
     Credit(
+        "Unicode CLDR", "49.1.0", "Unicode License v3", R.string.use_cldr, "https://github.com/unicode-org/cldr-json",
+        "https://www.unicode.org/license.txt", holder = "© Unicode, Inc.", notes = listOf(R.string.note_build_input),
+    ),
+    Credit(
         "Unihan", "Unicode 18.0.0", "Unicode License v3", R.string.use_unihan, "https://www.unicode.org/charts/unihan.html",
         "https://www.unicode.org/license.txt", holder = "© Unicode, Inc.", notes = listOf(R.string.note_build_input),
     ),

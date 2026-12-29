@@ -18,6 +18,17 @@ class RegionalTest {
         assertEquals(listOf("滑鼠", "話術", "花束", "huashu", "花樹"), Regional.promote(list, words) { it >= 0 }.map { it.first })
     }
 
+    /** T11-region validates the primary suggestion, original indexes and synthetic insertions. */
+    @Test fun supplementalNamesKeepTheFirstChoiceAndEngineIndexes() {
+        val list = listOf("的是" to 0, "第十" to 1, "dishi" to -2, "地市" to 2, "🚕" to -1, "的士" to 3)
+        val local = setOf("的士", "dishi", "🚕")
+        assertEquals(listOf(0, 3, 1, -2, 2, -1), Regional.promote(list, emptySet(), local) { it >= 0 }.map { it.second })
+        assertEquals(list, Regional.promote(list, emptySet()) { it >= 0 })
+        val bus = listOf("八十" to 0, "把式" to 1, "巴士" to 2)
+        assertEquals(listOf(0, 2, 1), Regional.promote(bus, words, setOf("巴士")) { it >= 0 }.map { it.second })
+        assertEquals(list, Regional.promote(list, words, setOf("不存在")) { it >= 0 })
+    }
+
     @Test
     fun leavesTheListAloneOtherwise() {
         // Negative: no regional word, one too far down, letters as typed that spell one, no words.

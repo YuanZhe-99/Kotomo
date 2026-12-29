@@ -68,6 +68,24 @@ class FieldTypingTest {
         inMode(Mode.CHINESE) { assertEquals("你好", typeInto(InputType.TYPE_CLASS_TEXT, 0, "nihao", expected = "你好")) }
     }
 
+    /** T11-009 selects the promoted Hong Kong word through the real grid and the original Rime index. */
+    @Test fun hongKongVocabularyCommitsTheDisplayedWord() {
+        val context = instrumentation.targetContext
+        val memory = KeyboardMemory.get(context)
+        val old = memory.current.app(context.packageName)
+        try {
+            memory.update { m -> m.withApp(context.packageName) {
+                it.copy(pinned = Mode.CHINESE, script = com.yuanzhe.kotomo.settings.ChineseScript.HONG_KONG)
+            } }
+            expanded("dishi") { scenario ->
+                pickExpanded("的士")
+                assertEquals("的士", read(scenario))
+            }
+        } finally {
+            memory.update { m -> m.withApp(context.packageName) { old } }
+        }
+    }
+
     /** G3 inspects Chinese and English words offline, then returns to the unmodified composition. */
     @Test
     fun chineseAndEnglishStudyPreserveComposition() {
