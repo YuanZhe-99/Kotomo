@@ -468,7 +468,7 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
   Lattice lattice(input->size());
   if (can_use_cache &&
       CacheKeyMatches(*cache, options_, prev_en, learn_epoch, has_recallable)) {
-    if (cache->raw == input->raw) {
+    if (cache->raw == input->raw && std::ranges::equal(cache->touches, options_.touches)) {
       // Exact cache hit (e.g. Stage-1 `kRefine` immediately following Stage 0): reuse the entire
       // lattice with zero proposer or cross-lexicon calls (T15-Q01).
       lattice = cache->lattice;
@@ -483,6 +483,9 @@ Snapshot Coordinator::Convert(std::string_view composition, uint64_t generation,
              cache->letters[common] == input->letters[common] &&
              cache->hint[common] == input->hint[common] &&
              cache->offset[common] == input->offset[common] &&
+             ((cache->touches.empty() && options_.touches.empty()) ||
+              (cache->touches.size() == cache->raw.size() && options_.touches.size() == input->raw.size() &&
+               cache->touches[cache->offset[common]] == options_.touches[input->offset[common]])) &&
              cache->raw[cache->offset[common]] == input->raw[input->offset[common]]) {
         ++common;
       }
@@ -593,6 +596,7 @@ lattice_ready:
   // Save the freshly built unlocked lattice into the session cache for the next key / kRefine.
   if (can_use_cache && !reused_full) {
     cache->raw = input->raw;
+    cache->touches.assign(options_.touches.begin(), options_.touches.end());
     cache->letters = input->letters;
     cache->offset = input->offset;
     cache->hint = input->hint;

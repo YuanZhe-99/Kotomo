@@ -50,6 +50,17 @@ T02-005	english		hell	hell	1	a correct word is not corrected away
 T02-006	english		Helo	Hello	3	case: a capital stays capital
 T02-007	english	the		first|same|most	5	next-word prediction after "the": nothing typed
 T02-008	english		qxzjvk	qxzjvk	1	gibberish: the typed letters stay first, nothing replaces them
+T02-010	english		hello	hello	1	An exact word stays ahead of completions
+T02-011	english		API	API	1	All-capital initialism preserved
+T02-012	english		Kotomo	Kotomo	1	A product name keeps the original case
+T02-013	english		source_code	source_code	1	Code spelling stays reachable verbatim
+T02-014	english		mail@example.org	mail@example.org	1	Literal email address
+T02-015	english		https://example.org	https://example.org	1	Literal web address
+T02-N10	english		hell	!hello	1	An optional completion never takes over a correct word
+T02-N11	english		Helo	!Hello	1	The capitalized correction remains optional
+T04-API-1	mixed		wo yong API	我用API	3	A delimited capital initialism can remain in a pinyin sentence
+T04-API-2	mixed		nihao API	你好API	3	Different Chinese context keeps the same uppercase token
+T04-API-N	mixed		nihao api	!你好API	1	A lowercase reading is not an explicit initialism
 T02-N01	english		the	!teh	5	a correct word is not "corrected" into a misspelling
 T02-N02	english		hell	!hello	1	a correct word does not lose first place
 T03-001	japanese		watashiwanihonjin	私は日本人	1	§13.2; known gap: the particle は typed wa (PLAN §5.4)

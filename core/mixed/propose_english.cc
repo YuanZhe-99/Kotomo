@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <string>
 #include <vector>
@@ -43,6 +44,7 @@ std::string LastAsciiWord(std::string_view context_text) {
   return std::string(context_text.substr(begin, end - begin));
 }
 
+/// Normalizes a literal word for case-insensitive LatinIME lookup.
 std::string LowerAscii(std::string_view text) {
   std::string out(text);
   for (char& c : out) {
@@ -141,12 +143,39 @@ void ProposeEnglish(const Input& input, Engines& engines, const Options& options
           input.HintsInside(begin, end) == 0 &&
           (begin == 0 || input.hint[begin]) && (end == input.size() || input.hint[end]);
       if (!delimited_token || length < 3 || !forms.empty()) continue;
+      // Explicitly delimited all-capitals are literal initialisms even when the dictionary
+      // omits them. Do not infer abbreviations from short runs inside pinyin or romaji.
+      if (!whole && length <= 8 && std::all_of(raw_word.begin(), raw_word.end(),
+                                              [](char c) { return c >= 'A' && c <= 'Z'; })) {
+        lattice->Add({.begin = static_cast<uint16_t>(begin), .end = static_cast<uint16_t>(end),
+                      .kind = EdgeKind::kEnglish, .cost = costs.english_base,
+                      .text = std::string(raw_word), .reading = {}});
+        continue;
+      }
       const int32_t min_score =
           whole ? costs.english_suggest_min_score : costs.english_suggest_inner_score;
       const size_t sug_limit = whole ? 3 : 2;
+      std::array<int32_t, kMaxWord> xs, ys;
+      bool touched = options.touches.size() == input.raw.size() && raw_end - raw_begin == length;
+      for (size_t i = 0; touched && i < length; ++i) {
+        const auto [x, y] = options.touches[raw_begin + i];
+        touched = x >= 0 && y >= 0 && x < 1000 && y < 600;
+        xs[i] = x;
+        ys[i] = y;
+      }
+      std::string previous = begin == 0 ? prev_word : std::string();
+      if (!options.incognito && begin > 0 && input.raw[raw_begin - 1] == ' ') {
+        const std::string prior = LastAsciiWord(std::string_view(input.raw).substr(0, raw_begin));
+        if (prior.size() >= 2 && prior.size() <= kMaxWord) {
+          const auto prior_forms = engines.English(LowerAscii(prior));
+          if (std::any_of(prior_forms.begin(), prior_forms.end(), [&](const EnglishForm& form) {
+                return !form.sensitive && form.probability >= costs.english_short_probability;
+              })) previous = prior;
+        }
+      }
       const std::vector<EnglishSuggestion> suggested =
-          engines.EnglishSuggest(typed, nullptr, nullptr, whole ? prev_word : std::string_view(),
-                                 sug_limit);
+          engines.EnglishSuggest(typed, touched ? xs.data() : nullptr, touched ? ys.data() : nullptr,
+                                 previous, sug_limit);
       size_t added = 0;
       for (const EnglishSuggestion& s : suggested) {
         if (added >= sug_limit) break;

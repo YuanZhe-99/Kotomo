@@ -100,6 +100,8 @@ Display identity consists of the committed text and the end of the consumed inpu
 
 ## The engines behind the coordinator
 
+For an unknown English token of three or more letters at explicit boundaries, the coordinator maps its letter span to raw input offsets. LatinIME gets a coordinate for every letter or no coordinates if the slice is incomplete. Hard keys, delimiters and a fresh whole-string request cannot borrow an earlier tap. A preceding English word can come from confirmed context or a recognized space-separated token. Incognito mode supplies no previous word. A coordinate-bearing lookup bypasses the spelling-only cache, and the incremental lattice compares touch positions before reusing an edge.
+
 `libkotomo_core.so` links against none of the three language engines and resolves zero cross-library dynamic symbols. Instead, `libkotomo_rime.so`, `libkotomo_mozc.so`, and `libkotomo_english.so` each expose only JNI symbols and return the address of a versioned static C function table (`Rime.api()`, `Mozc.api()`, `English.api()`), which `Core.open` hands to `core/mixed/device/api_engines.h`. If an optional engine table is absent, its queries return empty results while the remaining languages continue operating normally.
 
 | Coordinator Query | Answered By | C Function Table |

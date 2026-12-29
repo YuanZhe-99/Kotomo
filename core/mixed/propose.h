@@ -41,7 +41,8 @@ void ProposeJapanese(const Input& input, Engines& engines, const Options& option
 /// person typed (`Power` or `POWER`) first when applicable, otherwise the dictionary's most
 /// common spelling, and other spellings at `Costs::english_recased` more.
 /// Inputs: `min_end` skips spans ending strictly before `min_end` (incremental lattice reuse).
-/// Side effects: Engines::English calls.
+/// Side effects: exact lookups and bounded suggestions for unknown words at explicit boundaries.
+/// Complete raw touch slices are passed through in LatinIME's 1000 by 600 coordinate space.
 void ProposeEnglish(const Input& input, Engines& engines, const Options& options,
                     Lattice* lattice, size_t min_end = 0);
 

@@ -198,6 +198,7 @@ struct ConvertTrace {
 /// and `kRefine` reuses the Stage-0 lattice directly with zero proposer calls.
 struct LatticeCache {
   std::string raw;
+  std::vector<std::pair<int16_t, int16_t>> touches;
   std::string letters;
   std::vector<uint16_t> offset;
   std::vector<bool> hint;
@@ -222,6 +223,7 @@ struct LatticeCache {
   /// Drops the cached lattice (called when the composition clears or becomes empty).
   void Clear() {
     valid = false;
+    touches.clear();
     raw.clear();
     letters.clear();
     offset.clear();

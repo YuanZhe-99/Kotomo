@@ -24,6 +24,43 @@ int main() {
   const Options options;
   const Costs& costs = options.costs;
 
+  // T08-R01: spaces retain original offsets. Partial or invalid coordinates use spelling only.
+  {
+    class Contacts final : public test::FakeEngines {
+     public:
+      bool touched = false;
+      std::string previous;
+      int calls = 0;
+      /// Captures only the public synthetic token, including its first and last touch.
+      std::vector<EnglishSuggestion> EnglishSuggest(std::string_view word, const int32_t* xs,
+          const int32_t* ys, std::string_view prev, size_t) override {
+        if (word != "helo") return {};
+        ++calls;
+        touched = xs && ys && xs[0] == 100 && ys[3] == 400;
+        previous = prev;
+        return {{.text = "hello", .score = 480000, .correction = true}};
+      }
+    } contacts;
+    const Input sample = *ParseInput("book  helo");
+    std::vector<std::pair<int16_t, int16_t>> coordinates(sample.raw.size(), {-1, -1});
+    for (int i = 0; i < 4; ++i) coordinates[6 + i] = {100 + i, (i + 1) * 100};
+    Options request;
+    request.touches = coordinates;
+    Lattice first(sample.size());
+    ProposeEnglish(sample, contacts, request, &first);
+    Check(contacts.touched && contacts.previous == "book" && contacts.calls == 1 &&
+          Find(first, EdgeKind::kEnglish, 4, 8), "T08-R01-delimited-touch-slice");
+    coordinates[7] = {-1, -1};
+    request.incognito = true;
+    Lattice second(sample.size());
+    ProposeEnglish(sample, contacts, request, &second);
+    Check(!contacts.touched && contacts.previous.empty(), "T08-R01-hard-key-and-private-context");
+    request.touches = request.touches.first(3);
+    Lattice third(sample.size());
+    ProposeEnglish(sample, contacts, request, &third);
+    Check(!contacts.touched && contacts.calls == 3, "T08-R01-incomplete-tap-slice");
+  }
+
   // English: dictionary words as the dictionary writes them.
   {
     const Input input = *ParseInput("aibook");

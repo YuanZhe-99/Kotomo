@@ -7,7 +7,9 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
+#include <utility>
 
 #include "calibration.h"
 
@@ -123,6 +125,8 @@ struct Options {
   int32_t context_bias[3] = {0, 0, 0};
   // Confirmed text immediately before the composition (empty when incognito, T10-C01, T10-C04).
   std::string context_text;
+  // Borrowed for one conversion only. Delimiters have slots so raw byte offsets stay valid.
+  std::span<const std::pair<int16_t, int16_t>> touches;
   bool contextual_chinese = false;  // set only when the index contains matching continuations
   size_t beam = 16;             // partial paths kept per position (expands up to 32 at high ambiguity)
   size_t paths = 8;             // whole paths finished per target language

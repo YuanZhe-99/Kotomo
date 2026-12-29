@@ -533,9 +533,11 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
     return empty_snap;
   }
   Snapshot snapshot;
-  const Options options = Biased();
+  Options options = Biased();
+  options.touches = touches_;
   if (alternatives) {
     // The span alone, in every language the options allow; its pieces are placed in the input.
+    options.touches = options.touches.subspan(request.begin, request.end - request.begin);
     snapshot = Coordinator(engines_, lexicon_, options, &learned_, collocations_)
                    .Convert(std::string_view(composition_).substr(request.begin, request.end - request.begin),
                             request.generation, {}, trace);
@@ -583,6 +585,8 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
       // Cooperatively cancelled mid-flight (T15-Q01): leave Stage-0 state untouched.
       return Snapshot{.generation = request.generation, .stage = 1, .more = true};
     }
+    // A neighbor spelling already accounts for touch distance. Never score its taps twice.
+    options.touches = {};
     AddKeyCorrections(options, &snapshot);
     if (snapshot.candidates.size() > listed.candidates) snapshot.candidates.resize(listed.candidates);
     if (refine) {
