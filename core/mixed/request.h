@@ -44,7 +44,8 @@ inline constexpr uint8_t kSwitchWholeSentence = 8;
 inline constexpr uint8_t kSwitchIncognito = 16;
 inline constexpr uint8_t kSwitchAbbreviation = 32;  // a syllable by its initial (`tq`)
 inline constexpr uint8_t kSwitchPinyinCorrection = 64;  // one edit in a weak pinyin reading
-inline constexpr uint8_t kSwitchAll = 127;
+inline constexpr uint8_t kSwitchPinyinToKatakana = 128;
+inline constexpr uint8_t kSwitchAll = 255;
 
 /// Request::targets bits: the languages candidates may be written in, bit i for Lang i.
 inline constexpr uint8_t kTargetAll = 7;

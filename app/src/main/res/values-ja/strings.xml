@@ -146,7 +146,7 @@
     <string name="cross_pinyin_kanji">中国語ピンイン → 日本語の漢字</string>
     <string name="cross_pinyin_kanji_desc">chidai → 池袋、候補に日本語の読みを表示</string>
     <string name="cross_pinyin_katakana">中国語ピンイン → カタカナ</string>
-    <string name="cross_pinyin_katakana_desc">外来語や固有名詞に</string>
+    <string name="cross_pinyin_katakana_desc">diannao → コンピューター など、同じ意味の日本語を候補に表示</string>
     <string name="cross_english_kanji">英語 → 日本語の漢字</string>
     <string name="cross_english_kanji_desc">school → 学校</string>
     <string name="cross_english_katakana">英語 → カタカナ</string>
@@ -284,7 +284,7 @@
     <string name="use_unihan">漢字の読みと異体字</string>
     <string name="use_cldr">絵文字の名称と香港で使われる語彙</string>
     <string name="use_cedict">中国語のピンインと英語の語義</string>
-    <string name="use_wiktextract">見出し語、発音、語義を抽出し、オフライン辞書用に加工</string>
+    <string name="use_wiktextract">見出し語、読み、語義を抽出し、オフライン辞書とピンインからの日本語変換に利用</string>
     <string name="use_shinjitai">日本語の字体</string>
     <string name="use_jmdict">辞書検索と変換に使う日本語の英訳</string>
     <string name="use_wordlist">英語の語彙と単語の組</string>

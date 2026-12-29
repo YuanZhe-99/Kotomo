@@ -1,4 +1,4 @@
-// Host test of the request encoding (the engine ↔ app contract's input, version 4,
+// Host test of the request encoding (the engine ↔ app contract's input,
 // doc/en-us/engine-contract.md): round trip of every command and refusal of damaged buffers.
 
 #include <vector>
@@ -18,7 +18,8 @@ int main() {
   samples[2] = {.generation = 3, .command = Command::kBackspace};
   samples[3] = {.generation = 4, .command = Command::kClear};
   samples[4] = {.generation = 5, .command = Command::kOptions, .level = 2,
-                .switches = kSwitchEnglishToKanji | kSwitchIncognito | kSwitchAbbreviation, .targets = 2, .weight = {-100, 0, 100},
+                .switches = kSwitchPinyinToKatakana | kSwitchEnglishToKanji | kSwitchIncognito |
+                            kSwitchAbbreviation, .targets = 2, .weight = {-100, 0, 100},
                 .fuzzy = kFuzzyVoiced | kFuzzyCu};
   samples[5] = {.generation = 6, .command = Command::kContext, .text = "前文", .evidence = {1, 100, 0}};
   samples[6] = {.generation = 1ull << 40, .command = Command::kSelect, .shown = 9, .shown_stage = 1, .index = 3};
@@ -55,7 +56,7 @@ int main() {
   Check(truncated_refused, "Q7-request-truncated-refused");
   Check(trailing_refused, "Q7-request-trailing-refused");
 
-  // Negative: another version, another magic, an unknown command, level, switch bit or weight.
+  // Negative: another version, another magic, an unknown command, level, target bit or weight.
   const std::string options = Encode(samples[4]);
   const size_t body = 2 + 2 + 8 + 1;  // magic, version, generation, command
   const auto damaged = [&options](size_t at, char value) {
@@ -75,7 +76,9 @@ int main() {
         "Q10-lock-text-empty-span-refused");
   Check(!DecodeRequest(damaged(body, 3)), "Q7-request-level-refused");
   Check(DecodeRequest(damaged(body + 1, kSwitchPinyinCorrection)).has_value(), "T08-R01-recovery-switch");
-  Check(!DecodeRequest(damaged(body + 1, static_cast<char>(128))), "Q7-request-switch-bit-refused");
+  const auto katakana = DecodeRequest(damaged(body + 1, static_cast<char>(128)));
+  Check(katakana && katakana->switches == kSwitchPinyinToKatakana, "T04-002-katakana-only");
+  Check(!DecodeRequest(damaged(2, 14)), "T04-002-older-contract-refused");
   Check(!DecodeRequest(damaged(2, 13)), "T08-R01-older-recovery-contract-refused");
   Check(!DecodeRequest(damaged(body + 2, 8)), "Q7B-request-target-bit-refused");
   Check(!DecodeRequest(damaged(body + 3, 101)) && !DecodeRequest(damaged(body + 5, -101)),

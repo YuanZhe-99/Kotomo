@@ -146,7 +146,7 @@
     <string name="cross_pinyin_kanji">中文拼音 → 日语汉字</string>
     <string name="cross_pinyin_kanji_desc">chidai → 池袋，候选显示日文读音</string>
     <string name="cross_pinyin_katakana">中文拼音 → 日语片假名</string>
-    <string name="cross_pinyin_katakana_desc">用于外来语与专有名词</string>
+    <string name="cross_pinyin_katakana_desc">显示同义日语词，例如 diannao → コンピューター</string>
     <string name="cross_english_kanji">英文 → 日语汉字</string>
     <string name="cross_english_kanji_desc">school → 学校</string>
     <string name="cross_english_katakana">英文 → 日语片假名</string>
@@ -284,7 +284,7 @@
     <string name="use_unihan">汉字读音与异体字</string>
     <string name="use_cldr">Emoji 名称与香港地区用词</string>
     <string name="use_cedict">汉语拼音读音和中英释义</string>
-    <string name="use_wiktextract">选取词条、读音和释义，转换为可离线查阅的词典</string>
+    <string name="use_wiktextract">选取词条、读音和释义，用于离线查词和拼音转日语候选</string>
     <string name="use_shinjitai">日文字形</string>
     <string name="use_jmdict">查词和转换使用的日英释义</string>
     <string name="use_wordlist">英文词汇与词对</string>

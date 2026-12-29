@@ -1,6 +1,6 @@
 # Engine ↔ app contract
 
-The Android app and native mixed-input coordinator use **contract version 14** (`kContractVersion` in `core/mixed/snapshot.h`, `Snapshot.VERSION` in `engine/Snapshot.kt`). `engine/Core.kt` exchanges requests and snapshots with `libkotomo_core.so` (`core/mixed/session.h`, `jni/core_jni.cc`). Mixed mode uses this contract throughout. Japanese mode also uses it for cross-language and fuzzy-kana proposals. Single-language modes use their respective facades (`engine/Rime.kt`, `Mozc.kt`, `English.kt`). See [ADR-008](decisions.md#adr-008-where-the-coordinator-lives) and [ADR-009](decisions.md#adr-009-the-snapshot-format).
+The Android app and native mixed-input coordinator use **contract version 15** (`kContractVersion` in `core/mixed/snapshot.h`, `Snapshot.VERSION` in `engine/Snapshot.kt`). `engine/Core.kt` exchanges requests and snapshots with `libkotomo_core.so` (`core/mixed/session.h`, `jni/core_jni.cc`). Mixed mode uses this contract throughout. Japanese mode also uses it for cross-language and fuzzy-kana proposals. Single-language modes use their respective facades (`engine/Rime.kt`, `Mozc.kt`, `English.kt`). See [ADR-008](decisions.md#adr-008-where-the-coordinator-lives) and [ADR-009](decisions.md#adr-009-the-snapshot-format).
 
 ## Shape
 
@@ -16,7 +16,7 @@ All integers are little-endian. Strings are encoded as a `u16` byte length follo
 | Field | Type | Meaning |
 |---|---|---|
 | `magic` | 2 bytes | `"KR"` |
-| `version` | `u16` | Only contract version `14` is accepted |
+| `version` | `u16` | Only contract version `15` is accepted |
 | `generation` | `u64` | Monotonic request counter maintained by the app and echoed in the returned snapshot |
 | `command` | `u8` | Command opcode (`0`–`15` below) |
 | `fields` | variable | Command-specific payload in the exact order below |
@@ -27,7 +27,7 @@ All integers are little-endian. Strings are encoded as a `u16` byte length follo
 | `1` | `key` | `u32` code point; `i16` `x`, `i16` `y` (`1000 × 600` QWERTY space, `−1` when absent) | Appends an ASCII letter or a boundary hint (`' '` or `'\''`); non-composable characters or inputs past 256 bytes leave the session unchanged |
 | `2` | `backspace` | — | Deletes the last byte/character of the composition (dropping only the trailing lock if Backspace enters a locked span) |
 | `3` | `clear` | — | Clears the composition, locks, and native undo record without committing |
-| `4` | `options` | `u8` level (`0` conservative, `1` balanced, `2` aggressive), `u8` switches, `u8` targets, `i8 × 3` weights (ZH, JA, EN in `−100..100`, `40` cost units/pt), `u16` Japanese fuzzy mask | Switches use bit `0` for pinyin → Japanese, `1` English → Japanese kanji, `2` English → katakana, `3` cross-language inside sentences, `4` incognito, `5` abbreviated pinyin initials and `6` one-edit pinyin recovery. Target bits `0..2` select Chinese, Japanese and English. Japanese fuzzy bits `0..11` select long vowel, small `っ`, moraic `ん`, voiced, semi-voiced, small `ゃ/ゅ/ょ`, `じ/ぢ` & `ず/づ`, `ら` for `な/だ`, `ひ/し`, loanword variants, `l` as `r`, `cu` for `つ`. Unknown bits are rejected. |
+| `4` | `options` | `u8` level (`0` conservative, `1` balanced, `2` aggressive), `u8` switches, `u8` targets, `i8 × 3` weights (ZH, JA, EN in `−100..100`, `40` cost units/pt), `u16` Japanese fuzzy mask | Switches use bit `0` for pinyin → Japanese kanji, `1` English → Japanese kanji, `2` English → katakana, `3` cross-language inside sentences, `4` incognito, `5` abbreviated pinyin initials, `6` one-edit pinyin recovery and `7` pinyin → katakana. Target bits `0..2` select Chinese, Japanese and English. Japanese fuzzy bits `0..11` select long vowel, small `っ`, moraic `ん`, voiced, semi-voiced, small `ゃ/ゅ/ょ`, `じ/ぢ` & `ず/づ`, `ら` for `な/だ`, `ひ/し`, loanword variants, `l` as `r`, `cu` for `つ`. Unknown bits are rejected. |
 | `5` | `context` | `string` preceding text, then `u8 × 3` recent language evidence (ZH, JA, EN, each `0..100`) | Replaces the in-memory window and evidence together, preserving locks and undo. Incognito clears both and ignores updates. |
 | `6` | `select` | `u64` snapshot generation; `u8` stage (`0` or `1`); `u16` candidate index | Commits the chosen candidate from the retained Stage-0 or Stage-1 snapshot of that generation: whole-input candidates (`flags` bit `3` set) empty the composition, while prefix candidates (`flags` bit `3` clear) consume only the prefix and re-convert the remainder. Mismatched generations or indices commit nothing |
 | `7` | `alternatives` | `u16` `begin`, `u16` `end` | Non-mutating span query: returns cross-engine candidates covering `[begin, end)` alone and populates `focus begin` / `focus end` (invalid or lock-splitting spans return the normal whole-composition snapshot) |
@@ -48,6 +48,7 @@ Malformed requests (wrong magic or version, unknown opcode/flags, out-of-range w
 - **Language and collocations.** `AnalyzeContextBias` combines script and word evidence with decaying scores from successful commits. The chosen language can distinguish identical Han surfaces. Accepting a default has less influence than choosing an alternative. Short acronyms carry little weight, spaces preserve the trend, commas weaken it and sentence boundaries reset it. Ambiguous input receives more help than clear spellings. A bounded preference guides path retention before the final ranking. The static index and English bigrams also score the first piece and internal transitions.
 - **Japanese continuations.** After a case particle, a small preference for a Mozc verb with a written volitional ending helps resolve a close tie with a noun. Locked, fuzzy and cross-language choices are excluded.
 - **Japanese segment changes.** A boundary edit stops at the next pinned segment. Typing or deleting at the end preserves each complete choice in the unchanged reading prefix. Alternatives keep the reading of the segment they replace. When any segment is pinned, the keyboard offers changes to the free spans in context and suppresses whole-reading completions that could overwrite a choice. Short complete kana readings remain near the top.
+- **Pinyin to Japanese.** The same origin (`3`) covers kanji and katakana. The surface script selects the switch for both dictionary proposals and learned words. Turning off sentence conversion still permits a match spanning the entire input.
 - **Stage-0 personal recall**: Before Stage-0 candidate truncation, `Coordinator::Convert` queries `PersonalIndex` in `O(log N + k)` to recall up to 4 verified whole-word entries (`recallable` or `pinned`) and learned cross-sentence sub-pieces that satisfy target, cross-language, `raw_pattern`, and lock constraints, anchoring whole-word cost against the best same-language sentence across both Stage 0 and Stage 1.
 - **Privacy isolation**: The app computes a single `mayPersonalize` gate (`!sensitive && !incognito && !direct && !locked`, including per-app no-learning). Whenever incognito bit `4` is active in `options`, the native session purges stored context and undo state, ignores incoming `context` commands, and bypasses `PersonalIndex`; leaving incognito starts with an empty context window and binds app-side undo strictly to the current field serial.
 - **Two-stage answers, prefix candidates & cooperative cancellation**:
@@ -66,7 +67,7 @@ Each snapshot encodes pending commit text, the current composition and cursor, o
 | Field | Type | Meaning |
 |---|---|---|
 | `magic` | 2 bytes | `"KS"` |
-| `version` | `u16` | Contract version (`14`) |
+| `version` | `u16` | Contract version (`15`) |
 | `generation` | `u64` | Echoed request generation |
 | `stage` | `u8` | `0` for initial response, `1` for `refine` expansion |
 | `more` | `u8` | `1` when a `refine` call can supply additional candidates, else `0` |

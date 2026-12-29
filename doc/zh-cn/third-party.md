@@ -32,7 +32,7 @@ Kotomo 采用 [GPL-3.0](../../LICENSE) 许可证发布。本清单列出构建�
 | MyApps 文档校验规范（`CheckDocs`） | `YuanZhe-99/Kyokai`、`YuanZhe-99/MyApps-AI` | 由 `tool/CheckDocs.java` 全新实现的双语镜像与链接检查规则 | GPL-3.0 / AGPL-3.0（同作者项目） | 为 Kotomo 独立编写 | 适用 Kotomo 自身的 GPL-3.0 许可证 |
 
 构建生成的 APK 二进制资源各自继承其源数据的开源许可证：
-- **`cross.klx`**（`KOLX` v2）：CC BY-SA 4.0（JMdict / EDRDG 与 CC-CEDICT）、Unicode-3.0（Unihan）、Apache-2.0（OpenCC 日语新字体表）及 Mozc `dictionary_oss` 声明（BSD-3-Clause / NAIST IPAdic / ICOT）。
+- **`cross.klx`**（`KOLX` v2）使用 CC BY-SA 4.0 数据，包括 JMdict / EDRDG、CC-CEDICT，以及 `lexicon/study.tsv` 中经 Kaikki / Wiktextract 提取、双向核对的中日文维基词典词条。其他来源包括 Unihan（Unicode-3.0）、OpenCC 日语新字体表（Apache-2.0）及 Mozc `dictionary_oss`（BSD-3-Clause / NAIST IPAdic / ICOT 声明）。
 - **`collocations.kcol`**（`KCOL` v1）：LGPL-3.0（`rime-essay`）、Apache-2.0（OpenCC `TSCharacters.txt`）及 Mozc `dictionary_oss` 声明。
 - **`emoji.tsv`**：Unicode-3.0（Unicode Emoji、CLDR、Unihan）、CC BY-SA 4.0（CC-CEDICT）及 Mozc `dictionary_oss` 声明。基础 Emoji 直接由系统字体渲染，不随包分发第三方位图贴图。
 - **离线释义**使用[中文维基词典](https://zh.wiktionary.org/)与[日文维基词典](https://ja.wiktionary.org/)贡献者编写的文本（经 [Kaikki / Wiktextract](https://kaikki.org/dictionary/rawdata.html) 提取）、MDBG 的 CC-CEDICT 和 EDRDG 的 JMdict。Kotomo 筛选词条，规范化写法与读音，并按语言建立释义索引。改编后的词典数据沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 许可，不包含外部媒体文件。

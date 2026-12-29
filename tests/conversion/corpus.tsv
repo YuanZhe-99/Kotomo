@@ -12,9 +12,6 @@
 # `+noeager` (any mode) ranks the line with the switch off: every emoji where the emoji weight puts it.
 # A japanese or mixed mode may carry Japanese fuzzy rules (feedback B4): `japanese+jfuzzy:voiced,cu` or
 # `mixed+jfuzzy:all`; the coordinator then converts with those rules on (japanese.fuzzy.*).
-# T04-002 (mixed, diannao → コンピューター within 5) was removed for now by the user on 2026-11-11:
-# no reliable data maps a Chinese word to the Japanese word that means the same (PLAN.md §5). The
-# id is not reused; the line returns when such data exists.
 # The corpus measures conversion, not key handling: the runner hands the whole input to the engine
 # the mode uses today (Chinese and Mixed: librime's set_input, where a space or an apostrophe is a
 # syllable delimiter; Japanese: one Mozc session fed letter by letter; English: the English engine
@@ -88,6 +85,16 @@ T03-022	japanese		chidai	池袋	3	§2.3
 T03-023	japanese		nihon	日本	1	romaji first: cross-language candidates never displace Mozc's own
 T03-N05	japanese		dongjing	!东京	0	Japanese mode offers no Chinese candidate
 T04-001	mixed		diannao	电脑	3	§2.3: original language first
+T04-002	mixed		diannao	コンピューター	5	Reciprocal definitions of 电脑 and コンピューター, preserving the headword's final long vowel
+T04-X01	mixed		kafei	コーヒー	5	A katakana equivalent remains available alongside the coffee emoji
+T04-X02	mixed		mianbao	パン	5	Match simplified 面包 with the traditional 麵包 gloss
+T04-X03	mixed		bingxiang	冷蔵庫	5	A Japanese kanji equivalent with no characters in common
+T04-X04	mixed		zixingche	自転車	5	Match an entire Chinese gloss of a Japanese word
+T04-X05	mixed		diannao	电脑	1	An attested Japanese equivalent keeps the original Chinese first
+T04-X06	mixed		kafei	咖啡	1	Chinese keeps the first slot for the exact word
+T04-XN1	mixed		bingxiang	!冷蔵庫	1	The semantic kanji equivalent must not displace Chinese
+T04-XN2	mixed		dianna	!コンピューター	0	An incomplete syllable cannot supply a reciprocal word reading
+T04-XN3	mixed		mianbao	!フライパン	0	The gloss for bread must not import another sense of パン
 T04-003	mixed		coffee	coffee	1	§2.3
 T04-004	mixed		coffee	コーヒー	3	§2.3, §13.2 T06-002
 T04-005	mixed		sakura	桜|さくら	3	§2.3

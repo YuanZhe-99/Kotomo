@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Checks the app's side of the engine ↔ app contract (doc/en-us/engine-contract.md, version 10):
+ * Checks the app's side of the engine ↔ app contract (doc/en-us/engine-contract.md):
  * the snapshot decoder accepts exactly what the engine's encoder writes and drops anything else
  * whole, and a stale update never replaces a newer one.
  *
@@ -21,10 +21,19 @@ class SnapshotTest {
     /** T08-R01 verifies the extra bit is independent of abbreviation and privacy flags. */
     @Test fun pinyinCorrectionIsIndependent() {
         val options = Core.Options(incognito = true, abbreviation = false)
-        assertEquals(14, Snapshot.VERSION)
         assertEquals(64, options.switches() xor options.copy(pinyinCorrection = false).switches())
         assertEquals(16, options.switches() and (16 or 32))
         assertNull(Snapshot.decode(sample(version = 13)))
+    }
+
+    /** T04-002 keeps both pinyin switches independent when the high bit crosses JNI. */
+    @Test fun pinyinScriptsAreIndependent() {
+        val options = Core.Options()
+        assertEquals(15, Snapshot.VERSION)
+        assertEquals(129, options.switches() and 129)
+        assertEquals(128, options.switches() xor options.copy(pinyinToKatakana = false).switches())
+        assertEquals(1, options.switches() xor options.copy(pinyinToJapanese = false).switches())
+        assertNull(Snapshot.decode(sample(version = 14)))
     }
 
     /** Writes the contract's little-endian integers and length-prefixed strings. */

@@ -161,7 +161,7 @@
     <string name="cross_pinyin_kanji">Pinyin → Japanese kanji</string>
     <string name="cross_pinyin_kanji_desc">chidai → 池袋, with the Japanese reading on the candidate</string>
     <string name="cross_pinyin_katakana">Pinyin → Japanese katakana</string>
-    <string name="cross_pinyin_katakana_desc">For loanwords and proper names</string>
+    <string name="cross_pinyin_katakana_desc">Suggest matching words, such as diannao → コンピューター</string>
     <string name="cross_english_kanji">English → Japanese kanji</string>
     <string name="cross_english_kanji_desc">school → 学校</string>
     <string name="cross_english_katakana">English → Japanese katakana</string>
@@ -300,7 +300,7 @@
     <string name="use_unihan">Character readings and variants</string>
     <string name="use_cldr">Emoji names and Hong Kong vocabulary</string>
     <string name="use_cedict">Pinyin readings and Chinese–English definitions</string>
-    <string name="use_wiktextract">Selected words, pronunciations and definitions adapted for offline lookup</string>
+    <string name="use_wiktextract">Selected words, readings and definitions adapted for offline lookup and pinyin-to-Japanese suggestions</string>
     <string name="use_shinjitai">Japanese character forms</string>
     <string name="use_jmdict">Japanese–English meanings for lookup and conversion</string>
     <string name="use_wordlist">English vocabulary and word pairs</string>

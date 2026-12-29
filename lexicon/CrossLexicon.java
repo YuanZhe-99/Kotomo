@@ -35,8 +35,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * Builds the cross-language lexicon prototype of spike S5 (PLAN.md §5.9, §7): pinyin → Japanese
- * kanji words and English → Japanese words. Run from the repository root:
+ * Builds the cross-language lexicon from pinyin and English to Japanese words, including
+ * reciprocal translations from {@code lexicon/study.tsv}. Run from the repository root:
  * {@code java lexicon/CrossLexicon.java [--offline]}.
  *
  * <p>Inputs: the pinned sources in {@link #SOURCES}, kept under {@code .deps/<source>/}; missing
@@ -53,6 +53,7 @@ import java.util.zip.ZipInputStream;
 public final class CrossLexicon {
     private static final Path DEPS = Path.of(".deps");
     private static final Path OUT = Path.of("build", "lexicon");
+    private static final Path STUDY = Path.of("lexicon", "study.tsv");
 
     /** One downloadable file: where it comes from, its name under .deps/<source>/, its pin. */
     private record Remote(String url, String file, String sha256) {}
@@ -179,6 +180,9 @@ public final class CrossLexicon {
     /** A candidate Chinese reading: numbered syllables ("chi2 dai4") and its penalty. */
     private record Reading(String syllables, int penalty) {}
 
+    /** A reciprocal translation awaiting confirmation of the surface and reading by Mozc. */
+    private record Equivalent(String syllables, String surface, String reading) {}
+
     /** Why the pinyin derivation produced nothing for a surface, or the readings it produced. */
     private record Derivation(List<Reading> readings, String source, String unreadable) {}
 
@@ -295,7 +299,8 @@ public final class CrossLexicon {
 
         List<Row> pinyin = new ArrayList<>();
         Map<String, MozcWord> mozc = new HashMap<>();
-        readMozc(pinyin, wanted, mozc);
+        Set<Equivalent> equivalents = readEquivalents(wanted);
+        readMozc(pinyin, wanted, mozc, equivalents);
         List<Row> en = joinMozc(enRaw, mozc);
 
         Files.createDirectories(OUT);
@@ -562,15 +567,99 @@ public final class CrossLexicon {
 
     // ---------------------------------------------------------------- pinyin → Japanese
 
+    /** Returns a complete, unambiguous CC-CEDICT word reading, including tone numbers. */
+    private String wordReading(String word) {
+        int count = word.codePointCount(0, word.length());
+        if (count < 2 || !allKanji(word)) return null;
+        Set<String> readings = new HashSet<>(cedictSimp.getOrDefault(word, List.of()));
+        readings.addAll(cedictTrad.getOrDefault(word, List.of()));
+        if (readings.size() != 1) return null;
+        String reading = readings.iterator().next();
+        return reading.split(" ").length == count ? reading : null;
+    }
+
+    /** Folds a single final long mark for matching glosses, preserving the output spelling. */
+    private static String glossKey(String word) {
+        return word.endsWith("ー") ? word.substring(0, word.length() - 1) : word;
+    }
+
+    /**
+     * Joins reciprocal Chinese and Japanese noun glosses independently of their file order.
+     * Side effects: adds exact Japanese word/reading pairs to the Mozc lookup set. Only a
+     * complete Chinese gloss counts, and aliases must share the headword's CC-CEDICT reading.
+     */
+    private Set<Equivalent> readEquivalents(Set<String> wanted) throws IOException {
+        Map<String, Set<String>> forward = new HashMap<>();
+        Set<Equivalent> result = new LinkedHashSet<>();
+        Pattern words = Pattern.compile("[ァ-ヺー]+|\\p{IsHan}+");
+        Pattern kana = Pattern.compile("[ァ-ヺ][ァ-ヺー]{1,13}");
+        Pattern separators = Pattern.compile("[、，,；;。]");
+        for (String direction : List.of("zh-ja", "ja-zh")) {
+            try (BufferedReader in = Files.newBufferedReader(STUDY)) {
+                for (String line; (line = in.readLine()) != null; ) {
+                    if (!line.startsWith(direction + "\t")) continue;
+                    String[] f = line.split("\t", -1);
+                    if (f.length != 9) throw new IOException("Invalid study.tsv row for " + direction);
+                    if (!f[4].equals("noun") && !f[4].equals("name")) continue;
+                    String lemma = f[1];
+                    if (direction.equals("zh-ja")) {
+                        String reading = wordReading(lemma);
+                        if (reading == null) continue;
+                        Matcher match = words.matcher(f[8]);
+                        while (match.find()) {
+                            String word = glossKey(match.group());
+                            forward.computeIfAbsent(lemma, k -> new HashSet<>()).add(word);
+                            for (String alias : f[2].split("[|/]")) {
+                                if (reading.equals(wordReading(alias))) {
+                                    forward.computeIfAbsent(alias, k -> new HashSet<>()).add(word);
+                                }
+                            }
+                        }
+                    } else if (kana.matcher(lemma).matches() || (lemma.length() >= 2 && allKanji(lemma))) {
+                        String reading = hiragana(f[3]);
+                        if (reading.isEmpty()) continue;
+                        for (String gloss : separators.split(f[8])) {
+                            String chinese = gloss.strip();
+                            if (!forward.getOrDefault(chinese, Set.of()).contains(glossKey(lemma))) continue;
+                            result.add(new Equivalent(wordReading(chinese), lemma, reading));
+                            wanted.add(lemma + "\t" + reading);
+                        }
+                    }
+                }
+            }
+        }
+        stats.put("study.sha256", sha256(STUDY));
+        stats.put("study.reciprocal", result.size());
+        return result;
+    }
+
+    /** Adds Mozc-attested equivalents without changing costs or flags on direct kanji readings. */
+    private void addEquivalents(Set<Equivalent> equivalents, Map<String, MozcWord> mozc, List<Row> pinyin) {
+        for (Equivalent eq : equivalents) {
+            MozcWord word = mozc.get(eq.surface() + "\t" + eq.reading());
+            if (word == null || word.effCost() != word.baseCost()) continue;
+            String key = eq.syllables().replaceAll("[1-5 ]", "");
+            Derivation direct = derived.get(eq.surface());
+            if (direct != null && direct.readings().stream()
+                    .anyMatch(r -> r.syllables().replaceAll("[1-5 ]", "").equals(key))) continue;
+            int pos = posOf(word.lid(), word.rid());
+            int tier = pinyinCommonTier(word.baseCost(), pos);
+            int flags = FLAG_IN_MOZC | (tier <= 1 && pos != POS_PERSON_NAME ? FLAG_IN_SENTENCE : 0);
+            pinyin.add(new Row(key, eq.syllables(), eq.surface(), eq.reading(), word.lid(), word.rid(),
+                    word.baseCost() + SENSE_STEP, "cedict+study+mozc", word.baseCost(), pos, tier, 1, flags));
+        }
+    }
+
     /**
      * Streams the Mozc dictionary: derives pinyin rows for every all-kanji entry and remembers
-     * the POS ids and cost of the surface/reading pairs the English table wants.
+     * the POS ids and cost of the pairs needed for English and reciprocal Chinese equivalents.
      * Inputs: wanted holds "surface\treading" pairs; mozc receives the cheapest entry of each.
      * Side effects: fills pinyin and mozc; records coverage in the stats; writes
      * build/lexicon/pinyin-skipped.tsv (each skipped surface and its first unreadable character,
      * the worklist for manual mappings).
      */
-    private void readMozc(List<Row> pinyin, Set<String> wanted, Map<String, MozcWord> mozc) throws IOException {
+    private void readMozc(List<Row> pinyin, Set<String> wanted, Map<String, MozcWord> mozc,
+                          Set<Equivalent> equivalents) throws IOException {
         long total = 0;
         long kanji = 0;
         long mapped = 0;
@@ -632,6 +721,7 @@ public final class CrossLexicon {
                 }
             }
         }
+        addEquivalents(equivalents, mozc, pinyin);
         List<Row> deduped = dedupe(pinyin);
         pinyin.clear();
         pinyin.addAll(deduped);
@@ -649,6 +739,8 @@ public final class CrossLexicon {
             }
         }
         stats.put("pinyin.entriesBySource", bySource);
+        stats.put("study.rows", pinyin.stream().filter(r -> r.source().contains("+study+")).count());
+        stats.put("study.katakana", pinyin.stream().filter(r -> katakana(r.surface())).count());
         stats.put("pinyin.unreadableCharsTop", top(unreadable, 30));
         stats.put("pinyin.rows", pinyin.size());
         stats.put("pinyin.keys", pinyin.stream().map(Row::key).distinct().count());
@@ -1259,7 +1351,7 @@ public final class CrossLexicon {
     private void writeMetadata(Map<String, String> hashes) throws IOException {
         StringBuilder b = new StringBuilder("{\n  \"format\": 2,\n  \"generator\": \"lexicon/CrossLexicon.java\",\n");
         b.append("  \"outputs\": {\n");
-        b.append("    \"pinyin-ja.tsv\": {\"license\": \"CC-BY-SA-4.0 (CC-CEDICT readings) with the Mozc dictionary, Unihan and OpenCC notices\"},\n");
+        b.append("    \"pinyin-ja.tsv\": {\"license\": \"CC-BY-SA-4.0 (CC-CEDICT readings, Chinese and Japanese Wiktionary contributors via Kaikki / Wiktextract in lexicon/study.tsv) with the Mozc dictionary, Unihan and OpenCC notices\"},\n");
         b.append("    \"en-ja.tsv\": {\"license\": \"CC-BY-SA-4.0 (JMdict, EDRDG attribution required) with the Mozc dictionary notices\"}\n  },\n");
         b.append("  \"sources\": [\n");
         for (int i = 0; i < SOURCES.size(); i++) {

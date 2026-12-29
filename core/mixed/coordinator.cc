@@ -245,7 +245,7 @@ bool LearnedSwitchAllows(const LearnItem& item, const Options& options) {
   if (item.target < 0 || item.target > 2 || !options.targets[item.target]) return false;
   if (item.typed < 0 || item.typed > 2 || item.origin < 0 || item.origin > 5) return false;
   const auto origin = static_cast<Origin>(item.origin);
-  if (origin == Origin::kPinyinJa && !options.pinyin_to_japanese) return false;
+  if (origin == Origin::kPinyinJa && !options.AllowsPinyin(item.chosen)) return false;
   if (origin == Origin::kEnJa && !options.english_to_kanji && !options.english_to_katakana) {
     return false;
   }
@@ -463,6 +463,7 @@ bool CacheKeyMatches(const LatticeCache& cache, const Options& options,
                      std::string_view prev_en, uint64_t learn_epoch, bool has_recallable) {
   return cache.valid && cache.level == options.level &&
          cache.pinyin_to_japanese == options.pinyin_to_japanese &&
+         cache.pinyin_to_katakana == options.pinyin_to_katakana &&
          cache.english_to_kanji == options.english_to_kanji &&
          cache.english_to_katakana == options.english_to_katakana &&
          cache.transliteration == options.transliteration &&
@@ -669,6 +670,7 @@ lattice_ready:
     cache->hint = input->hint;
     cache->level = options_.level;
     cache->pinyin_to_japanese = options_.pinyin_to_japanese;
+    cache->pinyin_to_katakana = options_.pinyin_to_katakana;
     cache->english_to_kanji = options_.english_to_kanji;
     cache->english_to_katakana = options_.english_to_katakana;
     cache->transliteration = options_.transliteration;

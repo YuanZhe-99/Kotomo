@@ -13,7 +13,7 @@ constexpr size_t kShortKey = 3;
 /// Decides whether the switches let an entry in.
 bool Enabled(const CrossEntry& entry, const Options& options) {
   switch (entry.kind) {
-    case CrossClass::kPinyin: return options.pinyin_to_japanese;
+    case CrossClass::kPinyin: return options.AllowsPinyin(entry.surface);
     case CrossClass::kSemantic: return options.english_to_kanji;
     case CrossClass::kLoanword: return options.english_to_katakana;
     case CrossClass::kTransliteration: return options.english_to_katakana && options.transliteration;
@@ -170,7 +170,8 @@ void PluralStems(std::string_view key, std::vector<std::string>* out) {
 void ProposeCross(const Input& input, const CrossLexicon& lexicon, const Options& options,
                   Lattice* lattice, size_t min_end) {
   const bool english = options.english_to_kanji || options.english_to_katakana;
-  if (!options.pinyin_to_japanese && !english) return;
+  const bool pinyin = options.pinyin_to_japanese || options.pinyin_to_katakana;
+  if (!pinyin && !english) return;
   const std::string_view letters = input.letters;
   std::vector<CrossEntry> entries;
   std::vector<std::string> seen;
@@ -189,7 +190,7 @@ void ProposeCross(const Input& input, const CrossLexicon& lexicon, const Options
       const bool delimited = whole || (left_bound && right_bound && input.HintsInside(begin, end) == 0);
       const std::string_view key = letters.substr(begin, length);
       const int32_t hint_cost = options.costs.crossed_hint * input.HintsInside(begin, end);
-      if (options.pinyin_to_japanese) {
+      if (pinyin) {
         lexicon.PinyinJa(key, &entries);
         seen.clear();
         SpanBudget budget;

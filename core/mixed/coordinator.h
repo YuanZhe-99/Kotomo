@@ -209,6 +209,7 @@ struct LatticeCache {
   std::vector<bool> hint;
   Level level = Level::kBalanced;
   bool pinyin_to_japanese = true;
+  bool pinyin_to_katakana = true;
   bool english_to_kanji = true;
   bool english_to_katakana = true;
   bool transliteration = true;

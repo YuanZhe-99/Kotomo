@@ -114,8 +114,7 @@ std::optional<Request> DecodeRequest(std::string_view bytes) {
       break;
     case Command::kOptions:
       ok = r.Int(&request.level) && request.level <= 2 && r.Int(&request.switches) &&
-           (request.switches & ~kSwitchAll) == 0 && r.Int(&request.targets) &&
-           (request.targets & ~kTargetAll) == 0;
+           r.Int(&request.targets) && (request.targets & ~kTargetAll) == 0;
       for (int8_t& weight : request.weight) {
         ok = ok && r.Int(&weight) && weight >= -100 && weight <= 100;
       }

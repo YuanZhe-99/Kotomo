@@ -1,7 +1,7 @@
 # 编译后的跨语言词库与搭配索引
 
 Kotomo 在 APK 中随附两份不压缩存放、运行时直接只读内存映射（`mmap`）的二进制索引文件：
-1. **`cross.klx`**（**`KOLX` 格式第 2 版**，`core/mixed/cross_lexicon.h`）：将中文拼音映射到日语汉字词，并将英文单词映射到日语片假名外来语及同义日语词。
+1. **`cross.klx`**（**`KOLX` 格式第 2 版**，`core/mixed/cross_lexicon.h`）将中文拼音和英文单词映射到日语汉字词、片假名外来语及同义日语词。
 2. **`collocations.kcol`**（**`KCOL` 格式第 1 版**，`core/mixed/collocations.h` 与 `ime/Collocations.kt`）：存储静态中、日文相邻词搭配权重，用于前文同音词消歧、混合句内相邻片段接续提权以及高置信度空闲下一词联想。
 
 两份文件均为可复现的构建产物（绝不提交至 Git 仓库），并沿用各自上游源数据的开源许可证（详见 [third-party.md](third-party.md)）。
@@ -16,6 +16,8 @@ build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexico
 ```
 
 `CrossLexicon.java` 自动下载（或复用 `.deps/` 下经 SHA-256 校验的）Mozc `dictionary_oss`、Unihan、CC-CEDICT、OpenCC 日语新字体异体字表与 JMdict（`jmdict-simplified`），生成包含 Mozc 原始词代价、词性分类、常用度分层、派生置信度与句内准入标志的 10 列 TSV 中间表。
+
+对于日语写法不同的中文词，生成器还会交叉核对 `lexicon/study.tsv` 中的中日、日中词条。中文词条的释义必须包含对应的日语词，日语词条则须将该中文词或其异体写法列为一条完整释义。仅在比对时忽略词尾长音符 `ー`，输出沿用日语词头的写法，例如“电脑”（電腦）对应「コンピューター」，“冰箱”对应「冷蔵庫」。中文整词在 CC-CEDICT 中须有唯一读音，至少两个音节，且每字对应一个音节。日语词面与读音的组合必须收录在 Mozc 中。汉字和片假名共用拼音类别 `0` 及现有代价和句内准入标志。键盘输入时无需反查词典。
 
 `kotomo_lexicon_compile` 支持 10 列 v2 表（及 8 列合成测试表），遇到任何格式非法行（列数不符、键/词面/读音为空、UTF-8 字符串超过 255 字节、`cost` 或 `base_cost` 超出 `0..65535`、未知类别或元数据越界）会报出具体文件名与行号并中止；写出 `cross.klx` 后还会用 `CrossLexicon` 内存映射回读自检，确认无误后才返回成功。
 

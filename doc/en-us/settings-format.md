@@ -35,7 +35,7 @@ User preferences edited in Kotomo's Settings app live in a single Preferences Da
 | `mixed.emoji_eager` | boolean | `true` | Place the primary emoji of an exact full-word match within the top 4 candidate slots regardless of `mixed.weight_emoji` |
 | `mixed.language_tags` | boolean | `true` | Display `中` / `EN` / `日` / `中日` badges on Mixed-mode candidates |
 | `mixed.abbreviation` | boolean | `true` | Allow pinyin syllable initials (`tq` → `天气`) inside Mixed compositions |
-| `mixed.cross.*`, `japanese.cross.*` | boolean | `true` | Independent cross-language switches for Mixed and Japanese modes: `pinyin_to_kanji`, `pinyin_to_katakana` (reserved), `english_to_kanji`, `english_to_katakana`, `whole_sentence`, `readings`, and `emoji` |
+| `mixed.cross.*`, `japanese.cross.*` | boolean | `true` | Mixed and Japanese modes each store independent switches for `pinyin_to_kanji` (including kanji equivalents), `pinyin_to_katakana` (dictionary equivalents), `english_to_kanji`, `english_to_katakana`, `whole_sentence`, `readings`, and `emoji` |
 | `chinese.space`, `chinese.enter`, `chinese.enter_long_press` | string | `commit_first`, `shown`, `first` | Space (`commit_first` / `next`), Enter (`shown` / `first`), and Long-press Enter (`first` / `shown` / `off`) while composing in Chinese mode |
 | `chinese.script` | string | `simplified` | Output script: `simplified`, `traditional`, `taiwan`, or `hong_kong` (with regional phrase promotion) |
 | `chinese.double_pinyin` | string | `none` | Double-pinyin scheme: `none` (full pinyin), `microsoft`, `sogou`, `xiaohe`, or `ziranma` |

@@ -103,6 +103,27 @@ int main() {
   Check(s.input.empty() && s.candidates.empty(), "Q7-session-backspace-empty");
 
   // Options: each cross-language switch (PLAN.md §9.10) and the weights reach the coordinator.
+  {
+    // T04-002 toggles the high bit on a live composition, including a cached refinement.
+    std::string error;
+    const auto words = CrossLexicon::FromBytes(*CompileLexicon(
+        "key\tsyllables\tsurface\treading\tlid\trid\tcost\tsource\n"
+        "kafei\tka1 fei1\t珈琲\tこーひー\t1\t1\t3000\ttest\n"
+        "kafei\tka1 fei1\tコーヒー\tこーひー\t1\t1\t3100\ttest\n",
+        "key\tclass\tsurface\treading\tlid\trid\tcost\tsource\n", &error));
+    Session scripts(engines, *words);
+    scripts.Handle({.generation = ++generation, .command = Command::kSet, .text = "kafei"});
+    const auto kana = scripts.Handle({.generation = ++generation, .command = Command::kOptions,
+                                      .switches = kSwitchPinyinToKatakana, .targets = 2});
+    Check(Place(kana, "コーヒー") >= 0 && Place(kana, "珈琲") < 0, "T04-002-only-katakana");
+    const auto off = scripts.Handle({.generation = ++generation, .command = Command::kOptions,
+                                     .switches = 0, .targets = 2});
+    const auto full = scripts.Handle({.generation = off.generation, .command = Command::kRefine});
+    Check(Place(off, "コーヒー") < 0 && Place(full, "コーヒー") < 0, "T04-002-no-stale-katakana");
+    const auto kanji = scripts.Handle({.generation = ++generation, .command = Command::kOptions,
+                                       .switches = kSwitchPinyinToJapanese, .targets = 2});
+    Check(Place(kanji, "珈琲") >= 0 && Place(kanji, "コーヒー") < 0, "T04-002-only-kanji");
+  }
   session.Handle({.generation = ++generation, .command = Command::kSet, .text = "book"});
   s = session.Handle({.generation = ++generation, .command = Command::kOptions, .level = 1,
                       .switches = kSwitchPinyinToJapanese | kSwitchEnglishToKatakana |
@@ -748,6 +769,18 @@ int main() {
                 .switches = static_cast<uint8_t>((kSwitchAll & ~kSwitchIncognito) & ~kSwitchPinyinToJapanese)});
     const Snapshot gated = rec.Handle({.generation = ++generation, .command = Command::kSet, .text = "yu"});
     Check(Place(gated, "魚介") < 0, "T10-L02-respects-cross-switch");
+    // T04-002 tests the same gate for a learned katakana word absent from the static lexicon.
+    rec.Handle({.generation = ++generation, .command = Command::kLearnBatch,
+                .learn_items = {{.input = "yu", .chosen = "フィッシュ", .adjust = -9000,
+                                 .flags = kLearnRecallable, .target = 1, .typed = 0,
+                                 .origin = static_cast<int8_t>(Origin::kPinyinJa), .reading = "ふぃっしゅ"}}});
+    const auto kana = rec.Handle({.generation = ++generation, .command = Command::kOptions,
+                                   .switches = kSwitchPinyinToKatakana});
+    const auto kanji = rec.Handle({.generation = ++generation, .command = Command::kOptions,
+                                    .switches = kSwitchPinyinToJapanese});
+    Check(Place(kana, "フィッシュ") >= 0 && Place(kana, "魚介") < 0 &&
+              Place(kanji, "フィッシュ") < 0 && Place(kanji, "魚介") >= 0,
+          "T04-002-learned-script-switches");
     // Similar spelling does not recall `yu`.
     rec.Handle({.generation = ++generation, .command = Command::kOptions});
     const Snapshot other = rec.Handle({.generation = ++generation, .command = Command::kSet, .text = "shu"});

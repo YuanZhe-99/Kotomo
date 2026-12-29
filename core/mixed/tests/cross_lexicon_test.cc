@@ -182,6 +182,7 @@ int main() {
               Count(made_up_off, EdgeKind::kEnJa, 0, 2) == 0,
           "A8-propose-cross-short-english-key-whole-input");
     off.english_to_kanji = off.english_to_katakana = false;
+    off.pinyin_to_katakana = false;
     Lattice nothing(input.size());
     ProposeCross(input, *lexicon, off, &nothing);
     Check(nothing.size() == 0, "S6-propose-cross-all-off");
@@ -242,6 +243,7 @@ int main() {
     const auto v2 = CrossLexicon::FromBytes(*CompileLexicon(
         "key\tsyllables\tsurface\treading\tlid\trid\tcost\tsource\tbase_cost\tmeta\n"
         "zhongtian\tzhong1 tian2\t中田\tなかた\t1923\t1923\t4200\tunihan\t3900\t3:1:2:2\n"
+        "mianbao\tmian4 bao1\tパン\tぱん\t1851\t1851\t4100\ttest\t3500\t0:0:1:3\n"
         "mianjie\tmian4 jie1\t面接\tめんせつ\t1841\t1841\t3200\tcedict\t3200\t1:0:0:3\n"
         "mianjie\tmian4 jie1\t面結\tめんけつ\t1851\t1851\t3600\tunihan\t3300\t0:1:2:3\n"
         "mianjie\tmian4 jie1\t免節\tめんせつ\t1851\t1851\t4100\tunihan\t3800\t0:1:2:3\n"
@@ -253,6 +255,20 @@ int main() {
         "card\tsemantic\t接尾札\tふだ\t10\t10\t5200\tjmdict:3+mozc\t4800\t6:3:2:2\n",
         &error));
     Check(v2 != nullptr, "T10-Q04-v2-compile-and-load");
+    // T04-002 applies whole_sentence to pinyin-derived katakana independently of kanji.
+    Options kana;
+    kana.pinyin_to_japanese = kana.english_to_kanji = kana.english_to_katakana = false;
+    const Input sentence = *ParseInput("mianbaowo");
+    Lattice inside(sentence.size()), disabled(sentence.size());
+    ProposeCross(sentence, *v2, kana, &inside);
+    kana.whole_sentence = false;
+    ProposeCross(sentence, *v2, kana, &disabled);
+    const Input bread = *ParseInput("mianbao");
+    Lattice standalone(bread.size());
+    ProposeCross(bread, *v2, kana, &standalone);
+    Check(Count(inside, EdgeKind::kPinyinJa, 0, 7) == 1 && disabled.size() == 0 &&
+              standalone.size() == 1 && standalone.From(0)[0].text == "パン",
+          "T04-002-katakana-word-and-sentence");
     v2->PinyinJa("zhongtian", &found);
     Check(found.size() == 1 && found[0].base_cost == 3900 &&
               found[0].pos == CrossPos::kPersonName && found[0].common_tier == 1 &&

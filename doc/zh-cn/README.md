@@ -14,7 +14,7 @@ Kotomo 是面向 **Android** 的本地优先中英日三语输入法，由 Kotli
 | [ai.md](ai.md) | 用户与开发者 | 可选设备端 AI 隐私规则、前台 `AiActivity` 内存交接、Gemini Nano 校对/改写与日语词义解析、ML Kit 离线翻译 |
 | [backup.md](backup.md) | 用户与开发者 | `.kbak` 备份归档格式、可选密码封装、恢复预览与 Keystore 加密撤销快照（`KUND`）、自动文件夹备份与文件夹 / HTTPS WebDAV 同步 |
 | [settings-format.md](settings-format.md) | 开发者 | Preferences DataStore 键值与默认值、主题与主题库 JSON 结构、Emoji 样式文件、键盘记忆、生词本、已学习读法（`KLRN`）与直接启动 |
-| [engine-contract.md](engine-contract.md) | 开发者 | 引擎 ↔ 应用二进制契约（第 14 版）、请求命令、语言证据、候选消费范围、选词、过期更新顺序、Stage-1 取消与引擎 C 函数表 |
+| [engine-contract.md](engine-contract.md) | 开发者 | 引擎 ↔ 应用二进制契约（第 15 版）、请求命令、语言证据、候选消费范围、选词、过期更新顺序、Stage-1 取消与引擎 C 函数表 |
 | [lexicon-format.md](lexicon-format.md) | 开发者 | 跨语言词库 `cross.klx`（`KOLX` v2）与静态搭配索引 `collocations.kcol`（`KCOL` v1）的构建流程、二进制布局、校验与内存映射读取 |
 | [decisions.md](decisions.md) | 开发者 | 架构决策记录（ADR-001 至 ADR-017）：引擎选型、动态库符号隔离、UI 框架分工、预编译方案、权限边界与存储加密 |
 | [platform-notes.md](platform-notes.md) | 用户与开发者 | 支持的 Android 设备形态与系统版本、系统能力集成细节、构建主机工具链要求、测试验证覆盖范围与当前已知限制 |

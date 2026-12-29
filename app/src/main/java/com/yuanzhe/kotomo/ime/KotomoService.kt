@@ -3724,7 +3724,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * Mixed mode's options from the settings in force (PLAN §9.10): the level, each
      * cross-language switch, each language's weight relative to the same midpoint, and
      * incognito wherever the field may leave no trace.
-     * Notes: `pinyin_to_katakana` has no reader (no data maps pinyin to katakana words).
      */
     private fun mixedOptions(): Core.Options {
         val m = settings.mixed
@@ -3863,6 +3862,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             ),
             ::canDraw,
         )
+            pinyinToKatakana = m.cross.pinyinToKatakana,
         val rerankedEntries = if (mayPersonalize && contextTracker.hasPairs && raw.isNotEmpty() && snapshot != null) {
             val keys = contextTracker.currentLookupKeys()
             val normalized = Learned.letters(raw)
@@ -4321,12 +4321,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /**
      * Japanese mode's options for the coordinator (PLAN §9.10): Japanese candidates only, with
      * each `japanese.cross.*` conversion switch and the `japanese.fuzzy.*` rules; null when all
-     * three conversions and every rule are off, so the coordinator is not asked at all.
+     * four conversions and every rule are off, so the coordinator is not asked at all.
      */
     private fun japaneseOptions(): Core.Options? {
         val c = settings.japanese
         val fuzzy = JapaneseFuzzyRule.mask(settings.japaneseFuzzy)
-        if (!c.pinyinToKanji && !c.englishToKanji && !c.englishToKatakana && fuzzy == 0) return null
+        if (!c.pinyinToKanji && !c.pinyinToKatakana && !c.englishToKanji && !c.englishToKatakana && fuzzy == 0) return null
         return Core.Options(
             pinyinToJapanese = c.pinyinToKanji,
             englishToKanji = c.englishToKanji,
@@ -4461,6 +4461,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 else -> R.string.segment_lang_en
             },
         )
+            pinyinToKatakana = c.pinyinToKatakana,
         return if (reading.isEmpty() || lang == Lang.ENGLISH) label
         else getString(R.string.segment_card_meta, label, reading)
     }

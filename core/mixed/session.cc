@@ -392,6 +392,7 @@ Snapshot Session::Handle(const Request& request, ConvertTrace* trace, CancelToke
     case Command::kOptions:
       options_.level = static_cast<Level>(request.level);
       options_.pinyin_to_japanese = request.switches & kSwitchPinyinToJapanese;
+      options_.pinyin_to_katakana = request.switches & kSwitchPinyinToKatakana;
       options_.english_to_kanji = request.switches & kSwitchEnglishToKanji;
       options_.english_to_katakana = request.switches & kSwitchEnglishToKatakana;
       options_.whole_sentence = request.switches & kSwitchWholeSentence;

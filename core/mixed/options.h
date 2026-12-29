@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "calibration.h"
@@ -110,6 +111,7 @@ inline constexpr size_t kContextRecall = 48;
 struct Options {
   Level level = Level::kBalanced;
   bool pinyin_to_japanese = true;   // a kanji word typed by its Chinese reading
+  bool pinyin_to_katakana = true;   // a katakana equivalent of a Chinese word
   bool english_to_kanji = true;     // an English word read as the Japanese word that means it
   bool english_to_katakana = true;  // an English word read as its katakana loanword
   bool transliteration = true;      // with english_to_katakana: made-up katakana spellings too
@@ -143,6 +145,14 @@ struct Options {
   size_t candidates = 20;       // candidates in a snapshot
   Costs costs;
   CalibrationTable calibration = DefaultCalibration();
+
+  /// Selects the switch for a dictionary or learned pinyin translation. Each such surface is
+  /// entirely kanji or entirely katakana, so the first UTF-8 character distinguishes them.
+  bool AllowsPinyin(std::string_view surface) const {
+    if (pinyin_to_japanese == pinyin_to_katakana) return pinyin_to_japanese;
+    const auto first = surface.substr(0, 3);
+    return first >= "ァ" && first <= "ヺ" ? pinyin_to_katakana : pinyin_to_japanese;
+  }
 
   /// Returns: these options with the list sizes of the full answer (kRefine, feedback A9): every
   ///   candidate found, and as many conversions of a whole-input pinyin run as librime has, so

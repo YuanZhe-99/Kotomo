@@ -192,6 +192,32 @@ class MixedTypingTest {
         assertNotEquals(SENTENCE, text)
     }
 
+    /** T04-002 and T04-X03 select actual dictionary equivalents and check the two pinyin directions separately. */
+    @Test fun reciprocalPinyinChoicesFollowTheirOwnSwitches() {
+        for (katakana in listOf(true, false)) {
+            change { s ->
+                val cross = s.mixed.cross.copy(pinyinToKanji = !katakana, pinyinToKatakana = katakana)
+                s.copy(mixed = s.mixed.copy(cross = cross))
+            }
+            for ((spelling, chinese, japanese) in listOf(
+                Triple("diannao", "电脑", "コンピューター"), Triple("bingxiang", "冰箱", "冷蔵庫"),
+            )) {
+                launch(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_ENTER_ACTION or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING).use { scenario ->
+                    keys(spelling)
+                    openSegments()
+                    check(device.wait(Until.hasObject(By.text(chinese)), WAIT_MS)) { "Missing original language" }
+                    device.waitForIdle()
+                    val enabled = katakana == (spelling == "diannao")
+                    assertEquals("Wrong pinyin direction", enabled, device.hasObject(By.text(japanese)))
+                    val selected = if (enabled) japanese else chinese
+                    device.findObjects(By.text(selected)).last().click()
+                    assertEquals(selected, read(scenario))
+                    assertFalse(composing(scenario))
+                }
+            }
+        }
+    }
+
     /** Feedback B6 positive: initials between whole syllables are pinyin (`woxhni` → 我喜欢你). */
     @Test
     fun abbreviatedPinyinConverts() {

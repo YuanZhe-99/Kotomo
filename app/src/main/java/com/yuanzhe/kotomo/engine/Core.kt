@@ -24,6 +24,7 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
     data class Options(
         /** 0 conservative, 1 balanced, 2 aggressive (PLAN §2.3). */
         val level: Int = 1,
+        /** Offers kanji readings and kanji equivalents of Chinese words. */
         val pinyinToJapanese: Boolean = true,
         val englishToKanji: Boolean = true,
         val englishToKatakana: Boolean = true,
@@ -45,12 +46,15 @@ class Core private constructor(private var handle: Long) : AutoCloseable {
         val english: Boolean = true,
         /** Allows one exact pinyin repair during refinement without enabling any fuzzy reading. */
         val pinyinCorrection: Boolean = true,
+        /** Offers attested katakana equivalents independently of the kanji switch. */
+        val pinyinToKatakana: Boolean = true,
     ) {
         /** Encodes the independent conversion switches in the native options request. */
         internal fun switches(): Int = (if (pinyinToJapanese) 1 else 0) or
             (if (englishToKanji) 2 else 0) or (if (englishToKatakana) 4 else 0) or
             (if (wholeSentence) 8 else 0) or (if (incognito) 16 else 0) or
-            (if (abbreviation) 32 else 0) or (if (pinyinCorrection) 64 else 0)
+            (if (abbreviation) 32 else 0) or (if (pinyinCorrection) 64 else 0) or
+            (if (pinyinToKatakana) 128 else 0)
 
         companion object {
             /** Gives every slider the same response, gentle near 60 and stronger at the ends. */

@@ -35,7 +35,7 @@
 | `mixed.emoji_eager` | boolean | `true` | 输入完整匹配 Emoji 关键词时（如 `cat`、`pingguo`），将该词最佳 Emoji 提前至第 4 顺位以内，不受低 Emoji 权重影响 |
 | `mixed.language_tags` | boolean | `true` | 在混合模式候选词旁显示 `中` / `EN` / `日` / `中日` 语言角标 |
 | `mixed.abbreviation` | boolean | `true` | 允许在混合模式组合串中使用拼音首字母简拼（`tq` → `天气`） |
-| `mixed.cross.*`, `japanese.cross.*` | boolean | `true` | 混合模式与日文模式各自独立的跨语言开关：`pinyin_to_kanji`、`pinyin_to_katakana`（预留）、`english_to_kanji`、`english_to_katakana`、`whole_sentence`、`readings` 与 `emoji` |
+| `mixed.cross.*`, `japanese.cross.*` | boolean | `true` | 混合模式与日文模式各自保存独立的跨语言开关，包括 `pinyin_to_kanji`（含同义日语汉字词）、`pinyin_to_katakana`（词典收录的同义片假名词）、`english_to_kanji`、`english_to_katakana`、`whole_sentence`、`readings` 与 `emoji` |
 | `chinese.space`, `chinese.enter`, `chinese.enter_long_press` | string | `commit_first`, `shown`, `first` | 中文模式组合期间的空格（`commit_first` / `next`）、回车（`shown` / `first`）与长按回车（`first` / `shown` / `off`） |
 | `chinese.script` | string | `simplified` | 中文输出字形：`simplified`、`traditional`（OpenCC 标准）、`taiwan` 或 `hong_kong`（含地区习惯词提权） |
 | `chinese.double_pinyin` | string | `none` | 双拼方案：`none`（全拼）、`microsoft`、`sogou`、`xiaohe` 或 `ziranma` |

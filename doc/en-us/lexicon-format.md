@@ -1,7 +1,7 @@
 # The compiled cross-language lexicon
 
 Kotomo ships two read-only uncompressed binary indexes mapped directly from the APK by the mixed-input coordinator and app-side rankers:
-1. **`cross.klx`** (**`KOLX` format version 2**, `core/mixed/cross_lexicon.h`): Maps Chinese pinyin readings to Japanese kanji words and English words to Japanese katakana loanwords and semantic equivalents.
+1. **`cross.klx`** (**`KOLX` format version 2**, `core/mixed/cross_lexicon.h`) maps Chinese pinyin and English words to Japanese kanji words, katakana loanwords and semantic equivalents.
 2. **`collocations.kcol`** (**`KCOL` format version 1**, `core/mixed/collocations.h` and `ime/Collocations.kt`): Stores static Chinese and Japanese adjacent-word collocations for context-aware homophone disambiguation and high-confidence idle next-word suggestions.
 
 Both files are reproducible build outputs (never committed to git) and inherit the open-source licenses of their upstream input datasets ([third-party.md](third-party.md)).
@@ -16,6 +16,8 @@ build/host/mixed/kotomo_lexicon_compile build/lexicon/pinyin-ja.tsv build/lexico
 ```
 
 `CrossLexicon.java` downloads (or reuses SHA-256-verified `.deps/` copies of) Mozc `dictionary_oss`, Unihan, CC-CEDICT, OpenCC Japanese Shinjitai tables, and JMdict (`jmdict-simplified`), emitting 10-column TSV tables with Mozc word costs, part-of-speech classes, commonness tiers, derivation confidence, and sentence-eligibility flags.
+
+For Chinese words with a different Japanese equivalent, the generator also joins the two directions of `lexicon/study.tsv`. The Chinese entry must name the Japanese word and the Japanese entry must list the Chinese word or its spelling variant as a complete gloss. Only the comparison ignores a final `ー`. The Japanese headword supplies the spelling, so `电脑` (`電腦`) yields `コンピューター` and `冰箱` yields `冷蔵庫`. The Chinese word needs a unique CC-CEDICT reading with at least two syllables, one per character. Mozc must attest the Japanese spelling and reading together. Both scripts use pinyin class `0` and the existing cost and sentence flags. The keyboard does no reverse dictionary search.
 
 `kotomo_lexicon_compile` accepts 10-column v2 tables (as well as 8-column synthetic test tables), rejects any malformed row with file and line diagnostics (wrong column count, empty key/surface/reading, UTF-8 string exceeding 255 bytes, `cost` or `base_cost` outside `0..65535`, unknown entry class, or out-of-range metadata nibbles), writes `cross.klx`, and memory-maps its own output back through `CrossLexicon` verification before succeeding.
 
