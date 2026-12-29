@@ -1,5 +1,14 @@
 # Version history
 
+## 0.4.1 (2026-12-28)
+
+- Try the keyboard in a day or night conversation on the redesigned Settings home screen. The layout, gesture, theme and emoji pages show changes as you adjust them. Sample text stays out of your typing history.
+- Download an entire dictionary family such as Wanxiang in one action. New branches start enabled. Turn off individual branches in Details. Updates and the family switch preserve those choices. A shared archive downloads once, with one progress bar and one cancel button.
+- Long-press a Chinese, English or Japanese word to see offline definitions in the other two languages when available. Choose a preferred language for each source, switch between Simplified and Traditional Chinese, and save a word or just one meaning. Existing Japanese bookmarks are preserved.
+- Fixed a first-start crash while unpacking Chinese dictionaries and a crash when opening word details from the expanded candidate list. Saving a meaning keeps the other definitions visible.
+- Updated JMdict, JMnedict and KANJIDIC2 to `3.6.2+20261228215504`. Added Chinese and Japanese Wiktionary data from Kaikki / Wiktextract `2026-10-30`. The [source inventory](third-party.md) and `build-lock.json` record licenses, versions and digests.
+- **Checked, unchanged.** librime `1.19.0`, Mozc `3.35.6354`, OpenCC `1.4.2`, HeliBoard `4.2`, LevelDB `1.23`, marisa-trie `0.3.1`, yaml-cpp `0.9.0`, Boost `1.93.0`, Bazelisk `1.31.0`, Gradle `9.9.4`, AGP `9.5.3`, Kotlin `2.5.0`, NDK `30.0.16248370`, SDK `37.2` (target `37`), Compose BOM `2026.12.00`, AndroidX and ML Kit versions in `gradle/libs.versions.toml`, Commons Compress `1.28.0`, Commons IO `2.22.0`, zstd-jni `1.6.0-3`, CC-CEDICT `2026-12-28T09:15:13Z`, Unicode/Unihan/Emoji `18.0`, CLDR `49.1.0`, Rime schemas and data, Wanxiang, rime-ice `2026.06.30`, rime-frost `1.0.6`, zhwiki `0.3.1`, THUOCL, SudachiDict `20261015`, NEologd, MLIT, mozcdic-ut `2026-12-16`, SCOWLv2 `2026.02.25`, Kanjium, Tomoshi `2026-11-16`, Noto Emoji `2026-09-24`, Twemoji `17.0.3`, AOSP dicttool and the Leipzig/AOSP word list.
+
 ## 0.4.0 (2026-12-28)
 
 - Try the actual key layout in Settings while adjusting layout, gestures, themes and emoji. Expressive key shapes, aligned Chinese and Japanese keypads and stacked readings share the same geometry as the preview. Search Settings by page name and find Japanese bookmarks in Saved words.

@@ -13,7 +13,7 @@
 
 ## 0. 现状与工作队列
 
-**本轮发布版本为 `v0.4.0`（`versionCode` 16）。** 键盘外观、设置联动、补充候选与可下载词库的范围见 `doc/zh-cn/user-guide.md` 和 `doc/zh-cn/dictionaries.md`。跨屏重建与混合输入的验收范围见 §0.3 的 Q13。已实现的引擎交接、隐私和排序规则见 `doc/zh-cn/platform-notes.md` 和 `doc/zh-cn/engine-contract.md`。
+**本轮发布版本为 `v0.4.1`（`versionCode` 17）。** 本轮按 `design/Kotomo-Settings.html` 核对原生设置与键盘预览，验收同系列词库的批量下载和分支偏好，以及中英日六向离线查词与收藏。具体行为见 `doc/zh-cn/user-guide.md` 和 `doc/zh-cn/dictionaries.md`。跨屏重建与混合输入的验收范围见 §0.3 的 Q13。已实现的引擎交接、隐私和排序规则见 `doc/zh-cn/platform-notes.md` 和 `doc/zh-cn/engine-contract.md`。
 
 Q11 的前文、学习和隐私验收见 [§9.11](#911-前文与个人选词)，Q12 的候选质量与整句排序验收见 [§9.12](#912-候选质量与混合整句排序升级)。
 
