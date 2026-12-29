@@ -14,13 +14,13 @@ Kotomo is a local-first Chinese, English, and Japanese input method for **Androi
 | [ai.md](ai.md) | Users & Developers | Opt-in on-device AI rules, foreground `AiActivity` hand-off, Gemini Nano proofreading, rewriting & Japanese word explanation, and ML Kit offline translation |
 | [backup.md](backup.md) | Users & Developers | `.kbak` backup archives, optional password sealing, restore preview & Keystore-sealed undo (`KUND`), automatic folder backups, and folder / HTTPS WebDAV sync |
 | [settings-format.md](settings-format.md) | Developers | Preferences DataStore keys & defaults, theme & library JSON schemas, emoji style files, keyboard memory, vocabulary bookmarks, learned readings (`KLRN`), and Direct Boot |
-| [engine-contract.md](engine-contract.md) | Developers | Engine ↔ app binary contract (version 13), requests, language evidence, candidate snapshots, stale-update ordering, Stage-1 cancellation and engine C function tables |
+| [engine-contract.md](engine-contract.md) | Developers | Engine ↔ app binary contract (version 14), requests, language evidence, candidate ranges, selection, stale-update ordering, Stage-1 cancellation and engine C function tables |
 | [lexicon-format.md](lexicon-format.md) | Developers | Binary layout, build pipeline, validation, and memory-mapped reading for `cross.klx` (`KOLX` v2) and `collocations.kcol` (`KCOL` v1) |
 | [decisions.md](decisions.md) | Developers | Architecture decision records (ADR-001 through ADR-017) covering engines, library isolation, UI toolkits, prebuilt schemas, permissions, and storage security |
 | [platform-notes.md](platform-notes.md) | Users & Developers | Supported Android form factors and OS versions, system integration details, build host toolchains, verification coverage, and current known limitations |
 | [upstream.md](upstream.md) | Developers | Verified upstream contracts and integration specifics for `librime`, Mozc, OpenCC, LatinIME, the Android IME framework, ML Kit, and lexical datasets |
 | [third-party.md](third-party.md) | Users & Developers | Bundled and downloadable open-source code, dictionary datasets, fonts, license obligations, source audit, and interaction design acknowledgements |
-| [development.md](development.md) | Developers | Build prerequisites across Linux, macOS, and Windows (WSL2), native & lexicon commands, conversion corpus evaluation, emulator setup, release signing, and CI |
+| [development.md](development.md) | Developers | Build requirements for Linux, macOS and Windows (WSL2), dependency management, native and lexicon commands, conversion evaluation, emulator setup, CI and release verification |
 | [translation-guide.md](translation-guide.md) | Contributors | Structural mirror rules between `doc/en-us/` and `doc/zh-cn/`, writing style, and English–Chinese terminology glossary |
 | [version-history.md](version-history.md) | Users & Developers | Release changelog and historical upstream version checks |
 | [functions/INDEX.md](functions/INDEX.md) | Developers | Package-by-package and module-by-module directory of responsibilities and primary entry declarations |

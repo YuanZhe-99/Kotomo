@@ -71,7 +71,7 @@ Tap the expand arrow (`⌄`) at the right end of the candidate bar while composi
 - **All candidates view**: Browse up to hundreds of single-character or phrase candidates in a multi-column grid.
 - **Segments view** (Mixed and Japanese modes):
   - **Mixed mode**: Tap any segment chip at the top to choose or lock a specific Chinese, English, Japanese, or raw-letter piece. Confirmed pieces stay locked while surrounding unlocked text re-converts in context. Tap **Commit up to here** to commit the leading segments and keep typing the rest, or **Restore input** to clear all locks.
-  - **Japanese mode**: Tap **Shorter** or **Longer** to adjust a bunsetsu boundary, then pick each segment's conversion in turn.
+  - In **Japanese mode**, tap **Shorter** or **Longer** to adjust an unconfirmed segment, then choose its kanji or kana. A boundary stops at the next confirmed segment. Typing or deleting later letters keeps the earlier choices whose readings still match. Press Enter to commit the sentence.
 
 ### Shared `中日` Kanji Script Switching
 
