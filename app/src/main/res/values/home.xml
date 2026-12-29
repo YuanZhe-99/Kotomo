@@ -39,8 +39,6 @@
     <color name="home_track">#C7CCD9</color>
     <color name="home_ok">#1D8866</color>
     <color name="home_error">#BB3844</color>
-    <color name="home_logo_top">#6987FF</color>
-    <color name="home_logo_bottom">#3449C5</color>
     <dimen name="home_bound">956dp</dimen>
     <dimen name="home_rail_min">268dp</dimen>
     <dimen name="home_detail_pad">14dp</dimen>
@@ -52,7 +50,6 @@
     <dimen name="home_brand_height">68dp</dimen>
     <dimen name="home_mark">35dp</dimen>
     <dimen name="home_mark_gap">11dp</dimen>
-    <dimen name="home_mark_elevation">6dp</dimen>
     <dimen name="home_search_height">46dp</dimen>
     <dimen name="home_search_border">1.5dp</dimen>
     <dimen name="home_status_height">52dp</dimen>

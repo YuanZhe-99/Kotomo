@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,16 +15,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
@@ -35,6 +32,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yuanzhe.kotomo.R
 import com.yuanzhe.kotomo.dictionary.DictionaryStore
@@ -111,21 +110,20 @@ internal fun HomePage(settings: Settings, store: SettingsStore, current: Page?, 
     }
 }
 
-/** Renders the original gradient keycap and its two rows of keys above a space bar. */
+/** Displays the manifest's adaptive launcher artwork beside the title on phones and navigation rails. */
 @Composable
 private fun Brand(rail: Boolean, fresh: () -> Unit) {
-    val shape = RoundedCornerShape(dimensionResource(R.dimen.home_icon_radius))
-    val gradient = Brush.linearGradient(listOf(colorResource(R.color.home_logo_top), colorResource(R.color.home_logo_bottom)))
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val size = dimensionResource(R.dimen.home_mark)
+    val pixels = with(LocalDensity.current) { size.roundToPx() }
+    val icon = remember(context, resources, pixels) {
+        val drawable = checkNotNull(ResourcesCompat.getDrawable(resources, context.applicationInfo.icon, context.theme))
+        drawable.toBitmap(pixels, pixels).asImageBitmap()
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = dimensionResource(if (rail) R.dimen.home_header_wide else R.dimen.home_brand_height))
         .padding(start = dimensionResource(R.dimen.settings_segment_inset)), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(dimensionResource(R.dimen.home_mark)).shadow(dimensionResource(R.dimen.home_mark_elevation), shape)
-            .background(gradient, shape)) {
-            val unit = size.width / 40f
-            for (y in listOf(12f, 19f)) for (x in 9..30 step 7) {
-                drawLine(Color.White, Offset(x * unit, y * unit), Offset((x + 1.2f) * unit, y * unit), 3.5f * unit, StrokeCap.Round)
-            }
-            drawLine(Color.White, Offset(14 * unit, 26 * unit), Offset(26 * unit, 26 * unit), 3.5f * unit, StrokeCap.Round)
-        }
+        Image(icon, contentDescription = null, modifier = Modifier.size(size))
         val largeText = LocalDensity.current.fontScale >= 1.6f
         Text(stringResource(R.string.app_name), Modifier.weight(1f).padding(start = dimensionResource(R.dimen.home_mark_gap)).semantics { heading() },
             style = if (largeText) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)

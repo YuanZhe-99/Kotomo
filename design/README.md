@@ -4,7 +4,8 @@ Open [Kotomo-Settings.html](Kotomo-Settings.html) directly for the offline inter
 keyboard and dictionary designs. On a wide screen choose the phone preview for the grouped home
 page. The preview uses local sample data. Its SVG artwork supplies the Android `art_*` line icons,
 book covers, status illustration, avatar and day and night landscapes. The Android views render
-the controls, text, candidates and keys natively.
+the controls, text, candidates and keys natively. The Settings title on phones and the navigation
+rail on larger screens use Kotomo's original adaptive launcher icon from the Android manifest.
 
 The keyboard, candidate bar, panels and settings screens from the design agent (AGENTS.md,
 "Division of work"), frozen into the repository on 2026-11-04 from the design canvas

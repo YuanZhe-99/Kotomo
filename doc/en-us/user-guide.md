@@ -12,7 +12,7 @@ Download the signed APK matching your device architecture from [GitHub Releases]
 | **Android Emulators & ChromeOS** (`x86_64`) | `Kotomo-v<version>-x86_64.apk` | Android 8.0 (API 26) or newer |
 
 To enable and activate Kotomo:
-1. Install and open **Kotomo** from your app launcher.
+1. Install and open **Kotomo** from your app launcher. The same keyboard icon appears beside **Kotomo** on the Settings home screen and in the navigation pane on wide screens.
 2. On the home screen, tap **Enable Kotomo** and turn **Kotomo** on in Android's on-screen keyboard list.
 3. Return to Kotomo, tap **Select Kotomo**, and select **Kotomo** in the system input-method picker.
 4. Tap **Try keyboard** in the status strip. Use the sample conversation to try layouts and themes, or open the test fields to try the active system keyboard. The paper plane only adds a bubble to the local example.
