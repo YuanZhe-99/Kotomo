@@ -22,7 +22,7 @@ Kotomo 支持运行 **Android 8.0 及以上（API 26–37）** 的手机、平�
   - **Android 10+ 剪贴板权限与 Android 13+ 自动清空**：仅当前默认输入法与焦点应用可监听 `ClipboardManager`；Kotomo 使用 Android Keystore `AES-256-GCM` 硬件密钥在本地维护加密历史（`KCLP` / `KCLI`），并严格遵循 `ClipDescription.EXTRA_IS_SENSITIVE`（兼容 Android 13 之前密码管理器的敏感标记）。
   - **Android 11+ 内联自动填充（API 30+）**：系统绘制的 `InlineContentView` 建议芯片悬浮于空闲工具栏之上，Kotomo 无法读取其文字内容；当按键预览、长按气泡或快捷粘贴条出现时自动隐藏顶层 `InlineContentView` 表面以防遮挡。
   - **Android 12+ 设备端语音识别（API 31+/33+）**：语音输入仅调用 `SpeechRecognizer.createOnDeviceSpeechRecognizer`（首次打开时按需申请 `RECORD_AUDIO`，并在 API 33+ 支持调用系统离线模型下载），绝不回退至联网流式识别服务。
-  - 开启自动切换后，**键盘主题**跟随系统明暗。Android 12 及以上支持输入法在元数据中声明自行处理 `uiMode`。如果系统在切换时重建键盘，Kotomo 只在输入框和输入连接都未改变时保留组合输入。宿主应用重建输入框时可能结束当前组合输入。
+  - **键盘外观与尺寸变化**。Android 12 及以上允许输入法自行处理窗口尺寸、方向和深色模式变化。重排时重新测量当前面板，无需引擎重新转换。宿主更换输入连接后，只有输入框身份、选区和原位置的待选文字都能核对一致时才恢复。受限字段不参加这类恢复。宿主清空文字或切换输入框仍会结束组合输入。
   - **Android 13+ 应用内独立语言（API 33+）**：**设置 › 界面语言**直接委托给系统 `LocaleManager`（`res/xml/locales_config.xml`）。
   - **Android 14+ 手写笔输入框直写（API 34+）**：下载对应语种的 ML Kit 手写模型后，支持在任意普通输入框上方直接落笔手写（`StylusInk` / `StylusInkView`）。
   - **设备端 Gemini Nano（AICore）** 要求 `AiActivity` 位于前台，设备支持 AICore 且 Bootloader 已锁定。英文和日文写作使用专用接口，中文写作与日语词汇解释依赖 Prompt API。模型可用性和效果随设备与语言而异。打字和离线查词不依赖 AICore。

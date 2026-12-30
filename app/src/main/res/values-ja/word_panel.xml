@@ -1,0 +1,21 @@
+<resources>
+    <string name="word_usage">使い方</string>
+    <string name="word_preview">プレビュー</string>
+    <string name="word_level">JLPT %1$s</string>
+    <string name="word_other_forms">別の表現</string>
+    <string name="word_practice">日本語の活用を練習</string>
+    <string name="word_practice_open">例の候補「来て」を長押しします。実際のキーボードでは日本語モードで kite と入力すると表示されます。</string>
+    <string name="word_practice_pick">丁寧な表現と「て形」を選び、下の文を確認して確定します。辞書や文型も試してみましょう。</string>
+    <string name="word_practice_done">変更は例文だけに反映されます。元に戻して別の表現も試せます。</string>
+    <string name="word_practice_exit">練習を終了</string>
+    <string name="word_practice_show">候補の詳細を開く</string>
+    <string-array name="word_form_usage">
+        <item>習慣やこれからの動作を表します。</item><item>動作を丁寧に述べます。</item>
+        <item>動作をつなげたり、依頼したりします。</item><item>完了した動作を表します。</item>
+        <item>動作を否定します。</item><item>できることを表します。</item><item>ほかの人の動作による影響を表します。</item>
+        <item>人に何かをさせることを表します。</item><item>何かをさせられることを表します。</item>
+        <item>意志や誘いを表します。</item><item>命令や依頼に使います。</item>
+        <item>仮定の条件を示します。</item><item>条件や、ある出来事の後の状況を表します。</item>
+        <item>過去の動作を否定します。</item><item>名詞を修飾します。</item><item>動詞や形容詞を修飾します。</item>
+    </string-array>
+</resources>

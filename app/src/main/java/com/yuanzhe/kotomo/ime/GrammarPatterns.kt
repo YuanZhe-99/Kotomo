@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
  * dependencies; [load] parses the bundled asset once off the main thread.
  */
 object GrammarPatterns {
-    /** JLPT level filters shown in the left vertical rail of the grammar patterns panel. */
+    /** JLPT level filters offered alongside the joining forms in the grammar panel. */
     enum class JlptLevel(val label: String) {
         ALL("ALL"),
         N5("N5"),

@@ -684,9 +684,9 @@ class MixedTypingTest {
             check(matched) { "Mixed SegmentPanel 池袋 / Forms missing" }
             checkNotNull(device.wait(Until.findObject(By.text("Forms")), WAIT_MS)) { "Mixed SegmentPanel Forms button missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("行く")), WAIT_MS)) { "Mixed forms header missing" }
-            checkNotNull(device.wait(Until.findObject(By.text("-masu")), WAIT_MS)) { "-masu form missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("Humble")), WAIT_MS)) { "Humble tab missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("参ります")), WAIT_MS)) { "参ります card missing" }.click()
+            checkNotNull(device.findObject(By.text(context.getString(R.string.preview_insert)))).click()
             assertEquals("池袋に買いに参ります", read(scenario))
             assertFalse("whole-sentence form left composing", composing(scenario))
         }
@@ -695,9 +695,14 @@ class MixedTypingTest {
             openSegments()
             checkNotNull(device.wait(Until.findObject(By.text("行こう")), WAIT_MS)) { "piece 行こう missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("Forms")), WAIT_MS)) { "SegmentPanel Forms button missing" }.click()
-            checkNotNull(device.wait(Until.findObject(By.text("-masu")), WAIT_MS)) { "-masu form missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("Polite")), WAIT_MS)) { "Polite tab missing" }.click()
+            // The initially selected volitional form can be further down than the first visible row.
+            if (!device.wait(Until.hasObject(By.text("行きます")), READ_MS * 3)) {
+                val grid = checkNotNull(device.findObjects(By.scrollable(true).pkg(context.packageName)).maxByOrNull { it.visibleBounds.height() })
+                grid.fling(androidx.test.uiautomator.Direction.UP)
+            }
             checkNotNull(device.wait(Until.findObject(By.text("行きます")), WAIT_MS)) { "行きます card missing" }.click()
+            checkNotNull(device.findObject(By.text(context.getString(R.string.preview_insert)))).click()
             checkNotNull(device.wait(Until.findObject(By.desc(BACKSPACE)), WAIT_MS)) { "keys did not return after final segment lock" }
             enter()
             assertEquals("池袋に買いに行きます", read(scenario))
@@ -720,9 +725,10 @@ class MixedTypingTest {
             val y = (q.visibleBounds.top - 32 * dp).toInt()
             device.swipe(firstCandidateX(q.visibleBounds.left), y, firstCandidateX(q.visibleBounds.left), y, 120)
             checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)) { "Fused panel Dict button missing in Mixed mode" }
-            checkNotNull(device.wait(Until.findObject(By.text("-te")), WAIT_MS)) { "-te form missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("Plain")), WAIT_MS)) { "Plain register missing" }.click()
             checkNotNull(device.wait(Until.findObject(By.text("習って")), WAIT_MS)) { "習って card missing" }.click()
+            assertTrue("A preview must not commit", composing(scenario))
+            checkNotNull(device.findObject(By.text(context.getString(R.string.preview_insert)))).click()
             assertEquals("習って", read(scenario))
             assertFalse("composing span remained after Mixed panel commit", composing(scenario))
             val returnedQ = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Keyboard did not return" }

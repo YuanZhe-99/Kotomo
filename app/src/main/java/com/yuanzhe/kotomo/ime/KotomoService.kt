@@ -174,6 +174,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Main thread: the active word inspection panel, including Japanese forms and patterns. */
     private var formsPanel: ComposeView? = null
     private val formsView = androidx.compose.runtime.mutableStateOf<FormsView?>(null)
+    /** Reopening the same inspected word before editing resumes its tabs and scroll positions. */
+    private var recentForms: FormsView? = null
     private var currentFormsTarget: Inflection.Target? = null
     private var focusedFormsTarget: Inflection.Target? = null
     private var formsReturnToSegments = false
@@ -223,8 +225,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var notice: String? = null
     /** Main thread: the last AI replacement, offered as Undo until the next key, or null. */
     private var aiUndo: AiUndo? = null
+    /** One explicitly inserted whole-word preview, valid only in this editor until the next key. */
+    private var wordUndo: WordUndo? = null
     /** The live dictionary can resume once, on the same editor and unchanged composing span. */
-    private var explainReturn: ExplainReturn? = null
+    private var explainReturn: EditorRange? = null
         set(value) {
             main.removeCallbacks(explanationTimeout)
             field = value
@@ -432,8 +436,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var appliedLook: com.yuanzhe.kotomo.settings.Theme? = null
     /** Tracks night mode separately because a System or Material You theme may keep its identity. */
     private var appliedNight = false
-    /** Set only during Android's synchronous night-mode restart of the same visible editor. */
+    /** Set only during Android's synchronous configuration restart of the same visible editor. */
     private var repaintingEditor: Pair<EditorInfo, InputConnection>? = null
+    private var displayConfig = Configuration()
+    private var lastResize = 0L
+    private var composingEnd = -1
+    private var boundEditor: EditorRange? = null
+    private var resizing: EditorRange? = null
+    private val expireResize = Runnable { discardResize() }
     private var backgroundLoad: Job? = null
     private val systemNight get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     /** The saved themes and the theme each mode uses (PLAN §11.4). */
@@ -450,7 +460,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /**
      * Rebuilds the views when the theme for the mode in use is not the one they were built with
      * (a theme edit, or a mode with its own theme).
-     * Side effects: drops the cached panels and sets a new input view.
+     * Side effects: replaces the input view and reattaches the active editing panel.
      */
     private fun checkLook() {
         if (appliedLook == null || (appliedNight == systemNight && appliedLook == lookFor(mode))) return
@@ -460,17 +470,46 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Replaces the input view, optionally carrying over the visible composition without another query. */
     private fun rebuildViews(keepCandidates: Boolean = false) {
         val previous = candidateBar
+        val overlay = editingPanel()
         val visibility = keyboard.visibility
         setInputView(onCreateInputView())
-        if (keepCandidates) restoreKeyboard(previous, visibility) else refresh(0)
+        if (keepCandidates) restoreKeyboard(previous, visibility, overlay) else refresh(0)
     }
 
-    /** Restores the previous key visibility, candidate selection and offer in the new views. */
-    private fun restoreKeyboard(previous: CandidateBar, visibility: Int) {
+    /** Retains only the active editor's word, segment or expanded candidate surface. */
+    private fun editingPanel(): ComposeView? = (panelHost.getChildAt(0) as? ComposeView)?.takeIf {
+        it === formsPanel || it === segmentPanel || it === candidatesPanel
+    }
+
+    /** Restores the previous key visibility, candidate selection and open panel in the new views. */
+    private fun restoreKeyboard(previous: CandidateBar, visibility: Int, overlay: ComposeView?) {
         keyboard.visibility = visibility
         layoutKeyboard(settings)
         candidateBar.restoreFrom(previous)
+        if (overlay != null) {
+            (overlay.parent as? ViewGroup)?.removeView(overlay)
+            panelHost.removeAllViews()
+            panelHost.addView(overlay)
+            resizePanel()
+        }
         updateQuickStrip()
+    }
+
+    /** Sizes a detached-key overlay using the current layout rather than its previous measured height. */
+    private fun resizePanel() {
+        val panel = editingPanel() ?: return
+        val bar = if (panel === formsPanel) resources.getDimensionPixelSize(R.dimen.bar_height) else 0
+        val height = keyboard.keyAreaHeight() + bar
+        if (panel.layoutParams.height != height) panel.layoutParams = panel.layoutParams.apply { this.height = height }
+        updateHeaderVisibility()
+    }
+
+    /** Reflows the current keyboard without dismissing the Space selection or issuing another conversion. */
+    private fun reflow() {
+        if (!::keyboard.isInitialized) return
+        layoutKeyboard(settings)
+        resizePanel()
+        keyboard.requestLayout()
     }
     /** Main thread: the settings in force (the store's latest value; no I/O to read). */
     private val settings: Settings get() = store.current
@@ -494,13 +533,19 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             .resources.also { localized = it }
     }
 
-    /** Repaints on system night changes while leaving the editor, composition and engine session intact. */
+    /** Handles resizing, including older Android releases that rebuild the input view inside super. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         localized = null
+        val changes = displayConfig.updateFrom(newConfig)
+        val resized = changes and (android.content.pm.ActivityInfo.CONFIG_ORIENTATION or
+            android.content.pm.ActivityInfo.CONFIG_SCREEN_SIZE or android.content.pm.ActivityInfo.CONFIG_SCREEN_LAYOUT or
+            android.content.pm.ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE or android.content.pm.ActivityInfo.CONFIG_DENSITY) != 0
+        if (resized) lastResize = SystemClock.uptimeMillis()
         val night = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val changing = appliedLook != null && appliedNight != night
-        val previous = if (changing && currentInputStarted && isInputViewShown) candidateBar else null
+        val changing = appliedLook != null && (appliedNight != night || resized)
+        val previous = if (changing && currentInputStarted && (isInputViewShown || resizing != null)) candidateBar else null
         val visibility = if (previous != null) keyboard.visibility else View.GONE
+        val overlay = if (previous != null) editingPanel() else null
         val info = currentInputEditorInfo
         val connection = currentInputConnection
         // Some Android builds restart the input view inside super even with uiMode declared.
@@ -513,8 +558,13 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (!changing) return
         if (previous != null && previous !== candidateBar && info === currentInputEditorInfo &&
             connection != null && connection === currentInputConnection && currentInputStarted) {
-            restoreKeyboard(previous, visibility)
-        } else checkLook()
+            restoreKeyboard(previous, visibility, overlay)
+        } else if (changes and android.content.pm.ActivityInfo.CONFIG_DENSITY != 0) {
+            rebuildViews(keepCandidates = true)
+        } else {
+            checkLook()
+            if (resized) reflow()
+        }
     }
 
     /**
@@ -534,6 +584,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     override fun onCreate() {
         super.onCreate()
+        displayConfig.setTo(resources.configuration)
         savedState.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         locked = !getSystemService(UserManager::class.java).isUserUnlocked
@@ -551,7 +602,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             runCatching {
                 WindowInfoTracker.getOrCreate(this@KotomoService).windowLayoutInfo(this@KotomoService).collect { info ->
                     fold = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
-                    refresh(0)
+                    reflow()
                 }
             }
         }
@@ -760,7 +811,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 discardExplanation()
             }
             if (mode !in it.modes) discardExplanation()
-            // A new theme repaints everything: rebuild the views and drop the cached panels.
+            // A new theme repaints the keys and the active inspection surface.
             checkLook()
             // The mode in use was just hidden: move to one the language choice still offers.
             if (::keyboard.isInitialized && mode !in it.modes) switchMode(it.usable(mode), 0)
@@ -862,12 +913,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         null
     }
 
-    /** Builds the keyboard and invalidates panels tied to the old views, palette or language. */
+    /** Builds the keyboard, keeping a current editing surface available for reattachment during a resize. */
     override fun onCreateInputView(): View {
         emojiPanel = null
-        candidatesPanel = null
-        formsPanel = null
-        segmentPanel = null
+        if (!::panelHost.isInitialized || editingPanel() == null) {
+            candidatesPanel = null
+            formsPanel = null
+            segmentPanel = null
+        }
         quickPanel = null
         clipboardPanel = null
         val look = lookFor(mode)
@@ -980,7 +1033,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         // window's decor view, since the input view's parents do not pass them on.
         window.window?.decorView?.let { decor ->
             ViewCompat.setOnApplyWindowInsetsListener(decor) { v, insets ->
-                content.updatePadding(bottom = bottomInset(insets))
+                val bottom = bottomInset(insets)
+                if (content.paddingBottom != bottom) {
+                    content.updatePadding(bottom = bottom)
+                    reflow()
+                }
                 ViewCompat.onApplyWindowInsets(v, insets)
             }
             ViewCompat.getRootWindowInsets(decor)?.let { content.updatePadding(bottom = bottomInset(it)) }
@@ -1078,7 +1135,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
         if (mode == Mode.JAPANESE && !direct && japaneseSegments.isNotEmpty()) return showSegments()
         if (mode == Mode.MIXED && !direct && mixedPieces().isNotEmpty()) return showSegments()
-        val height = keyboard.height
+        val height = keyboard.keyAreaHeight()
         val panel = candidatesPanel ?: ComposeView(this).also { view ->
             candidatesPanel = view
             view.setContent {
@@ -1208,7 +1265,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         quickStripWanted = settings.clipboard.quickPaste &&
             clipboardAllowedHere() &&
             hasChips &&
-            aiUndo == null &&
+            aiUndo == null && wordUndo == null &&
             notice == null &&
             !composingNow &&
             emojiSearch == null &&
@@ -1443,6 +1500,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * Notes: main thread, from what the last engine update carried; Mozc POS/forms arrive later.
      */
     private fun showDetails(index: Int, overrideText: String? = null) {
+        if (wordUndo != null) return
         val text = overrideText ?: candidates.getOrNull(index) ?: return
         val rimeIndex = rimeIndexes.getOrElse(index) { index }
         val chinese = usesRime && !direct
@@ -1763,6 +1821,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val speaker = ensureSpeaker()
         speaker.clearNotice()
         val canSwitch = shared || (lang != StudyLang.EN && kanjiScript?.isSharedJapaneseKanji(text, activeChineseScript()) == true)
+        val inspection = StudySelection(lang)
         val panel = ComposeView(this).also { formsPanel = it }
         panel.setContent {
             val prefs by store.flow.collectAsState()
@@ -1770,7 +1829,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             StudyPanel(lang, text, reading, details.copy(actions = guarded), canSwitch, prefs.study.resolved(), kanjiScript,
                 if (canSave) savedVocabState.value else emptyList(),
                 if (canSave) ({ item -> if (serial == fieldSerial && mayPersonalize) vocab.toggle(item) }) else null,
-                speakerState.value, speaker::speak) {
+                speakerState.value, speaker::speak, inspection) {
                 speaker.stop()
                 when {
                     segments -> restoreSegmentHost()
@@ -1786,7 +1845,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private fun attachInspection(panel: ComposeView) {
         val barH = barContainer.height.takeIf { it > 0 } ?: resources.getDimensionPixelSize(R.dimen.bar_height)
         panelHost.removeAllViews()
-        panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboard.height + barH))
+        panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboard.keyAreaHeight() + barH))
         updateQuickStrip()
     }
 
@@ -1930,6 +1989,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /** Commits [text] directly in place of the current Mixed composition, preserving Mixed mode. */
     private fun commitMixedLiteral(text: String, language: Lang = Lang.JAPANESE) {
+        val undo = captureWordUndo(text)
         japaneseSpeaker?.stop()
         showKeyboard()
         mixedLatest = ++generation
@@ -1942,7 +2002,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         mixedFocusHira = ""
         currentFormsTarget = null
         focusedFormsTarget = null
-        if (currentInputConnection?.commitText(text, 1) == true && mayPersonalize) contextTracker.onCommit(text, language = language)
+        if (currentInputConnection?.commitText(text, 1) == true && mayPersonalize) {
+            wordUndo = undo
+            contextTracker.onCommit(text, language = language)
+        }
         previousWord = null
         mixedUndo = null
         mixedLearned = null
@@ -1971,10 +2034,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /** Commits [text] directly in place of the current Japanese composition. */
     private fun commitJapaneseLiteral(text: String) {
+        val undo = captureWordUndo(text)
         japaneseSpeaker?.stop()
         showKeyboard()
         val committed = currentInputConnection?.commitText(text, 1) == true
         if (committed && mayPersonalize) {
+            wordUndo = undo
             contextTracker.onCommit(text, language = Lang.JAPANESE)
         }
         composing.clear()
@@ -1982,6 +2047,53 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         clearJapanese()
         refresh(0)
         if (committed) showNextWords(text)
+    }
+
+    /** Saves an in-memory return point only for a whole composition, never a segment lock or restricted editor. */
+    private fun captureWordUndo(text: String): WordUndo? {
+        val view = formsView.value ?: return null
+        if (!mayPersonalize || composing.isEmpty() || text.isEmpty() || text.length > AI_MAX_CHARS) return null
+        val range = captureEditorRange(currentInputEditorInfo ?: return null) ?: return null
+        return WordUndo(range, text, mode, composing.toString(), taps.toList(), japaneseSegments,
+            mixedPieces().filter { it.locked }, view, formsReturnToSegments, formsSwitchChineseAction)
+    }
+
+    /** Reopens the inspected word only if the replacement and caret are still exactly where Insert left them. */
+    private fun undoWord(undo: WordUndo) {
+        wordUndo = null
+        val ic = currentInputConnection ?: return
+        val info = currentInputEditorInfo ?: return
+        val range = undo.range
+        val start = range.end - range.shown.length
+        val end = start + undo.inserted.length
+        if (!mayPersonalize || range.serial != fieldSerial || mode != undo.mode || !range.sameEditor(info, currentInputBinding?.pid) ||
+            composing.isNotEmpty() || matchesEditorSpan(start, end, undo.inserted, requireCaret = true) != true
+        ) return refresh(0)
+        ic.beginBatchEdit()
+        try {
+            if (!ic.setComposingRegion(start, end) || !ic.setComposingText(range.shown, 1)) {
+                ic.finishComposingText()
+                return refresh(0)
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
+        contextTracker.reset()
+        composing.append(undo.raw)
+        taps.addAll(undo.taps)
+        japaneseSegments = undo.segments
+        if (undo.mode == Mode.MIXED && undo.locks.isNotEmpty()) {
+            val options = mixedOptions()
+            engine.post {
+                attachMixed()
+                for (piece in undo.locks) mixed.lockText(undo.raw, undo.taps, options, piece.begin, piece.end,
+                    piece.text, piece.reading, piece.typed)
+            }
+        }
+        refresh(0)
+        openFusedPanel(undo.view.resolved, undo.returnToSegments, { text, _ ->
+            if (undo.mode == Mode.MIXED) commitMixedLiteral(text) else commitJapaneseLiteral(text)
+        }, undo.switchChinese, undo.view)
     }
 
     /** Queries Mozc for the dictionary entry and part of speech of [surface]/[reading] (engine thread). */
@@ -2038,6 +2150,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         returnToSegments: Boolean,
         onPick: (text: String, reading: String) -> Unit,
         onSwitchChinese: (() -> Unit)? = null,
+        editing: FormsView? = null,
     ) {
         clearDetails()
         updateAiExplainVisibility()
@@ -2047,25 +2160,28 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             formsPanel = view
             view.setContent {
                 val prefs by store.flow.collectAsState()
+                val current = formsView.value ?: return@setContent
                 FormsPanel(
                     study = prefs.study.resolved(),
                     script = kanjiScript,
                     canSave = mayPersonalize && vocab?.ready?.collectAsState()?.value == true,
                     speakChinese = { text -> ensureSpeaker().speak(text, if (prefs.study.traditional) java.util.Locale.TAIWAN else java.util.Locale.CHINA) },
-                    view = formsView,
-                    patterns = grammarPatternsState,
-                    savedVocab = savedVocabState,
-                    speakerState = speakerState,
+                    current = current,
+                    patterns = grammarPatternsState.value,
+                    savedVocab = savedVocabState.value,
+                    speakerState = speakerState.value,
                     dictLookup = { querySurface, queryReading ->
                         japaneseDictStack?.lookup(querySurface, queryReading).orEmpty()
                     },
-                    canExplainWithAi = canExplainWithAiState,
+                    canExplainWithAi = canExplainWithAiState.value,
                     onExplainWithAi = { word, reading, pos, ctx ->
                         startAiExplain(word, reading, pos, ctx)
                     },
                     onPick = { chosenText, chosenReading ->
-                        buzzCandidate(panelHost)
-                        formsPickAction?.invoke(chosenText, chosenReading)
+                        if (formsView.value === current && panelHost.getChildAt(0) === view && resizing == null) {
+                            buzzCandidate(panelHost)
+                            formsPickAction?.invoke(chosenText, chosenReading)
+                        }
                     },
                     onSwitchChinese = {
                         formsSwitchChineseAction?.invoke()
@@ -2081,6 +2197,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     },
                     onBack = {
                         japaneseSpeaker?.stop()
+                        if (mayPersonalize && composing.isNotEmpty()) recentForms = current
                         if (formsReturnToSegments) {
                             showSegments(if (mode == Mode.MIXED) mixedFocus else segmentFocus)
                         } else {
@@ -2093,7 +2210,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         formsReturnToSegments = returnToSegments
         formsPickAction = onPick
         formsSwitchChineseAction = onSwitchChinese
-        formsView.value = FormsView(resolved)
+        formsView.value = editing ?: recentForms?.takeIf { it.resolved == resolved } ?: FormsView(resolved)
+        recentForms = null
         attachInspection(panel)
     }
 
@@ -2209,7 +2327,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         val panel = segmentPanel ?: return showKeyboard()
         if (panelHost.getChildAt(0) !== panel) {
             panelHost.removeAllViews()
-            panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboard.height))
+            panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboard.keyAreaHeight()))
             updateQuickStrip()
         }
     }
@@ -2451,7 +2569,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             else -> ExplainLanguage.ENGLISH
         }
         val request = AiExplainRequest(word, reading, pos, context, outputLang, info.packageName)
-        val pending = captureExplanation(info)
+        val pending = captureEditorRange(info)
         explainReturn = pending
         // The activity can outlive this service, including when Android moves the IME to another display.
         val service = java.lang.ref.WeakReference(this)
@@ -2461,14 +2579,18 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         launchAi(request)
     }
 
+    /** Identifies the text actually visible in the editor, including pinned segments and Space previews. */
+    private fun visiblePreedit(): String = spaceFocus?.let { candidates.getOrNull(it) } ?: when {
+        usesRime -> chinesePreedit
+        mode == Mode.JAPANESE && japaneseReading.isNotEmpty() ->
+            if (japaneseSegments.any { it.pinned }) japaneseCandidates.firstOrNull()?.text ?: japaneseReading else japaneseReading
+        else -> composing.toString()
+    }
+
     /** Records only the visible preedit and its absolute position, without retaining the surrounding field. */
-    private fun captureExplanation(info: EditorInfo): ExplainReturn? {
-        val shown = spaceFocus?.let { candidates.getOrNull(it) } ?: when {
-            mode == Mode.JAPANESE && japaneseReading.isNotEmpty() ->
-                if (japaneseSegments.any { it.pinned }) japaneseCandidates.firstOrNull()?.text ?: japaneseReading else japaneseReading
-            else -> composing.toString()
-        }
-        if (shown.isEmpty() || composing.isEmpty() || mixedAwaiting) return null
+    private fun captureEditorRange(info: EditorInfo): EditorRange? {
+        val shown = visiblePreedit()
+        if (shown.isEmpty() || (composing.isEmpty() && chinesePreedit.isEmpty()) || mixedAwaiting) return null
         val extracted = currentInputConnection?.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = AI_MAX_CHARS + 1 }, 0)
             ?: return null
         val text = extracted.text ?: return null
@@ -2476,15 +2598,15 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (end != extracted.selectionStart || end !in shown.length..text.length ||
             extracted.startOffset !in 0..Int.MAX_VALUE - end || !text.regionMatches(end - shown.length, shown, 0, shown.length)
         ) return null
-        return ExplainReturn(info.packageName, info.fieldId, info.inputType, info.imeOptions, currentInputBinding?.pid,
+        return EditorRange(info.packageName, info.fieldId, info.inputType, info.imeOptions, currentInputBinding?.pid,
             fieldSerial, shown, extracted.startOffset + end)
     }
 
     /** Reattaches only composing spans Android removed during focus loss. Never writes or replays text. */
-    private fun resumeExplanation(info: EditorInfo, pending: ExplainReturn): Boolean {
+    private fun resumeExplanation(info: EditorInfo, pending: EditorRange): Boolean {
         explainReturn = null
         if (!pending.sameEditor(info, currentInputBinding?.pid) || !mayPersonalize || !aiAllowed(info) ||
-            formsPanel == null || panelHost.getChildAt(0) !== formsPanel || captureExplanation(info) != pending
+            formsPanel == null || panelHost.getChildAt(0) !== formsPanel || captureEditorRange(info) != pending
         ) return false
         if (currentInputConnection?.setComposingRegion(pending.end - pending.shown.length, pending.end) != true) return false
         updateAiExplainVisibility()
@@ -2493,7 +2615,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     }
 
     /** Gives Android time to resume the host after Back, then releases an abandoned composition. */
-    private fun expireExplanation(pending: ExplainReturn) {
+    private fun expireExplanation(pending: EditorRange) {
         if (explainReturn === pending) main.postDelayed(explanationTimeout, AI_RETURN_TIMEOUT_MS)
     }
 
@@ -2562,7 +2684,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         ) return
         val ic = currentInputConnection ?: return
         if (info.packageName != request.app || info.fieldId != request.fieldId ||
-            !(matchesAiSpan(request.start, request.end, request.text) ?: return)
+            !(matchesEditorSpan(request.start, request.end, request.text) ?: return)
         ) {
             clipboard.setPrimaryClip(ClipData.newPlainText(null, result))
             return showNotice(getString(R.string.ai_changed_copied))
@@ -2579,7 +2701,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         aiUndo = null
         if (undo.fieldSerial != fieldSerial || !mayPersonalize || currentInputEditorInfo?.let(::aiAllowed) != true) return refresh(0)
         val ic = currentInputConnection ?: return
-        if (matchesAiSpan(undo.start, undo.end, undo.replacement) == true && ic.replaceAiSpan(undo.start, undo.end, undo.original)) {
+        if (matchesEditorSpan(undo.start, undo.end, undo.replacement) == true && ic.replaceAiSpan(undo.start, undo.end, undo.original)) {
             contextTracker.reset()
             showNotice(getString(R.string.ai_undone))
         } else {
@@ -2597,22 +2719,77 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
     }
 
-    /** Compares the original range, distinguishing a changed or shortened field from a failed read. */
-    private fun matchesAiSpan(start: Int, end: Int, expected: String): Boolean? {
+    /** Compares the original range and, for a word undo, the expected collapsed selection. */
+    private fun matchesEditorSpan(start: Int, end: Int, expected: String, requireCaret: Boolean = false): Boolean? {
         if (start < 0 || end <= start || end == Int.MAX_VALUE || end - start != expected.length) return null
         val extracted = currentInputConnection?.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = end + 1 }, 0) ?: return null
         val text = extracted.text ?: return null
         if (extracted.startOffset !in 0..start) return null
+        if (requireCaret && (extracted.selectionStart != extracted.selectionEnd || extracted.selectionEnd != end - extracted.startOffset)) return false
         if (extracted.startOffset != 0 && end - extracted.startOffset > text.length) return null
         return text.regionMatches(start - extracted.startOffset, expected, 0, expected.length)
+    }
+
+    /** Limits input reconnection to the short interval surrounding a display configuration change. */
+    private fun recentlyResized() = lastResize != 0L && SystemClock.uptimeMillis() - lastResize <= RESIZE_TIMEOUT_MS
+
+    /** Allows an editor recreation to straddle the resize callback in either order, in memory only. */
+    private fun suspendForResize(): Boolean {
+        if (resizing != null) return true
+        val editor = boundEditor ?: return false
+        if (!mayPersonalize || mixedAwaiting || editor.pid == null ||
+            editor.fieldId <= 0 || (composing.isEmpty() && chinesePreedit.isEmpty()) || rimeAsked != rimeAnswered
+        ) return false
+        val shown = visiblePreedit()
+        if (shown.isEmpty() || composingEnd < shown.length) return false
+        resizing = editor.copy(serial = fieldSerial, shown = shown, end = composingEnd)
+        extraSuggestions?.cancel()
+        takes(++generation, 1)
+        mixedLatest = generation
+        main.postDelayed(expireResize, RESIZE_TIMEOUT_MS)
+        return true
+    }
+
+    /** Discards a detached composition without writing to a replacement connection. */
+    private fun discardResize() {
+        if (resizing == null) return
+        resizing = null
+        main.removeCallbacks(expireResize)
+        showKeyboard()
+        composing.clear()
+        taps.clear()
+        clearChinese()
+        clearJapanese()
+        leaveChosen(false)
+        fieldSerial++
+        resetFieldState()
+    }
+
+    /** Restores only a verified composing span after a display change. Never replays editor text. */
+    private fun resumeResize(info: EditorInfo): Boolean {
+        val pending = resizing ?: return false
+        if (!recentlyResized() || !mayPersonalize || memory()?.current?.app(pending.app)?.incognito == true ||
+            !pending.sameEditor(info, currentInputBinding?.pid) || Fields.sensitive(info.inputType, info.imeOptions) ||
+            captureEditorRange(info) != pending || currentInputConnection?.setComposingRegion(pending.end - pending.shown.length, pending.end) != true
+        ) {
+            discardResize()
+            return false
+        }
+        main.removeCallbacks(expireResize)
+        resizing = null
+        reflow()
+        updateQuickStrip()
+        return true
     }
 
     /** Rejects intervening editors even if a physical keyboard prevents their input views from opening. */
     override fun onStartInput(info: EditorInfo, restarting: Boolean) {
         super.onStartInput(info, restarting)
+        if (repaintingEditor == null) wordUndo = null
         aiUndo = null
         // The foreground AI activity has no editor. Android may still start a dummy input for it.
         if (isAiPlaceholder(info)) return
+        if (resizing?.sameEditor(info, currentInputBinding?.pid) == false) discardResize()
         explainReturn?.let {
             if (!it.sameEditor(info, currentInputBinding?.pid) || !aiAllowed(info)) discardExplanation()
         }
@@ -2631,6 +2808,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             if (editor === info && connection === currentInputConnection) return
         }
         explainReturn?.let { if (resumeExplanation(info, it)) return }
+        if (restarting && recentlyResized()) suspendForResize()
+        if (resumeResize(info)) return
         direct = Fields.direct(info.inputType, settings.urlEnglish)
         sensitive = Fields.sensitive(info.inputType, info.imeOptions)
         field = Fields.of(info.inputType, info.hintText ?: info.label)
@@ -2652,6 +2831,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         taps.clear()
         clearChinese()
         fieldSerial++
+        composingEnd = -1
+        boundEditor = EditorRange(info.packageName, info.fieldId, info.inputType, info.imeOptions, currentInputBinding?.pid,
+            fieldSerial, "", -1)
         previousWord = null
         // An app fixed to a mode always starts in it; otherwise each app comes back in the mode
         // last used in it, and code-like fields start in English (only the package name is stored).
@@ -2741,10 +2923,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (!locked) Probe.save(this)
     }
 
-    /** Suspends the dictionary during an explanation and invalidates outstanding conversion callbacks. */
+    /** Pauses the current view during a verified resize or an explanation, invalidating stale replies. */
     override fun onFinishInputView(finishingInput: Boolean) {
         popupOverlayActive = false
         japaneseSpeaker?.stop()
+        if (repaintingEditor != null) return
         if (explainReturn != null) {
             extraSuggestions?.cancel()
             // The retained list is already usable. Space must not wait for another engine reply.
@@ -2752,6 +2935,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             mixedLatest = generation
             return
         }
+        // super(false) calls finishComposingText. Its delayed empty-span update would cancel the
+        // restored composition when a second view restart follows a display change.
+        if ((finishingInput || recentlyResized()) && suspendForResize()) return
         if (::panelHost.isInitialized && formsPanel != null && panelHost.getChildAt(0) === formsPanel) {
             showKeyboard()
         } else {
@@ -2766,9 +2952,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         super.onFinishInputView(finishingInput)
     }
 
-    /** Avoids the default finishComposingText while the dictionary belongs to an explanation. */
+    /** Avoids ending a composing span that the same editor is about to resume. */
     override fun onFinishInput() {
-        if (explainReturn == null) super.onFinishInput()
+        if (explainReturn == null && repaintingEditor == null && (resizing == null || !recentlyResized())) super.onFinishInput()
     }
 
     /** True while a physical key acts through [onKey]. */
@@ -2783,7 +2969,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * Notes: main thread; keys Kotomo does not take go to the app unchanged.
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (explainReturn != null) return super.onKeyDown(keyCode, event)
+        if (explainReturn != null || resizing != null) return super.onKeyDown(keyCode, event)
         val open = composing.isNotEmpty() || chinesePreedit.isNotEmpty()
         val info = currentInputEditorInfo
         if (currentInputConnection == null || info == null) return super.onKeyDown(keyCode, event)
@@ -2852,9 +3038,20 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Matches the editor's confirmed boundary, excluding the variable-length composing preview. */
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        if (explainReturn != null) return
+        if (explainReturn != null || resizing != null || repaintingEditor != null) return
+        composingEnd = if (newSelStart == newSelEnd && newSelEnd == candidatesEnd && candidatesStart >= 0) candidatesEnd else -1
+        wordUndo?.let { undo ->
+            val end = undo.range.end - undo.range.shown.length + undo.inserted.length
+            if (newSelStart != end || newSelEnd != end) {
+                wordUndo = null
+                clearNextWords()
+                updateQuickStrip()
+            }
+        }
         // The cursor left the composition (a tap elsewhere in the field): keep the text as typed.
         if ((composing.isNotEmpty() || chinesePreedit.isNotEmpty()) && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
+            recentForms = null
+            if (::panelHost.isInitialized && editingPanel() != null) showKeyboard()
             currentInputConnection?.finishComposingText()
             composing.clear()
             taps.clear()
@@ -2875,6 +3072,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /** Invalidates pending UI work and releases native handles in order on the shared engine thread. */
     override fun onDestroy() {
+        main.removeCallbacks(expireResize)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         LearningData.attach(null)
         vocabWatchJob?.cancel()
@@ -2896,6 +3094,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     }
 
     private fun onKey(action: KeyAction, longPress: Boolean, downTime: Long) {
+        if (resizing != null) return
+        recentForms = null
+        if (wordUndo != null) {
+            wordUndo = null
+            clearNextWords()
+        }
         if (mixedAwaiting) {
             // A Mixed commit is on its way from the engine thread: this key acts after it.
             queuedKeys += Triple(action, longPress, downTime)
@@ -3482,13 +3686,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         spaceFocus = null
         candidateBar.chosen = null
         if (!restore || (composing.isEmpty() && chinesePreedit.isEmpty())) return
-        val shown = when {
-            usesRime -> chinesePreedit
-            mode == Mode.JAPANESE && japaneseReading.isNotEmpty() ->
-                if (japaneseSegments.any { it.pinned }) japaneseCandidates.firstOrNull()?.text ?: japaneseReading else japaneseReading
-            else -> composing.toString()
-        }
-        setComposition(shown, candidates, mode == Mode.JAPANESE && japaneseSegments.any { it.pinned })
+        setComposition(visiblePreedit(), candidates, mode == Mode.JAPANESE && japaneseSegments.any { it.pinned })
     }
 
     /**
@@ -3544,7 +3742,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * Side effects: in English mode also types a space and asks for next-word predictions.
      */
     private fun pick(index: Int, explicit: Boolean = true) {
-        if (mixedAwaiting) return
+        if (mixedAwaiting || resizing != null) return
+        recentForms = null
+        wordUndo?.let { return undoWord(it) }
         if (matchedWords.isNotEmpty() && candidates.getOrNull(index) in matchedWords && matchedInput != composing.toString()) return
         leaveChosen(false)
         aiUndo?.let { return undoAi(it) }
@@ -3680,7 +3880,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * that is dropped if anything changed in between.
      */
     private fun refresh(downTime: Long) {
-        if (!::keyboard.isInitialized || explainReturn != null) return
+        if (!::keyboard.isInitialized || explainReturn != null || resizing != null) return
         extraSuggestions?.cancel()
         if (composing.isEmpty() || mode != Mode.MIXED || direct) matchedWords = emptyMap()
         // Whatever redraws the candidates ends the space key's choice: its list is gone.
@@ -3789,6 +3989,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         candidates = when {
             direct -> emptyList()
             aiUndo != null && raw.isEmpty() && chinesePreedit.isEmpty() -> listOf(getString(R.string.ai_undo))
+            wordUndo != null && raw.isEmpty() -> listOf(getString(R.string.tool_undo))
             usesRime -> chineseCandidates
             // Until the engine answers this key, Mixed keeps the previous key's list (as Chinese
             // does) rather than flash the bare letters; the first key shows its letter at once.
@@ -4735,7 +4936,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /** Opens [SegmentPanel] in the keyboard's place, optionally focusing segment/word [initialFocus]. */
     private fun showSegments(initialFocus: Int? = null) {
-        val height = keyboard.height
+        val height = keyboard.keyAreaHeight()
         val panel = segmentPanel ?: ComposeView(this).also { view ->
             segmentPanel = view
             view.setContent {
@@ -5224,7 +5425,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun showNextWords(committed: String) {
         if (!mayPersonalize || direct || composing.isNotEmpty() || chinesePreedit.isNotEmpty()) return
-        if (emojiSearch != null || aiUndo != null || notice != null) return
+        if (emojiSearch != null || aiUndo != null || wordUndo != null || notice != null) return
         if (mode == Mode.ENGLISH || mode == Mode.PC) return
         if (ContextTracker.endsSentence(contextTracker.current())) return
         val langFilter = when (mode) {
@@ -5271,6 +5472,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Clears per-field undo, cached Mixed snapshot, and native context/undo on the engine thread. */
     private fun resetFieldState() {
         extraSuggestions?.cancel()
+        wordUndo = null
+        recentForms = null
         matchedWords = emptyMap()
         matchedInput = ""
         mixedUndo = null
@@ -5763,6 +5966,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         const val AI_MAX_CHARS = 2000
         /** Grace period for the original editor to regain focus after the explanation closes. */
         const val AI_RETURN_TIMEOUT_MS = 10_000L
+        const val RESIZE_TIMEOUT_MS = 2_000L
         // X11 keysyms that librime takes.
         const val SPACE = 0x20
         const val BACKSPACE = 0xff08
@@ -5773,8 +5977,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 /** The text writing help or translation works on: the field, the text and its absolute range in it. */
 private data class AiText(val info: EditorInfo, val text: String, val start: Int, val end: Int)
 
-/** Identifies the interrupted dictionary session and exact preedit, without holding an InputConnection. */
-private data class ExplainReturn(
+/** Identifies an interrupted editor and exact preedit without retaining its surrounding text or connection. */
+private data class EditorRange(
     val app: String, val fieldId: Int, val inputType: Int, val imeOptions: Int, val pid: Int?,
     val serial: Int, val shown: String, val end: Int,
 ) {
@@ -5785,3 +5989,10 @@ private data class ExplainReturn(
 
 /** One AI replacement that Undo can take back: the range it now fills and both texts. */
 private data class AiUndo(val fieldSerial: Int, val start: Int, val end: Int, val original: String, val replacement: String)
+
+/** Restores one confirmed Japanese preview to its editable raw input and choices, including mixed locks. */
+private data class WordUndo(
+    val range: EditorRange, val inserted: String, val mode: Mode, val raw: String, val taps: List<Pair<Int, Int>?>,
+    val segments: List<Mozc.Segment>, val locks: List<Piece>, val view: FormsView, val returnToSegments: Boolean,
+    val switchChinese: (() -> Unit)?,
+)

@@ -210,12 +210,17 @@
     <dimen name="settings_detail_pad">40dp</dimen>
     <dimen name="settings_columns_min">600dp</dimen>
     <!-- Japanese conjugation, grammar patterns & dictionary panel tokens. -->
-    <dimen name="jp_panel_pad">10dp</dimen>
-    <dimen name="jp_rail_width">84dp</dimen>
-    <dimen name="jp_jlpt_rail_width">54dp</dimen>
-    <dimen name="jp_icon_circle">34dp</dimen>
-    <dimen name="jp_dict_lemma_text">22sp</dimen>
-    <dimen name="jp_card_result_text">28sp</dimen>
-    <dimen name="jp_card_reading_text">13sp</dimen>
-    <dimen name="jp_floating_toggle_height">34dp</dimen>
+    <dimen name="jp_split_width">600dp</dimen>
+    <dimen name="jp_context_min">184dp</dimen>
+    <dimen name="jp_context_max">280dp</dimen>
+    <dimen name="jp_compact_height">225dp</dimen>
+    <dimen name="jp_grid_cell">104dp</dimen>
+    <dimen name="jp_grid_pattern">155dp</dimen>
+    <dimen name="jp_icon_circle">40dp</dimen>
+    <dimen name="jp_small_touch">36dp</dimen>
+    <dimen name="jp_tile_min">44dp</dimen>
+    <dimen name="jp_panel_gap">6dp</dimen>
+    <dimen name="jp_panel_rule">2dp</dimen>
+    <dimen name="jp_tile_radius">12dp</dimen>
+    <dimen name="jp_preview_height">352dp</dimen>
 </resources>

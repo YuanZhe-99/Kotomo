@@ -803,18 +803,26 @@ class FieldTypingTest {
                 .putExtra(FieldTestActivity.EXTRA_INPUT_TYPE, InputType.TYPE_CLASS_TEXT)
                 .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
             ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
-                val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)) { "Kotomo's keys did not appear" }.visibleBounds
+                val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS * 3)) { "Kotomo's keys did not appear" }.visibleBounds
                 "tabemasu".forEach { device.findObject(By.desc(it.toString())).click() }
                 Thread.sleep(READ_MS * 3)
                 // Long-press the first candidate directly to open the fused 2D conjugation panel.
                 val dp = instrumentation.targetContext.resources.displayMetrics.density
                 val y = (q.top - 32 * dp).toInt()
                 device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
-                checkNotNull(device.wait(Until.findObject(By.text("-nai")), WAIT_MS)) { "no 2D conjugation panel" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("Plain")), WAIT_MS)) { "no Plain register tab" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("食べない")), WAIT_MS)) { "食べない card missing" }.click()
+                assertTrue("Selecting a form must leave the editor composing", composing(scenario))
+                insertPreview()
                 assertEquals("食べない", read(scenario))
                 assertFalse("the form was left composing", composing(scenario))
+                val again = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS)).visibleBounds
+                device.click(firstCandidateX(again.left), (again.top - 32 * dp).toInt())
+                check(device.wait(Until.hasObject(By.text("食べない")), WAIT_MS))
+                assertEquals("たべます", read(scenario))
+                assertTrue("Undo must restore an editable reading", composing(scenario))
+                insertPreview()
+                assertEquals("食べない", read(scenario))
             }
         }
     }
@@ -876,8 +884,9 @@ class FieldTypingTest {
                 val dp = instrumentation.targetContext.resources.displayMetrics.density
                 val y = (q.top - 32 * dp).toInt()
                 device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
-                checkNotNull(device.wait(Until.findObject(By.text("Beta")), WAIT_MS)) { "Beta indicator missing" }
+                checkNotNull(device.wait(Until.findObject(By.desc("Beta")), WAIT_MS)) { "Rule information missing" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("勉強する")), WAIT_MS)) { "勉強する alt chip missing" }
+                checkNotNull(device.findObject(By.desc("Beta"))).click()
                 assertTrue("勉強 card should be shown cleanly without auto-mutating", device.findObjects(By.text("勉強")).isNotEmpty())
                 checkNotNull(device.wait(Until.findObject(By.text("Dict")), WAIT_MS)).click()
                 val context = instrumentation.targetContext
@@ -886,10 +895,8 @@ class FieldTypingTest {
                 checkNotNull(device.wait(Until.findObject(By.text("勉強")), WAIT_MS)) { "Dictionary header did not preserve 勉強" }
                 checkNotNull(device.wait(Until.findObject(By.textContains("study")), WAIT_MS)) { "Built-in definition for 勉強 missing" }
                 checkNotNull(device.findObject(By.desc(context.getString(R.string.jp_dict_back)).pkg(context.packageName))).click()
-                check(device.wait(Until.gone(dictionary), WAIT_MS)) { "Dictionary did not close" }
-                check(device.wait(Until.hasObject(By.text("勉強する")), WAIT_MS))
-                checkNotNull(device.wait(Until.findObject(By.text("Beta")), WAIT_MS))
-                device.findObjects(By.text("勉強")).last().click()
+                check(device.wait(Until.hasObject(By.text("Plain")), WAIT_MS)) { "Dictionary did not close" }
+                insertPreview()
                 assertEquals("勉強", read(scenario))
             }
         }
@@ -1074,9 +1081,9 @@ class FieldTypingTest {
                 val y = (q.top - 32 * dp).toInt()
                 device.swipe(firstCandidateX(q.left), y, firstCandidateX(q.left), y, 120)
                 checkNotNull(device.wait(Until.findObject(By.text("Patterns")), WAIT_MS)) { "Patterns toggle missing" }.click()
-                checkNotNull(device.wait(Until.findObject(By.text("～でしょう")), WAIT_MS)) { "～でしょう pattern missing" }.click()
-                checkNotNull(device.wait(Until.findObject(By.text("習うでしょう")), WAIT_MS)) { "習うでしょう variant missing" }
-                device.findObjects(By.text("習うでしょう")).last().click()
+                checkNotNull(device.wait(Until.findObject(By.text("習うでしょう")), WAIT_MS)) { "Joined pattern missing" }.click()
+                assertTrue(composing(scenario))
+                insertPreview()
                 assertEquals("習うでしょう", read(scenario))
                 assertFalse("grammar pattern left composing", composing(scenario))
             }
@@ -1165,6 +1172,7 @@ class FieldTypingTest {
                 checkNotNull(device.wait(Until.findObject(By.text("Forms")), WAIT_MS)) { "SegmentPanel Forms button missing" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("Honorific")), WAIT_MS)) { "Honorific tab missing" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("召し上がります")), WAIT_MS)) { "召し上がります card missing" }.click()
+                insertPreview()
                 assertEquals("召し上がります", read(scenario))
                 assertFalse("the form was left composing", composing(scenario))
             }
@@ -1182,6 +1190,7 @@ class FieldTypingTest {
                 checkNotNull(device.wait(Until.findObject(By.text("行く")), WAIT_MS)) { "Whole-sentence header missing" }
                 checkNotNull(device.wait(Until.findObject(By.text("Humble")), WAIT_MS)) { "Humble tab missing" }.click()
                 checkNotNull(device.wait(Until.findObject(By.text("参ります")), WAIT_MS)) { "参ります card missing" }.click()
+                insertPreview()
                 assertEquals("学校に参ります", read(scenario))
                 assertFalse("the form was left composing", composing(scenario))
             }
@@ -1629,6 +1638,105 @@ class FieldTypingTest {
             scenario.onActivity { text = it.findViewById<EditText>(FieldTestActivity.FIELD_ID).text.toString() }
         }
         return text
+    }
+
+    /** Changing the host selection invalidates a pending insert, including if the new text has the same length. */
+    @Test fun movingTheCaretDiscardsWordPreview() {
+        val context = instrumentation.targetContext
+        inMode(Mode.JAPANESE) {
+            val intent = Intent(context, FieldTestActivity::class.java).putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+            ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
+                val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS * 3)).visibleBounds
+                "kite".forEach { key(it.toString()) }
+                assertEquals("きて", read(scenario))
+                val x = firstCandidateX(q.left)
+                val y = (q.top - 32 * context.resources.displayMetrics.density).toInt()
+                device.swipe(x, y, x, y, 120)
+                val insert = By.text(context.getString(R.string.preview_insert))
+                assertTrue(device.wait(Until.hasObject(insert), WAIT_MS))
+                scenario.onActivity { activity ->
+                    val editor = activity.findViewById<EditText>(FieldTestActivity.FIELD_ID)
+                    editor.setText("別文")
+                    editor.setSelection(0)
+                }
+                assertTrue(device.wait(Until.gone(insert), WAIT_MS))
+                assertEquals("別文", read(scenario))
+                assertFalse(composing(scenario))
+            }
+        }
+    }
+
+    /** Checks a rotation, or an explicit foldable display override, with the editor and word panel open. */
+    @Test fun rotationPreservesJapaneseInspection() {
+        val context = instrumentation.targetContext
+        inMode(Mode.JAPANESE) {
+            val intent = Intent(context, FieldTestActivity::class.java)
+                .putExtra(FieldTestActivity.EXTRA_IME_OPTIONS, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+            ActivityScenario.launch<FieldTestActivity>(intent).use { scenario ->
+                scenario.onActivity { it.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+                val q = checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS * 3)).visibleBounds
+                "kite".forEach { key(it.toString()) }
+                assertEquals("きて", read(scenario))
+                val x = firstCandidateX(q.left)
+                val y = (q.top - 32 * context.resources.displayMetrics.density).toInt()
+                device.swipe(x, y, x, y, 120)
+                val polite = By.text(context.getString(R.string.jp_reg_polite))
+                checkNotNull(device.wait(Until.findObject(polite), WAIT_MS)).click()
+                val result = By.text("来てください")
+                assertTrue(device.wait(Until.hasObject(result), WAIT_MS))
+                val before = context.resources.configuration.screenWidthDp
+                val landscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+                val fold = InstrumentationRegistry.getArguments().getString("foldState")?.toIntOrNull()
+                val resize = InstrumentationRegistry.getArguments().getString("resizeTo")?.takeIf { it.matches(Regex("[0-9]{3,4}x[0-9]{3,4}")) }
+                val originalSize = if (resize == null) null else device.executeShellCommand("wm size")
+                    .lineSequence().firstOrNull { it.startsWith("Override size: ") }?.substringAfter(": ") ?: "reset"
+                val original = device.executeShellCommand("wm user-rotation").trim()
+                val rotateDisplay = original == "free" || original.matches(Regex("lock [0-3]"))
+                try {
+                    if (resize != null) {
+                        device.executeShellCommand("wm size $resize")
+                    } else if (fold != null) {
+                        device.executeShellCommand("cmd device_state state $fold")
+                    } else if (rotateDisplay) {
+                        device.executeShellCommand("wm user-rotation lock ${(device.displayRotation + 1) % 4}")
+                    } else scenario.onActivity {
+                        it.requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    }
+                    checkResizedInspection(scenario, before, result)
+                    if (fold != null || resize != null) {
+                        val inner = context.resources.configuration.screenWidthDp
+                        device.executeShellCommand(if (resize != null) "wm size $originalSize" else "cmd device_state state reset")
+                        checkResizedInspection(scenario, inner, result)
+                    }
+                    insertPreview()
+                    assertEquals("来てください", read(scenario))
+                    assertFalse(composing(scenario))
+                } finally {
+                    if (resize != null) device.executeShellCommand("wm size $originalSize")
+                    else if (fold != null) device.executeShellCommand("cmd device_state state reset")
+                    else if (rotateDisplay) device.executeShellCommand("wm user-rotation $original")
+                    device.waitForIdle()
+                }
+            }
+        }
+    }
+
+    /** Requires a real width change and the same editable span, not merely a surviving field value. */
+    private fun checkResizedInspection(scenario: ActivityScenario<FieldTestActivity>, before: Int, result: androidx.test.uiautomator.BySelector) {
+        val resources = instrumentation.targetContext.resources
+        val end = android.os.SystemClock.uptimeMillis() + WAIT_MS * 2
+        while (resources.configuration.screenWidthDp == before && android.os.SystemClock.uptimeMillis() < end) Thread.sleep(50)
+        assertTrue("The editor width did not change", resources.configuration.screenWidthDp != before)
+        device.waitForIdle()
+        assertTrue("The form panel was dismissed", device.wait(Until.hasObject(result), WAIT_MS))
+        assertEquals("きて", read(scenario))
+        assertTrue("The composing region was lost", composing(scenario))
+    }
+
+    /** Confirms the preview separately from selecting a form or joined pattern. */
+    private fun insertPreview() {
+        checkNotNull(device.wait(Until.findObject(By.text(instrumentation.targetContext.getString(R.string.preview_insert))), WAIT_MS)).click()
     }
 
     private companion object {

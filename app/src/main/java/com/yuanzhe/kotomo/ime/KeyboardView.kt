@@ -612,13 +612,19 @@ class KeyboardView(
     override fun dispatchHoverEvent(event: MotionEvent): Boolean =
         access.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    /** Recomputes the key area's height even while a study or segment panel replaces the keys. */
+    internal fun keyAreaHeight(): Int {
         val rows = layout.rows.size
         fit = 1f
         val natural = padTop + rows * keyHeight + (rows - 1) * rowGap * scale + padBottom
         if (heightLimit in 1 until natural.toInt()) fit = ((heightLimit - padTop - padBottom) / (natural - padTop - padBottom)).coerceIn(MIN_FIT, 1f)
         val height = padTop + rows * keyHeight + (rows - 1) * rowGap * scale + padBottom
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), height.toInt())
+        return height.toInt()
+    }
+
+    /** Applies the same posture and height constraints used by the overlay panels. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), keyAreaHeight())
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

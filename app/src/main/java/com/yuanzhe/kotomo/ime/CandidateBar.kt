@@ -259,11 +259,12 @@ open class CandidateBar(
         invalidate()
     }
 
-    /** Restores the existing candidates and Space selection after a purely visual theme change. */
+    /** Restores candidates, horizontal position and Space selection after rebuilding the input view. */
     internal fun restoreFrom(previous: CandidateBar) {
         selectionRevision = previous.selectionRevision
         search = previous.search
         show(previous.candidates, 0, previous.notes, previous.tags)
+        scroll = previous.scroll
         chosen = previous.chosen
         hint = previous.hint
     }

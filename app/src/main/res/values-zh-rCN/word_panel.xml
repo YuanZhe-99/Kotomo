@@ -1,0 +1,21 @@
+<resources>
+    <string name="word_usage">用法</string>
+    <string name="word_preview">预览</string>
+    <string name="word_level">JLPT %1$s</string>
+    <string name="word_other_forms">其他写法</string>
+    <string name="word_practice">日语活用练习</string>
+    <string name="word_practice_open">长按示例候选「来て」。实际输入时，在日文模式键入 kite 就能找到它。</string>
+    <string name="word_practice_pick">试试选「礼貌」和「て形」，核对下方整句，再点「上屏」。也可以切到「词典」查词，或在「句式」里换个说法。</string>
+    <string name="word_practice_done">只有示例发生了变化。点「撤销」再试一种说法。</string>
+    <string name="word_practice_exit">结束练习</string>
+    <string name="word_practice_show">打开候选面板</string>
+    <string-array name="word_form_usage">
+        <item>用原形表示习惯或将来的动作。</item><item>礼貌地陈述动作。</item>
+        <item>连接动作，也可表示请求。</item><item>表示已经完成的动作。</item>
+        <item>否定一个动作。</item><item>表示有能力或条件做某事。</item><item>表示主语受到某个动作的影响。</item>
+        <item>表示让某人做某事。</item><item>表示被迫做某事。</item>
+        <item>表达意愿或发出邀请。</item><item>发出命令或提出要求。</item>
+        <item>引出假设条件。</item><item>表示某事发生后或在某种条件下。</item>
+        <item>表示过去没有做某事。</item><item>修饰名词。</item><item>修饰动词或形容词。</item>
+    </string-array>
+</resources>

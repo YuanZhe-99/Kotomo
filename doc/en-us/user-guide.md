@@ -91,8 +91,10 @@ Tap the star to save a whole word or the bookmark beside one meaning to save jus
 Long-pressing a Japanese word or conjugable sentence in Japanese or Mixed mode opens the full-height Japanese inspection panel without shifting keyboard height:
 
 - **Dictionary (`Dict`)**: Shows part of speech, transitivity, multi-reading selector pills (`いく` / `ゆく`), NHK-aligned mora pitch-accent contour diagrams (`⓪`, `①`, `②…`), numbered Chinese and English senses, offline **`ja-JP` audio playback** (speaker icon), a **Bookmark** star (saved locally to your vocabulary book), a **Base / Form** query toggle, and — when Writing Help is enabled — an **AI Explain** button.
-- **Conjugation (`Forms`, Beta)**: Displays a 2D matrix across 13 grammatical forms (dictionary, negative, `-te`, past, potential, passive, causative, causative-passive, imperative, volitional, conditional `-eba` / `-tara`, stem) and 4 politeness registers (**Plain**, **Polite**, **Honorific**, **Humble**), including irregular keigo verbs (`行く` → `いらっしゃる` / `参る`). In a full sentence (`池袋に買いに行こう`), choosing a form replaces only the predicate while keeping prefixes and particles intact (`池袋に買いに参ります`).
-- **Grammar Patterns (`Patterns`, Beta)**: Filters 55 bundled JLPT N5–N1 grammar patterns compatible with the word's part of speech across colloquial and formal variants and joins stems phonologically on tap.
+- **Conjugation (`Forms`, Beta)**: Choose Plain, Polite, Honorific or Humble, then tap a labeled form to preview it. **Usage** shows how the form works and lists alternatives when available. On wide keyboards the word and usage sit beside the choices.
+- **Grammar Patterns (`Patterns`, Beta)**: Filter by joining form and JLPT level. Each result shows the joined expression. Check its variants before inserting.
+
+Switching tabs leaves the text in the editor untouched. **Insert** applies the preview, preserving the rest of a sentence such as `池袋に買いに参ります`. In segment editing it confirms the focused piece. For a whole composition, tap **Undo** in the candidate bar before the next key to return to the form you chose. This requires an unrestricted editor that can confirm the replacement and cursor position. Use the keyboard button to keep typing. Rotation and unfolding keep the open panel and pending selection when Android retains the editor or Kotomo can verify the same composition. A changed field or missing original text prevents restoration.
 
 ## 4. Chinese, Japanese, and English Typing Features
 

@@ -1,0 +1,26 @@
+<resources>
+    <string name="word_usage">Usage</string>
+    <string name="word_preview">Preview</string>
+    <string name="word_level">JLPT %1$s</string>
+    <string name="word_other_forms">Other forms</string>
+    <string name="word_practice">Practice Japanese forms</string>
+    <string name="word_practice_open">Long-press 来て in the sample candidates. On the keyboard, type kite in Japanese mode to find it.</string>
+    <string name="word_practice_pick">Try Polite and the -te form. Check the sentence below, then tap Insert. You can also explore Dict and Patterns.</string>
+    <string name="word_practice_done">Only the sample changed. Undo to try a different expression.</string>
+    <string name="word_practice_exit">End practice</string>
+    <string name="word_practice_show">Open word panel</string>
+    <string name="word_practice_prefix" translatable="false">駅前に</string>
+    <string name="word_practice_message" translatable="false">明日はどこに行けばいい？</string>
+    <string name="word_practice_raw" translatable="false">kite</string>
+    <string name="word_practice_surface" translatable="false">来て</string>
+    <string name="word_practice_kana" translatable="false">きて</string>
+    <string-array name="word_form_usage">
+        <item>Use the base form for habits or future actions.</item><item>Describe an action politely.</item>
+        <item>Link actions or make a request.</item><item>Describe a completed action.</item>
+        <item>Negate an action.</item><item>Express ability or possibility.</item><item>Describe an action affecting the subject.</item>
+        <item>Let or make someone do something.</item><item>Be made to do something.</item>
+        <item>Express an intention or invitation.</item><item>Give a command or request.</item>
+        <item>Introduce a condition.</item><item>Say what happens if or when something occurs.</item>
+        <item>Say what did not happen.</item><item>Modify a noun.</item><item>Modify a verb or adjective.</item>
+    </string-array>
+</resources>
