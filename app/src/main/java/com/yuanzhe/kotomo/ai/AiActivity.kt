@@ -121,11 +121,10 @@ class AiActivity : ComponentActivity() {
                 GenAiPrompt().use { client ->
                     runModel(download, ::foreground, client::status, client::download) {
                         if (word != null) {
-                            val raw = client.explain(word.copy(outputLanguage = language))
+                            val raw = client.explain(word.copy(outputLanguage = language), ::foreground)
                             listOfNotNull(explanationOutput(raw)?.takeIf { it.safe })
                         } else {
-                            val source = checkNotNull(request).text
-                            writingSuggestions(source, client.write(checkNotNull(action), source, language), language)
+                            client.write(checkNotNull(action), checkNotNull(request).text, language, ::foreground)
                         }
                     }
                 }

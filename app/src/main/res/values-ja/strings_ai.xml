@@ -52,6 +52,7 @@
     <string name="ai_fail_quota">電池節約のため Android が Kotomo の AI を一時停止しました。あとで再試行してください。</string>
     <string name="ai_fail_too_long">文章が長すぎます。短い部分を選んでください。</string>
     <string name="ai_fail_filtered">AI はこの文章を処理しませんでした。</string>
+    <string name="ai_fail_unverified">編集結果を確認できませんでした。短い範囲を選んでお試しください。</string>
     <string name="ai_fail_failed">完全な結果を取得できませんでした。もう一度お試しください。</string>
 
     <string name="ai_off_notice">Kotomo の設定で文章アシストをオンにしてください</string>

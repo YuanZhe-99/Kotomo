@@ -115,7 +115,7 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 
 选用其他键盘后，运行 `EngineSessionTest` 可验证服务实例之间的原生引擎关闭和重启。`NativeStressTest` 在独立的临时目录中回放合成的中、英、日输入，无需打开编辑器。插桩参数 `-e longReplay true` 将回放延长到 30 分钟，结果包含引擎耗时（微秒）和进程 PSS（KiB）。加上 `-e extendedEdits true`，还会在零条和 2,000 条学习记录下测量长拼音、退格、分段选择和撤销。`LatencyTest` 单独测量按键到绘制的耗时，`KeyboardPerformanceTest` 检查键盘连续显示和隐藏 100 次。环境要求和命令见[设备计时与跨屏交接](../../tests/device/performance.md)。
 
-在独立的调试配置中，`AiDeviceTest` 用合成内容检查预览和正文传递。没有 Gemini Nano 的模拟器可加 `-e expectNoNano true`。在支持 AICore 且已解锁的真机上，加 `-e liveNano true` 才会执行前台推理测试。测试检查已安装的模型，不会主动下载，只报告状态，不输出提示词或回答。语言质量还需按[设备清单](../../tests/device/checklist.md)单独检查。
+在独立的调试配置中，`AiDeviceTest` 用合成内容检查预览和正文传递。没有 Gemini Nano 的模拟器可加 `-e expectNoNano true`。在支持 AICore 且已解锁的真机上，加 `-e liveNano true` 才会执行前台推理测试。测试用简繁中文覆盖全部六种写作操作，检查原文片段、换行以及扩写和缩写后的长度。测试检查已安装的模型，不会主动下载，只报告状态，不输出提示词或回答。语言质量还需按[设备清单](../../tests/device/checklist.md)单独检查。
 
 ## 发布签名
 

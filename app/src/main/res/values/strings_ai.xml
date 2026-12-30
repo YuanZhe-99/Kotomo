@@ -53,6 +53,7 @@
     <string name="ai_fail_quota">Android paused AI for Kotomo to save battery. Try again later.</string>
     <string name="ai_fail_too_long">This text is too long. Select a shorter part.</string>
     <string name="ai_fail_filtered">The AI did not work on this text.</string>
+    <string name="ai_fail_unverified">Couldn’t verify the edit. Try selecting a shorter passage.</string>
     <string name="ai_fail_failed">Couldn’t get a complete result. Try again.</string>
 
     <!-- Keyboard notices for the AI button. -->

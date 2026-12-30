@@ -28,7 +28,7 @@ Kotomo's writing help proofreads and rewrites text and explains Japanese diction
 |---|---|
 | English and Japanese proofreading (**Beta**) | Proofreading (`InputType.KEYBOARD`) |
 | English and Japanese rewrites (**Beta**) | Rewriting (`REPHRASE`, `PROFESSIONAL`, `FRIENDLY`, `ELABORATE`, `SHORTEN`) |
-| Simplified and Traditional Chinese writing (**Beta**) | Prompt API with a script-specific instruction for proofreading, rephrasing, a formal or friendly tone, expansion or shortening |
+| Simplified and Traditional Chinese writing (**Beta**) | Prompt API with an example in the selected script for each action, covering proofreading, rephrasing, a formal or friendly tone, expansion and shortening |
 
 The dedicated English and Japanese APIs take fewer than 256 input tokens per call. Longer passages are split at sentence boundaries and line breaks where possible. A missing answer for any part invalidates the entire edit. The Prompt API shares a device-specific token budget between the request and response. Kotomo checks the prompt size against that budget and reserves space for the answer. A passage that will not fit needs a shorter selection. Availability and quality depend on the installed model. There is no automatic fallback to another language or to a cloud service.
 
@@ -36,7 +36,9 @@ The dedicated English and Japanese APIs take fewer than 256 input tokens per cal
 
 The source stays literal. Suggestions and explanations use native text for headings, paragraphs, emphasis, lists, quotes and inline code. Unclosed markers remain visible. The display does not execute HTML, fetch images or open links. **Show text** reveals the exact writing suggestion used for copying and replacement, including markup that belongs to the source. Switching suggestions changes both the preview and the text to transfer. Unchanged text, incomplete responses and suggestions that cannot be separated reliably from commentary are ineligible for replacement. Check names, numbers and meaning before confirming.
 
-Before a Chinese edit, Kotomo substitutes ordered markers for numbers, URLs, foreign words, quoted text and common negations. A short example shows the model how to return one complete passage. Kotomo restores the protected text locally only when every marker is present once and in order. An explanation can cite the Japanese headword in its translation without changing the requested explanation language.
+For Chinese writing, Kotomo protects numbers, URLs, foreign words, quoted text and common negations with ordered markers. It restores each literal locally only if every marker occurs exactly once in order. A suggestion needs a single complete body, the requested script and the original protected details. Longer and Shorter must also change the length in the requested direction. These checks cannot guarantee the meaning of an edit. An explanation can cite the Japanese headword in its translation without changing the requested explanation language.
+
+If a completed answer fails validation or a rewrite just repeats the input, Kotomo can try once more on the same device with different instructions and the original passage. For a malformed edit, the second prompt can mark line breaks and leave negations in context. Kotomo checks their order relative to quantities, times and other protected details before showing the result. Proofreading can finish unchanged on the first attempt. A cancelled request, a loss of foreground access, a model error or a system restriction stops the operation. No partial response is transferred.
 
 Switching languages or actions, stopping generation or leaving the screen cancels the active request. A late result cannot replace the next one. A copy is an explicit transfer to the Android clipboard and is subject to [clipboard history settings](clipboard.md).
 
@@ -71,4 +73,5 @@ Known ML Kit translation limitations: Chinese output is always Simplified Chines
 | Busy / Quota | AICore is serving another request or Android's per-app battery/inference quota is temporarily exhausted |
 | Too long | Input exceeded the single-segment token limit |
 | Filtered | AICore safety filters declined the input or response |
+| Unverified edit | The Chinese suggestions failed validation. Try selecting a shorter passage. |
 | Failed | Any other runtime or transport error |

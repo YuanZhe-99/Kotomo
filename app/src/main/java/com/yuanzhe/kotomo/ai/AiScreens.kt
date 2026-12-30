@@ -423,6 +423,7 @@ private val AiFailure.message: Int
         AiFailure.QUOTA -> R.string.ai_fail_quota
         AiFailure.TOO_LONG -> R.string.ai_fail_too_long
         AiFailure.FILTERED -> R.string.ai_fail_filtered
+        AiFailure.UNVERIFIED -> R.string.ai_fail_unverified
         AiFailure.CANCELLED -> R.string.ai_stopped
         AiFailure.FAILED -> R.string.ai_fail_failed
     }

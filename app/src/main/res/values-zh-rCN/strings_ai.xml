@@ -33,8 +33,8 @@
     <string name="ai_show_text">查看正文</string>
     <string name="ai_preview">排版预览</string>
     <string name="ai_body">写回正文</string>
-    <string name="ai_no_change">无需修改</string>
-    <string name="ai_no_change_desc">没有新的写作建议，可以尝试其他写作方式。</string>
+    <string name="ai_no_change">没有新的写作建议</string>
+    <string name="ai_no_change_desc">可以换一种写作方式，或调整选中的文字。</string>
     <string name="ai_replace_original">替换原文</string>
     <string name="ai_replace">替换</string>
     <string name="ai_copy">复制</string>
@@ -52,6 +52,7 @@
     <string name="ai_fail_quota">Android 为省电暂停了 Kotomo 的 AI，请稍后再试。</string>
     <string name="ai_fail_too_long">文字太长，请选择较短的一段。</string>
     <string name="ai_fail_filtered">AI 未处理这段文字。</string>
+    <string name="ai_fail_unverified">改写未通过检查，请选一小段文字再试。</string>
     <string name="ai_fail_failed">未能获得完整结果，请重试。</string>
 
     <string name="ai_off_notice">请先在 Kotomo 设置中开启写作助手</string>

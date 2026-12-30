@@ -235,18 +235,46 @@ class AiDeviceTest {
                         val status = client.status()
                         report("prompt", status.name)
                         if (status == AiStatus.AVAILABLE) {
+                            val foreground = { device.currentPackageName == context.packageName }
                             val samples = listOf(
                                 AiLanguage.ZH_CN to "明天下午3点不能参加 API 会议，麻烦告诉小林。",
                                 AiLanguage.ZH_TW to "明天下午3點不能參加 API 會議，麻煩告訴小林。",
                             )
                             for ((language, text) in samples) probe(language.name) {
-                                val raw = client.write(AiAction.PROFESSIONAL, text, language)
-                                writingSuggestions(text, raw, language).any {
+                                client.write(AiAction.PROFESSIONAL, text, language, foreground).any {
                                     "3" in it.plain && "API" in it.plain && "小林" in it.plain && "不" in it.plain
                                 }
                             }
+                            probe("proofread") {
+                                val text = "我以經收到你寄來的包裹，非常感謝你的幫忙。。"
+                                client.write(AiAction.PROOFREAD, text, AiLanguage.ZH_TW, foreground).any {
+                                    "包裹" in it.plain && "。。" !in it.plain
+                                }
+                            }
+                            probe("rephrase") {
+                                val text = "我想请教一下，怎么才能让这个问题不再出现？\n目前的做法是重新打开应用，但每次都这样有点麻烦。"
+                                client.write(AiAction.REPHRASE, text, AiLanguage.ZH_CN, foreground).any {
+                                    it.plain.lines().size == 2 && "不" in it.plain
+                                }
+                            }
+                            probe("friendly") {
+                                val text = "上週借你的那本《小王子》我看完了，明天帶去還你，謝謝！"
+                                client.write(AiAction.FRIENDLY, text, AiLanguage.ZH_TW, foreground).any { "《小王子》" in it.plain }
+                            }
+                            probe("longer") {
+                                val text = "我准备把旧手机送给家人，所以想先备份照片。"
+                                client.write(AiAction.ELABORATE, text, AiLanguage.ZH_CN, foreground).any {
+                                    it.plain.length > text.length && "照片" in it.plain
+                                }
+                            }
+                            probe("shorter") {
+                                val text = "這份調查問卷的填寫時間大概需要花費五分鐘左右的時間。"
+                                client.write(AiAction.SHORTEN, text, AiLanguage.ZH_TW, foreground).any {
+                                    it.plain.length < text.length && "五分" in it.plain
+                                }
+                            }
                             probe("explain") {
-                                val result = explanationOutput(client.explain(word))
+                                val result = explanationOutput(client.explain(word, foreground))
                                 result != null && result.safe && result.plain.any { it in 'あ'..'ん' } &&
                                     result.plain.any { it in '一'..'龥' } && "**" !in result.plain
                             }
