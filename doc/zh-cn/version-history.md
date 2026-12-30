@@ -1,5 +1,12 @@
 # 版本历史
 
+## 0.4.6 (2026-12-30)
+
+- **中文写作助手**为简繁体中文的六种操作分别提供示例，帮助设备端模型按要求调整文字。如果结果未通过检查，或改写时模型照抄了原文，Kotomo 会在本机换一种提示再试一次。你可以随时停止。详见[写作助手](ai.md)。
+- **更详细**和**更简短**会检查字数是否按要求增减。展示建议前，Kotomo 还会核对换行，以及否定词、数字、时间和外文名称的相对顺序。如果改写未通过检查，原文会保留，你可以缩短选区再试。
+- 将 librime 更新至 `1.19.1`，CC-CEDICT 更新至 `2026-12-30T03:34:35Z`。Android 端和主机构建都使用 librime 提供的词典索引常量。
+- **已核对，未变化。** Mozc `3.35.6354`、OpenCC `1.4.2`、HeliBoard `4.2`、LevelDB `1.23`、marisa-trie `0.3.1`、yaml-cpp `0.9.0`、Boost `1.93.0`、Bazelisk `1.31.0`、Gradle `9.9.4`、AGP `9.5.3`、Kotlin `2.5.0`、NDK `30.0.16248370`（Mozc 使用 `r29`）、SDK `37.2`（目标 `37`）、Build Tools `37.0.0`、CMake `4.4.5`、Compose BOM `2026.12.00`、`gradle/libs.versions.toml` 中的 AndroidX 与 ML Kit、Commons Compress `1.28.0`、Commons IO `2.22.0`、zstd-jni `1.6.0-3`、JMdict/JMnedict/KANJIDIC2 `3.6.2+20261228215504`、Unicode/Unihan/Emoji `18.0`、CLDR `49.1.0`、Kaikki `2026-10-30`、Rime 方案与数据、万象、雾凇 `2026.06.30`、白霜 `1.0.6`、zhwiki `0.3.1`、THUOCL、SudachiDict `20261015`、NEologd、日本国土交通省铁路数据、mozcdic-ut `2026-12-16`、SCOWLv2 `2026.02.25`、Kanjium、Tomoshi `2026-11-16`、Noto Emoji `2026-09-24`、Twemoji `17.0.3`、AOSP dicttool 和 Leipzig/AOSP 英语词表。
+
 ## 0.4.5 (2026-12-30)
 
 - **翻译**把两种语言放在同一行，点双向箭头即可交换方向。原文和译文可以分别滚动，宽屏上左右对照。预览后可复制或替换，替换后可以撤销。缺少模型时先显示来源和大致下载大小，由你决定是否下载。详见[离线翻译](ai.md)。
