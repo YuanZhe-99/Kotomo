@@ -141,8 +141,8 @@ internal fun ClipboardPanel(
                 val name = stringResource(R.string.panel_privacy)
                 PanelIcon(if (paused != null) R.drawable.ic_panel_private else R.drawable.art_shield,
                     stringResource(if (paused != null) R.string.panel_paused else R.string.clip_manage),
-                    manageLabel,
-                    kbColor(R.color.kb_on_accent_container), Modifier.semantics { contentDescription = name }) { privacy = true }
+                    Modifier.semantics { contentDescription = name }, showLabel = manageLabel,
+                    tint = kbColor(R.color.kb_on_accent_container)) { privacy = true }
             }
             if (items.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(PanelSize.inset), contentAlignment = Alignment.Center) {
@@ -216,7 +216,7 @@ private fun Categories(tab: Tab, modifier: Modifier, select: (Tab) -> Unit, open
                     PanelTab(labels[i], item == tab, Modifier.width(widths[i] + extra)) { select(item) }
                 }
             }
-        } else PanelIcon(R.drawable.art_down, stringResource(tab.label), true, kbColor(R.color.kb_accent), onClick = open)
+        } else PanelIcon(R.drawable.art_down, stringResource(tab.label), showLabel = true, tint = kbColor(R.color.kb_accent), onClick = open)
     }
 }
 

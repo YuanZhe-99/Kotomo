@@ -123,6 +123,7 @@ internal fun ToolGrid(tools: List<Tool>, columns: Int, height: Dp, state: LazyGr
         items(tools, key = { it.name }) { tool ->
             val name = when (tool) {
                 Tool.EDIT -> R.string.panel_edit
+                Tool.SETTINGS -> R.string.quick_all_settings
                 Tool.LANGUAGE -> R.string.panel_language
                 Tool.FLOATING -> R.string.panel_float
                 else -> tool.label

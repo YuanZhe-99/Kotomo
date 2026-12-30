@@ -199,7 +199,7 @@ internal fun TranslationContent(
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = PanelSize.inset, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(PanelSize.gap), verticalAlignment = Alignment.CenterVertically) {
-                    PanelIcon(R.drawable.art_shield, local, localLabel, muted) { sheet = TranslationSheet.INFO }
+                    PanelIcon(R.drawable.art_shield, local, showLabel = localLabel, tint = muted) { sheet = TranslationSheet.INFO }
                     Spacer(Modifier.weight(1f))
                     when (preview) {
                         is TranslationPreview.Done -> {

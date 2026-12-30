@@ -51,7 +51,7 @@ internal fun PanelBar(showLabel: Boolean, onBack: () -> Unit, content: @Composab
     Column(Modifier.fillMaxWidth().height(dimensionResource(R.dimen.bar_height))) {
         Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = PanelSize.small), verticalAlignment = Alignment.CenterVertically) {
             content()
-            PanelIcon(R.drawable.art_keyboard, stringResource(R.string.clip_back), showLabel, onClick = onBack)
+            PanelIcon(R.drawable.art_keyboard, stringResource(R.string.clip_back), showLabel = showLabel, onClick = onBack)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(kbColor(R.color.kb_ink_secondary).copy(alpha = .18f)))
     }
@@ -65,8 +65,8 @@ internal fun PanelGlyph(icon: Int, color: Color = kbColor(R.color.kb_ink), size:
 
 /** Keeps the icon's full accessible name when its label would crowd the other actions. */
 @Composable
-internal fun PanelIcon(icon: Int, label: String, showLabel: Boolean = false, tint: Color = kbColor(R.color.kb_ink),
-    modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PanelIcon(icon: Int, label: String, modifier: Modifier = Modifier, showLabel: Boolean = false,
+    tint: Color = kbColor(R.color.kb_ink), onClick: () -> Unit) {
     val hit = dimensionResource(R.dimen.panel_touch)
     Row(modifier.sizeIn(minWidth = hit, minHeight = hit).clip(PanelSize.radius)
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = PanelSize.small),

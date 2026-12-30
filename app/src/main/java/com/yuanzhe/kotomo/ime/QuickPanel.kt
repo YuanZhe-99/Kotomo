@@ -85,9 +85,10 @@ internal fun QuickPanel(
         Column {
             PanelBar(labels && bar.size <= 4, onBack) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceAround) {
-                    PanelIcon(Tool.MORE.icon, stringResource(R.string.tools_more_title), showTitle, kbColor(R.color.kb_accent), onClick = onBack)
+                    PanelIcon(Tool.MORE.icon, stringResource(R.string.tools_more_title), showLabel = showTitle,
+                        tint = kbColor(R.color.kb_accent), onClick = onBack)
                     bar.forEach { tool ->
-                        PanelIcon(tool.icon, stringResource(tool.label), labels && bar.size <= 4, modifier = Modifier.weight(1f)) { onTool(tool) }
+                        PanelIcon(tool.icon, stringResource(tool.label), Modifier.weight(1f), showLabel = labels && bar.size <= 4) { onTool(tool) }
                     }
                 }
             }
