@@ -189,9 +189,9 @@
     },
     "cc-cedict": {
       "license": "CC-BY-SA-4.0",
-      "version": "2026-12-29T05:38:59Z",
+      "version": "2026-12-30T03:34:35Z",
       "url": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip",
-      "sha256": "80baf12fa58a09e08fdabc57e60a6c1f933edee5d3529bec8f39140ae66ab28d"
+      "sha256": "a9132a1a5e8cd6cad552dc6e001dfa900f1db745f2669510ca6050082685479e"
     },
     "jmdict-eng": {
       "license": "CC-BY-SA-4.0 (EDRDG licence)",

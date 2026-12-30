@@ -22,7 +22,7 @@
 | `core/mixed/host` | 主机独立引擎绑定与命令行运行器（`kotomo_mixed_corpus`），用于转换语料评估、原始范围与代价诊断、留出集隔离校验及主机性能基准测试 | `host_engines.h`, `mozc_client.h`, `corpus_main.cc` |
 | `core/mixed/tools` | 主机命令行二进制编译器（`kotomo_lexicon_compile`），将跨语言 TSV 词表编译为 `cross.klx`（`KOLX` v2） | `compile_lexicon.cc` |
 | `core/mixed/tests` | 基于模拟引擎的主机 C++ 单元测试可执行程序集，验证编解码器、网格缓存、提议器、日语模糊假名、束搜索解码与协调层不变量 | `fake_engines.h`, `coordinator_test.cc`, `decode_test.cc`, `session_test.cc`, `cross_lexicon_test.cc` |
-| `lexicon` | 离线生成并校验跨语言映射、`emoji.tsv`、`regional-hk.txt`、日语词典 `jp_dict.kdic` 及六个方向的释义索引。普通话读音和汉英释义来自 CC-CEDICT，其他五个方向的索引使用 `study.tsv`。拼音转日语也使用其中可双向印证的同义词。 | `CrossLexicon.main`, `CheckSamples.main`, `EmojiData.main`, `BuildJpDict.main`, `StudyData.main` |
+| `lexicon` | 离线生成并校验跨语言映射、`emoji.tsv`、`regional-hk.txt`、日语词典 `jp_dict.kdic` 及六个方向的释义索引。输入转换和表情检索所用的普通话读音与汉英释义来自同一份经校验的 CC-CEDICT 数据，其他五个方向的索引使用 `study.tsv`。拼音转日语也使用其中可双向印证的同义词。 | `CrossLexicon.main`, `CheckSamples.main`, `EmojiData.main`, `BuildJpDict.main`, `StudyData.main` |
 | `tool` | 独立 Java 工具，负责双语文档镜像检查、LatinIME 英文词典构建、`rime-ice` 词表合并，以及结合词频和关联强度编译静态搭配索引 | `CheckDocs.main`, `BuildEnglishDict.main`, `BuildRimeDict.main`, `BuildCollocations.main` |
 | `scripts` | 稳定依赖发现、离线来源验证、构建工具链配置、Boost 头文件获取、`librime` 方案预编译及 Mozc 产物核验 | `deps.py`, `fetch-boost.sh`, `prebuild-rime.sh`, `build-mozc.sh`, `fetch-mozc.sh`, `mozc_bundle.py` |
 | `.github/scripts` | 变更分类、测试计数与产物清单验证、双语说明生成、主分支构建认证及发布文件核验 | `ci.py`, `release.py`, `test_pipeline.py` |

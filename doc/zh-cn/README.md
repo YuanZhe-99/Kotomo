@@ -42,7 +42,7 @@ Kotomo 跟随各上游引擎、Android 工具链与数据源的最新稳定版�
 | ML Kit GenAI（校对与改写 / Prompt） | 1.0.0-beta1 / 1.0.0 | `gradle/libs.versions.toml` |
 | ML Kit（设备端翻译 / 手写笔迹识别） | 17.0.3 / 19.0.0 | `gradle/libs.versions.toml` |
 | JMdict（`jmdict-simplified`） | 3.6.2+20261228215504 | `build-lock.json` |
-| CC-CEDICT | 2026-12-29T05:38:59Z | `build-lock.json` |
+| CC-CEDICT | 2026-12-30T03:34:35Z | `build-lock.json` |
 | 中文和日文维基词典提取数据（Kaikki / Wiktextract） | 2026-10-30 | `build-lock.json`、`lexicon/study.tsv` |
 | 词库解压组件（Commons Compress / IO / zstd-jni） | 1.28.0 / 2.22.0 / 1.6.0-3 | `gradle/libs.versions.toml`、`build-lock.json` |
 | Unicode / Unihan / CLDR（`cldr-json`） | 18.0.0 / 49.1.0 | `build-lock.json` |
