@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Kotomo · 候选编辑</title>
+<style>
+:root {
+  color-scheme:light;
+  --desk:#eef1f8; --dot:#7485a925; --paper:#fff; --ink:#202539; --muted:#606981; --line:#dce1ee;
+  --board:#eef1f8; --track:#dde3f2; --tint:#e1e8ff; --accent:#3451c7; --action:#3957cf;
+  --on:#fff; --active:#2743ab; --marker:#4867e4; --key-shadow:0 1px 2px #25375813;
+  --font:'Noto Sans SC','PingFang SC','Microsoft YaHei UI',system-ui,sans-serif;
+  --jp:'Yu Gothic UI','Hiragino Kaku Gothic ProN','Noto Sans JP',var(--font);
+  --scale:1; --hit:48px; --gutter:14px; --gap:7px; --frame:32px;
+}
+:root.dark {
+  color-scheme:dark;
+  --desk:#151416; --dot:#c3adab20; --paper:#3b2e2d; --ink:#fff4ef; --muted:#d5bfb9; --line:#574441;
+  --board:#241b1a; --track:#493836; --tint:#613731; --accent:#ffb6a9; --action:#ffb6a9;
+  --on:#521d16; --active:#ffd4ca; --marker:#ffac9f; --key-shadow:0 1px 2px #10080733;
+}
+* {box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden] {display:none!important}
+body,figure,p,h1,h2 {margin:0}
+body {background:radial-gradient(var(--dot) .85px,transparent 1px) 0 0/18px 18px,var(--desk);color:var(--ink);font:15px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+[lang=ja] {font-family:var(--jp)}
+button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--hit);min-width:var(--hit);border:0;background:none;border-radius:12px;padding:0 10px;color:inherit;font:inherit;font-weight:550;line-height:1.3;cursor:pointer;touch-action:manipulation}
+button:focus-visible,.scroll:focus-visible {outline:3px solid var(--marker);outline-offset:-3px}
+button:disabled {cursor:default;opacity:.43}
+@media (hover:hover) {button:enabled:hover {box-shadow:inset 0 0 0 60px color-mix(in srgb,var(--accent) 8%,transparent)}}
+button:enabled:active {transform:scale(.975)}
+.ic {width:21px;height:21px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.round {padding:0;border-radius:50%;flex:none;width:var(--hit)}
+.row,.tools,.brand,nav,header,.editor,.message,.tabs,.filters,.commit,.word,.reading,figcaption {display:flex;align-items:center}
+header {--hit:40px;padding:12px clamp(16px,3vw,56px);justify-content:space-between;gap:20px;background:var(--paper);border-bottom:1px solid var(--line);font-size:14px}
+.brand {gap:10px;font:700 21px system-ui,var(--font);letter-spacing:-.8px}
+.brand svg {width:36px;border-radius:12px;background:#3451c7}
+.brand h1 {font:550 14px var(--font);color:var(--muted);margin-left:6px;border-left:1px solid var(--line);padding-left:16px;letter-spacing:.03em}
+.tools {gap:5px}
+nav {gap:2px;padding:4px;background:var(--board);border-radius:15px;--hit:34px}
+nav button {border-radius:11px;padding:0 14px;gap:7px;color:var(--muted)}
+header button .ic,figcaption .ic {width:18px;height:18px}
+nav [aria-pressed=true],.filters [aria-pressed=true] {color:var(--active);background:var(--paper);box-shadow:0 1px 4px #1726541c;font-weight:700}
+.tools>[aria-pressed=true] {color:var(--accent);background:var(--tint)}
+#rotate {margin-left:5px}
+#rotate .ic {height:20px;width:20px}
+#font {font:600 16px system-ui,sans-serif;letter-spacing:-.05em}
+main {display:flex;justify-content:center;align-items:center;min-height:calc(100dvh - 67px);padding:20px 0 28px}
+#stage {display:flex;align-items:center;justify-content:center;gap:36px}
+figure {min-width:0;flex:none}
+figcaption {padding:0 4px 14px;gap:8px;font-size:14px;font-weight:600}
+figcaption span {margin-left:auto;font:500 12px system-ui;font-variant-numeric:tabular-nums;color:var(--muted);letter-spacing:.03em}
+.device {display:flex;flex-direction:column;isolation:isolate;position:relative;overflow:hidden;container:device / size;border-radius:var(--frame);background:var(--board);box-shadow:0 0 0 4px #262833,0 0 0 5px #727784,0 0 0 6px #303343,0 10px 18px -5px #131b3926,0 26px 44px -16px #14224c38;font-size:calc(16px * var(--scale))}
+figure[data-device=inner] {--frame:24px}
+.scene {display:flex;flex:auto;min-height:0;flex-direction:column;position:relative;isolation:isolate;background:#b7def5;overflow:hidden}
+.art {position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.dark .art {filter:brightness(.55) saturate(.85) hue-rotate(18deg)}
+.status {flex:none;display:flex;align-items:center;justify-content:space-between;height:32px;padding:3px 24px 0;color:#182f45;font:650 13px system-ui;letter-spacing:.01em}
+.dark .status {color:#fff}
+.status::after {position:absolute;left:50%;transform:translateX(-50%);content:'';background:#131825;width:12px;height:12px;border-radius:50%}
+.status svg {width:56px;height:16px;fill:currentColor}
+.message {margin:16px 16px 0;gap:9px;align-self:flex-start;font-size:15px;line-height:1.6}
+.avatar {width:38px;height:38px;border-radius:50%;box-shadow:0 0 0 2px #fff9;flex:none}
+.bubble {border-radius:17px 17px 17px 5px;padding:10px 14px;background:var(--paper);box-shadow:0 2px 6px #13214615;font-weight:550}
+.stamp {align-self:flex-end;font:500 11px system-ui;color:#1b354c;background:#ffffffab;border-radius:6px;padding:2px 5px}
+.editor {flex:none;margin:auto 12px 10px;gap:8px;font-size:17px}
+.field {display:flex;align-items:center;justify-content:flex-start;gap:12px;flex:1;min-width:0;padding:0 14px;min-height:48px;background:var(--paper);box-shadow:0 2px 6px #14244817;border-radius:24px;color:var(--ink);font-weight:500;text-align:left}
+.field .ic {color:var(--muted);width:24px;height:24px}
+.field [lang=ja] {position:relative;white-space:nowrap;overflow-x:auto;scrollbar-width:none;line-height:1.9}
+.pending {text-underline-offset:4px;text-decoration:underline 2px var(--accent);color:var(--active);font-family:system-ui,var(--font);font-weight:600}
+.cursor {display:inline-block;width:2px;height:1.15em;vertical-align:-.16em;background:var(--action);border-radius:2px}
+.send {display:grid;place-items:center;flex:none;background:#3762d1;color:white;height:46px;width:46px;border-radius:50%;box-shadow:0 2px 6px #14244824}
+.send .ic {fill:currentColor;stroke:none;width:24px;height:24px}
+.panel {height:392px;flex:none;display:flex;flex-direction:column;background:var(--board);border-top:1px solid var(--line);padding-top:3px;--key-radius:13px}
+.handle {display:grid;place-items:center;flex:none;height:22px}
+.handle::after {content:'';height:4px;width:104px;border-radius:10px;background:var(--ink);opacity:.75}
+.tabs {flex:none;border-bottom:1px solid var(--line);padding:0 8px;gap:1px}
+.tabs button {position:relative;font-size:.9em;color:var(--muted);padding:0 8px}
+.tabs .section {flex:1;gap:6px}
+.tabs .section[aria-pressed=true] {font-weight:750;color:var(--accent)}
+.section[aria-pressed=true]::after {content:'';position:absolute;inset:auto 10% -1px;height:3px;border-radius:4px 4px 0 0;background:var(--marker)}
+.tabs .info {margin-left:auto;gap:6px;font-weight:450;font-size:.8em}
+.info .ic {width:17px;height:17px}
+.tabs .keys-btn {color:var(--ink)}
+.keys-btn .ic {width:24px;height:24px}
+.workspace {min-height:0;flex:1;display:flex;flex-direction:column}
+.wide {display:none}
+.scroll {overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent;min-height:0;overflow-wrap:anywhere}
+.context {flex:none;min-width:0;padding:2px 6px 2px var(--gutter)}
+.word {gap:8px;min-height:var(--hit)}
+.word b {font-size:1.33em;letter-spacing:-.03em;white-space:nowrap}
+.badge {font-size:.73em;line-height:1.65;font-weight:600;padding:1px 7px;background:var(--tint);color:var(--active);border-radius:6px;white-space:nowrap}
+.reading {gap:4px;color:var(--muted);font-size:.85em}
+.pitch {position:relative;line-height:1.25;margin-top:4px}
+.pitch::before {content:'';position:absolute;left:0;width:49%;height:4px;top:-4px;border-top:1.5px solid;border-right:1.5px solid}
+.pitch::after {content:'';position:absolute;right:0;width:49%;top:0;border-top:1.5px solid}
+.gloss {font-size:.84em;white-space:nowrap;color:var(--muted)}
+.word .row {margin-left:auto}
+.word button {color:var(--muted);font-size:.85em;padding:0}
+.saved,.word button[aria-pressed=true] {color:var(--accent)}
+[aria-pressed=true] .fill {fill:currentColor}
+.choices {min-height:0;min-width:0;flex:1;display:flex;flex-direction:column;padding:0 8px}
+.filters {flex:none;gap:2px;position:relative;isolation:isolate;min-width:0;padding:0 4px;overflow-x:auto;scrollbar-width:thin}
+.filters::before {position:absolute;content:'';inset:4px 0;background:var(--track);border-radius:14px;z-index:-1}
+.filters button {flex:1;padding:0 3px;border-radius:11px;min-width:0;gap:5px;font-size:.85em;color:var(--muted);white-space:nowrap;position:relative;isolation:isolate}
+.filters button[aria-pressed=true] {background:none;box-shadow:none}
+.filters button[aria-pressed=true]::before {content:'';position:absolute;inset:8px 0;border-radius:10px;background:var(--paper);box-shadow:var(--key-shadow);z-index:-1}
+.filters small {font-size:.86em;font-weight:450}
+.list {flex:1;margin:3px 0 6px;scroll-padding-block:2px;position:relative}
+.grid {display:grid;grid-template-columns:repeat(var(--columns,3),minmax(0,1fr));gap:var(--gap);align-content:start;padding:1px 2px 2px;grid-auto-rows:max-content;--row:51px}
+.option {display:flex;flex-direction:column;position:relative;gap:2px;min-width:0;min-height:var(--row);padding:5px 6px;line-height:1.28;border-radius:var(--key-radius);background:var(--paper);box-shadow:var(--key-shadow);color:var(--ink)}
+.option b {font-size:1.06em;font-weight:650;text-wrap:balance}
+.option small {color:var(--muted);font-size:.77em;font-weight:500}
+.option[aria-pressed=true] {background:var(--tint);color:var(--active);outline:2px solid var(--marker);outline-offset:-2px}
+.option[aria-pressed=true] small {color:var(--active)}
+.tick {position:absolute;right:5px;top:5px;border-radius:50%;width:15px;height:15px;display:grid;place-items:center;background:var(--action);color:var(--on)}
+.tick .ic {width:12px;height:12px;stroke-width:3}
+.long .tick {top:auto;bottom:5px;width:14px;height:14px}
+.patterns {--columns:2}
+.patterns .option {align-items:flex-start;text-align:left;padding:7px 22px 7px 10px}
+.patterns .option b {font-size:.93em}
+.patterns small {display:flex;align-items:baseline;gap:5px}
+.level {font:600 .95em system-ui;color:var(--accent)}
+.commit {gap:6px;min-height:58px;flex:none;padding:5px 10px 4px var(--gutter);border-top:1px solid var(--line)}
+.preview {display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.preview small,.sub {color:var(--muted);font-size:.78em;flex:none}
+.joined {min-width:0;white-space:nowrap;overflow-x:auto;scrollbar-width:none;font-size:1.07em;font-weight:550;line-height:1.48}
+.joined rt {font-size:.63em;letter-spacing:.04em;font-weight:500;color:var(--accent)}
+mark {font-weight:700;color:var(--accent);background:none}
+.primary {background:var(--action);color:var(--on);gap:8px;font-size:.94em;min-width:94px;border-radius:18px;padding:0 16px}
+.primary .ic {width:18px;height:18px;stroke-width:2.2}
+.usage {color:var(--accent);font-size:.82em;padding:0 5px;gap:2px}
+.usage .ic {width:15px;height:15px}
+.note {display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding-top:12px;line-height:1.5;overflow-wrap:anywhere}
+.note h2 {font-size:.84em;color:var(--accent);font-weight:650}
+.note p {font-size:.86em;color:var(--muted)}
+.note [lang=ja] {font-size:1.04em;font-weight:600;color:var(--ink)}
+.senses {background:var(--paper);border-radius:var(--key-radius);padding:0 12px}
+.sense {display:flex;align-items:flex-start;gap:10px;padding:10px 0;font-size:.92em}
+.sense+.sense {border-top:1px solid var(--line)}
+.sense .num {font:650 .86em/24px system-ui;background:var(--tint);color:var(--active);border-radius:7px;flex:none;width:24px;text-align:center}
+.sense p {font-size:.9em;line-height:1.6;color:var(--muted);margin-top:2px}
+.sense .round {margin:-10px -12px 0 auto;color:var(--muted)}
+.sense .saved {color:var(--accent)}
+.sense .ic {width:19px;height:19px}
+.explanation {margin:6px 10px;padding:0 var(--gutter) 12px;background:var(--paper);border-radius:16px;flex:1}
+.explanation .row {justify-content:space-between;font-weight:650;gap:8px;border-bottom:1px solid var(--line)}
+.explanation button {color:var(--accent);font-size:.87em;padding:0 2px}
+.explanation .note {gap:9px}
+.notice {position:absolute;bottom:76px;left:50%;transform:translateX(-50%);border-radius:18px;padding:9px 16px;font-size:14px;line-height:1.5;background:var(--ink);color:var(--paper);width:max-content;max-width:90%;pointer-events:none;box-shadow:0 4px 12px #0002}
+.keybed {flex:1;display:grid;grid-template-rows:repeat(4,1fr);gap:7px;min-height:0;padding:7px}
+.keybed .row {gap:5px;justify-content:center;min-height:0}
+.keybed button {background:var(--paper);box-shadow:var(--key-shadow);padding:0;min-width:0;min-height:0;border-radius:9px;flex:0 1 9%;height:100%;font:500 1.12em system-ui,var(--font)}
+.keybed .func {background:var(--track);font-size:.95em;flex-basis:14%}
+.keybed .space {font-size:.9em;flex:1}
+.keybed .primary {background:var(--action);flex-basis:22%;font:600 .95em var(--font)}
+.candidates {flex:none;gap:4px;overflow:auto;white-space:nowrap;scrollbar-width:thin;padding:0 8px;border-bottom:1px solid var(--line);min-height:54px}
+.candidates button {flex:none;padding:0 8px}
+.candidates [aria-pressed=true] {color:var(--accent);font-weight:700;background:var(--tint)}
+.candidates .resume {background:var(--tint);color:var(--active);margin-left:auto;font-size:.87em}
+.candidates .resume:first-child {margin-left:0}
+.candidates [lang=ja] {min-width:0;overflow-x:auto;scrollbar-width:thin}
+@container device (width >= 610px) {
+  .wide {display:inline-flex}
+  .narrow {display:none}
+  .panel {--gutter:18px;--gap:8px}
+  .editor {margin: auto 18px 14px;gap:10px}
+  .message {margin:20px 24px 0}
+  .tabs {padding:0 10px;gap:4px}
+  .tabs .section {flex:0 1 102px;gap:8px;font-size:.96em}
+  .tabs .keys-btn {gap:8px;padding:0 12px}
+  .workspace {flex-direction:row;padding:8px 0}
+  .context {flex:0 0 28%;padding:5px var(--gutter);border-right:1px solid var(--line)}
+  .word {flex-wrap:wrap;gap:8px 10px;min-height:0}
+  .word b {font-size:1.7em}
+  .word .reading {font-size:.93em}
+  .word .gloss {flex-basis:100%;font-size:.92em;color:var(--ink)}
+  .word .row {width:100%;gap:7px;margin:0}
+  .word button {flex:1;background:var(--paper);border-radius:14px;box-shadow:var(--key-shadow);font-size:.83em;color:var(--ink)}
+  .word .ic {width:18px;height:18px}
+  .context .note {margin-top:12px;border-top:1px solid var(--line)}
+  .context .example .surface {display:none}
+  .choices {padding:0 12px}
+  .list {margin:5px 0 0}
+  .grid {--row:62px}
+  .filters::before {inset:2px 0}
+  .filters button[aria-pressed=true]::before {inset:6px 0}
+  .commit {padding-right:14px;gap:14px}
+  .preview {gap:16px;font-size:1.12em}
+  .primary {min-width:122px}
+  .keybed {padding:10px 16px;gap:10px}
+  .keybed .row {gap:8px}
+  .candidates button {padding:0 16px}
+}
+@container device (width < 750px) and (width >= 610px) {
+  .context {padding:3px 11px;flex-basis:29%}
+  .tabs .section {flex-basis:89px}
+  .info .wide {display:none}
+  .filters small {display:none}
+}
+@container device (width >= 670px) {.grid:not(.patterns) {--columns:4}}
+@container device (width >= 750px) {.patterns {--columns:3}}
+@container device (width < 370px) {
+  .panel {--gutter:10px;--gap:5px}
+  .word {gap:5px}
+  .word .gloss {font-size:.77em}
+  .stamp {display:none}
+  .tabs {padding-inline:5px}
+  .tabs .section {gap:4px;padding-inline:3px}
+  .primary {padding:0 10px;min-width:80px}
+  .preview {gap:6px}
+  .message {font-size:14px;margin-inline:12px}
+  .word .gloss {min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .option {padding-inline:3px}
+  .patterns .option {padding-inline:7px 20px}
+  .preview:has(.lengthy) small {display:none}
+  .joined.lengthy {font-size:1em}
+}
+@container device (height < 570px) {
+  .status,.message {display:none}
+  .notice {bottom:12px;right:74px;left:auto;transform:none}
+  .panel {height:min(312px,calc(100cqh - 78px));--gap:5px}
+  .editor {margin:auto 10px 6px}
+  .handle {height:14px}
+  .workspace {padding:1px 0}
+  .context {padding:1px 9px;flex-basis:max(214px,31%)}
+  .word {gap:3px 6px}
+  .word b {font-size:1.27em}
+  .word .gloss {order:1;font-size:.83em}
+  .word .row {width:auto;margin:0 0 0 auto;gap:0}
+  .word button {background:none;box-shadow:none}
+  .word button .wide,.word .badge {display:none}
+  .context .note {margin-top:5px;padding-top:6px;gap:2px}
+  .context .note>p:first-of-type,.context .example .meaning {display:none}
+  .context .note p {font-size:.82em}
+  .context .note p[lang=ja] {font-size:.91em}
+  .commit {min-height:50px;padding-block:2px}
+  .grid {--row:48px;--columns:4;margin:1px 0}
+  .patterns {--columns:3}
+  .grid .option {padding-block:3px;gap:0}
+  .keybed {gap:4px;padding:3px 10px}
+}
+@container device (width < 610px) or (height < 570px) {
+  .grid.honorific {--columns:2}
+}
+@container device (width < 350px) {
+  .option.long b {font-size:.95em}
+}
+.large {--scale:2}
+.large .tabs .section {flex:0 1 auto;font-size:.87em;min-width:0;padding:0 6px;white-space:nowrap}
+.large .tabs :is(.section .ic,.wide),.large .filters small,.large .word button .wide,.large .preview small {display:none}
+.large .word {gap:7px}
+.large .word .row {gap:0;margin-left:auto}
+.large .word .row button {background:none;box-shadow:none}
+.large .word .ic,.large .tabs .ic {width:27px;height:27px}
+.large .filters button {flex:1 0 auto;min-height:56px;padding-inline:6px}
+.large .grid {--columns:2;--row:80px}
+.large .option {gap:5px;padding:7px 10px}
+.large .tick {top:auto;bottom:6px;right:4px;width:13px;height:13px}
+.large .option small {padding-inline:8px}
+.large .patterns .option small {padding:0 10px 0 0}
+.large .primary {padding:0 10px}
+.large .usage {gap:0}
+.large .usage .ic {display:none}
+.large .commit {gap:2px;padding-inline:6px}
+.large .joined {font-size:1em;white-space:normal;overflow-wrap:anywhere;line-height:1.22;max-height:2.44em;overflow:auto}
+.large .joined ruby {display:inline}
+.large .joined rt {display:none}
+.large .badge {white-space:normal}
+.large .num {width:32px;line-height:32px}
+.large .keybed button {font-size:.85em}
+.large .keybed :is(.space,.primary) {font-size:.72em}
+@container device (width < 610px) {
+  .large .tabs .section {flex:1;padding:0}
+  .large .word :is(.badge,.gloss) {display:none}
+  .large .word b {font-size:1.12em}
+  .large .patterns,.large .honorific {--columns:1}
+  .large .commit {gap:4px;padding-inline:8px}
+  .large .joined {text-wrap:balance}
+  .large .commit .primary {padding:0 9px;min-width:0}
+  .large .commit .ic {display:none}
+  .large .usage {padding:0;min-width:58px}
+}
+@container device (width >= 610px) {
+  .large .tabs .section {min-width:110px}
+  .large .word .row {width:auto}
+  .large .context {padding-inline:12px}
+  .large .word .gloss {white-space:normal}
+  .large .filters button {flex:1 1 auto}
+}
+@media (max-width:880px) {
+  header {padding:10px 14px;gap:8px}
+  .brand h1 {display:none}
+  nav button {padding:0 10px}
+  #rotate {margin:0;padding:0 6px}
+  .tools {gap:2px}
+}
+@media (max-width:715px) {
+  header {flex-wrap:wrap;padding:7px 12px;gap:5px}
+  .brand {font-size:18px;gap:8px}
+  .brand svg {width:30px}
+  .brand h1 {display:block;font-size:13px;padding-left:10px;margin-left:2px}
+  .modes {order:3;width:100%;justify-content:center}
+  nav {flex:1}
+  nav button {padding:0 3px;flex:1;gap:3px;font-size:13px}
+  main {min-height:calc(100dvh - 103px);padding:16px 0}
+  figcaption {display:none}
+}
+@media (max-width:410px) {nav .ic {display:none}}
+@media (max-width:360px) {.brand h1 {display:none}header {padding-inline:10px}}
+@media (min-width:580px) and (max-height:559px) {
+  header {flex-wrap:nowrap;padding:3px 8px;gap:2px}
+  .brand {font-size:0;gap:0}
+  .brand svg {width:30px}
+  .brand h1,figcaption {display:none}
+  .modes {order:0;width:auto}
+  nav button {padding:0 6px;gap:4px;flex:none}
+  main {min-height:calc(100dvh - 49px);padding:10px 0}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="20 20 68 68" aria-hidden="true"><path fill="white" d="M34 40h8v8h-8zM46 40h8v8h-8zM58 40h8v8h-8zM70 40h4v8h-4zM34 52h8v8h-8zM46 52h8v8h-8zM58 52h8v8h-8zM70 52h4v8h-4zM40 64h28v6H40z"/></svg>Kotomo<h1>候选编辑</h1></div>
+  <div class="tools modes">
+    <nav aria-label="预览设备"></nav>
+    <button id="rotate" aria-pressed="false" title="旋转预览"></button>
+  </div>
+  <div class="tools">
+    <button class="round" id="font" aria-pressed="false" aria-label="两倍字号" title="两倍字号">Aa</button>
+    <button class="round" id="theme" aria-label="切换明暗外观" title="切换明暗外观"></button>
+    <button class="round" id="reset" aria-label="重置示例" title="重置示例"></button>
+  </div>
+</header>
+<main><div id="stage"></div></main>
+<!-- Original coastal railway wallpaper for the sample conversation. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#8ec8f2"/><stop offset=".36" stop-color="#bee3ff"/><stop offset=".64" stop-color="#f6f1e1"/>
+    </linearGradient>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#80c8df"/><stop offset="1" stop-color="#398fae"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".32" y2="1">
+      <stop stop-color="#1d4864"/><stop offset=".64" stop-color="#568494"/><stop offset="1" stop-color="#275773"/>
+    </linearGradient>
+    <path id="cloud" d="M0 21q9-6 21-6 5-11 19-8 14-16 31 0 12-2 20 7 24 0 32 7Z"/>
+    <g id="carriage">
+      <rect width="171" height="87" rx="6" fill="#246963"/>
+      <rect x="1" y="5" width="169" height="49" fill="#ffedc9"/>
+      <path d="M1 58H170M1 85H170" stroke="#ceaa65" stroke-width="3"/>
+      <g fill="url(#glass)" stroke="#376458" stroke-width="2">
+        <rect x="7" y="12" width="24" height="32" rx="3"/><rect x="36" y="12" width="24" height="32" rx="3"/>
+        <rect x="109" y="12" width="24" height="32" rx="3"/><rect x="138" y="12" width="24" height="32" rx="3"/>
+        <rect x="71" y="12" width="12" height="29" rx="3"/><rect x="88" y="12" width="12" height="29" rx="3"/>
+      </g>
+      <path d="M66 80V7h39v73H66m19 0V7" fill="none" stroke="#325752"/>
+      <path d="M16 14h7L9 35v-9zm30 0h10L38 40v-14zm75 0h6l-16 25v-9z" fill="#bbdfdf" opacity=".45"/>
+      <rect x="7" y="-4" width="150" height="5" rx="2" fill="#48595d"/>
+    </g>
+    <g id="coast">
+      <path fill="url(#sky)" d="M0 0h940v364H0z"/>
+      <circle cx="442" cy="146" r="43" fill="#fff4cc" opacity=".94"/>
+      <g fill="#fff" opacity=".84">
+        <use href="#cloud" transform="translate(-42 102) scale(1.8)"/><use href="#cloud" transform="translate(244 110) scale(1.2)"/>
+        <use href="#cloud" transform="translate(715 54) scale(1.45)"/><use href="#cloud" transform="translate(623 96) scale(.78)"/>
+        <path d="M139 153h274l-134-4-17-6-40 3-10 4zm324-68h139l-65-6zm18 80h180l-85-4z"/>
+      </g>
+      <path fill="#829ecb" d="M362 224q108-28 144-47l38-18 56-38 10 1 6-3 11 3q60 60 182 95Z"/>
+      <path fill="#a4b9dd" d="m600 121-22 35-14 9-5 10-73 31-102 15 160-62z"/>
+      <path fill="#f4f8ff" d="m600 121 10 1 6-3 11 3 31 28-17-6 9 13-23-16 4 13-12-14-5 22-6-21-19 22 6-19-26 18 9-15-27 9z"/>
+      <path fill="#7199b9" d="M0 172q52 7 103 27l42-10 71 8 57-9 66 16 40 1 47 12 49-13 24-3 28 4 43-12 13 3 40-8 63 6 41-9 86 15 127-25v71H0z"/>
+      <path fill="#55869c" d="M0 172q36-10 66 9 27-5 50 9 29-2 67 7l70 17 57 8 65 1 60 7H0zm940-2-56 7q-23-10-47 6-45 1-54 9l-69 4-79 17-95 8 54 10h346z"/>
+      <path fill="url(#sea)" d="M0 222h940v142H0z"/>
+      <g stroke="#fbfbdf" stroke-linecap="round" fill="none">
+        <path d="M245 227h63m23 2h49m-9 10h38m47 0h39m-68-6h14m14-6h98m-126 21h50m-98 6h30m-121-2h37m130 8h80m-12-17h41m31-11h14m-30 20h38m-358-9h-74m9-11h40" stroke-width="2" opacity=".8"/>
+        <path d="M297 235q8-10 16 0zM311 203v31m2-3h19l-19-27z" fill="#fff9ed"/>
+        <path d="M491 105q8-4 13 1 1-7 11-10m-43-4q5-4 11 0 2-6 10-8m171 49q9-3 14 1 3-8 12-8" stroke="#456888" stroke-width="2.3"/>
+      </g>
+      <path fill="#467a79" d="M0 179q19-10 35 8 26-9 52 12 31-3 50 15 33-3 53 13l54 17 48 41H0zm940 4q-58 19-108 13l-71 25-31-7-47 15-40 5-17 14-51 22h365z"/>
+      <g stroke="#345964" fill="none">
+        <path d="M746 284V77m147 203V15" stroke-width="5"/><path d="M719 95h60m73-59h80m-186 82 26-23m121-26 28-33" stroke-width="3"/>
+        <path d="M530 165Q691 129 746 95 839 72 893 36l47-30M544 169Q661 148 747 112q101-24 193-85M634 171Q770 155 940 97" stroke-width="1.4"/>
+      </g>
+      <path d="M0 254h940v110H0z" fill="#385563"/>
+      <path d="M0 258h940m-940 6h940" stroke="#c19a7c" stroke-width="3"/>
+      <path d="m791 160-20-15 28-15h14m-45 4 21-4 40-5" fill="none" stroke="#394b5e" stroke-width="3"/>
+      <g transform="translate(761 156)"><use href="#carriage"/><use href="#carriage" x="174"/></g>
+      <g transform="translate(675 151)">
+        <path d="M8 98V14Q8 2 23 2h52l13 6v90z" fill="#124e4d"/>
+        <rect x="4" y="4" width="77" height="91" rx="10" fill="#29776b"/>
+        <path d="M4 15q0-7 8-7h61q8 0 8 7v44H4z" fill="#fff0ce"/>
+        <rect x="29" y="11" width="28" height="10" rx="2" fill="#284757"/>
+        <path d="M34 16h6m3 0h8" stroke="#faf1d3" stroke-width="2"/>
+        <g stroke="#305755" stroke-width="2" fill="url(#glass)"><rect x="10" y="24" width="30" height="29" rx="4"/><rect x="45" y="24" width="30" height="29" rx="4"/></g>
+        <path d="M15 49l15-22h-8L12 41v8zm32-6 11-16h11L51 51h-4z" fill="#b4dfdd" opacity=".45"/>
+        <path d="M4 63h77M4 89h77" stroke="#eac071" stroke-width="3"/>
+        <circle cx="16" cy="73" r="5" fill="#fff4b0"/><circle cx="69" cy="73" r="5" fill="#fff4b0"/>
+        <circle cx="42" cy="74" r="7" stroke="#ffe6a0" fill="#376758"/><path d="M12 96h62v7H12z" fill="#213646"/>
+      </g>
+      <path d="M0 259q40-10 66 14 51-16 86 5 47-19 82 8 39-18 93-6 55-22 94-7 56-20 119 12 41-34 101-4 24-12 56-6 18-17 58-3 33-16 69-14 60-30 116-18v124H0Z" fill="#487b63"/>
+      <path d="M0 284q34-27 58-8 57-10 106 28 72-18 121 0l114-10 71 13q113-30 184 3l106-12 65-23 67-2 48-21v112H0Z" fill="#85ac70"/>
+      <path d="M0 280h940M0 310h940M20 272v92m135-92v92m135-92v92m135-92v92m135-92v92m135-92v92m135-92v92" stroke="#304d54" stroke-width="5"/>
+    </g>
+    <g id="portrait">
+      <rect width="48" height="48" fill="#ffd1ae"/>
+      <path fill="#503c49" d="M5 43Q1 3 24 3q22 0 19 40z"/><path fill="#fff0dd" d="M10 23q1 14 14 14t14-14v-5l-8-6-2 8-4-9q-3 7-14 8z"/>
+      <path d="M15 26q2-3 4 0m10 0q2-3 4 0m-12 5q3 3 6 0" stroke="#533541" stroke-width="1.7" stroke-linecap="round" fill="none"/>
+      <path d="m33 11 6 5m-8-2 5 5" stroke="#ffd2a9" stroke-width="2"/><path d="M7 48q2-11 17-10t17 10" fill="#7895e7"/><path d="M17 38q7 8 14 0" fill="#fff"/>
+    </g>
+  </defs>
+</svg>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const paths = {
+  compare:'M2 5h6v14H2zM12 5h10v14H12z', phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2zM10 19h4',
+  cover:'M7 2h10v20H7zM4 4v16M11 5h2',inner:'M3 3h18q1 0 1 1v16q0 1-1 1H3q-1 0-1-1V4q0-1 1-1zM12 3v18',
+  rotate:'M2 11a10 10 0 0 1 8-9L7 5m3-3L7 1m15 12a10 10 0 0 1-8 9l3-3m-3 3 3 1M4 14 14 4l6 6-10 10z',
+  moon:'M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  reset:'M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6',smile:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8 14q4 5 8 0M9 9v1m6-1v1',
+  send:'M2 11 22 2l-7 20-4-8 7-8-9 7z',dict:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14',
+  forms:'M3 6h4c5 0 5 12 10 12h4l-3-3m3 3-3 3M3 18h4q2 0 3-3m4-6q1-3 3-3h4l-3-3m3 3-3 3',
+  patterns:'M5 4h14q2 0 2 2v10q0 2-2 2h-9l-5 4v-4q-2 0-2-2V6q0-2 2-2ZM7 9h10M7 13h6',
+  keys:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15.5h8',
+  info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v6m0-10v.3',
+  speaker:'M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14',star:'m12 2 3.1 6.4 7.1 1-5.1 5 1.2 7.1-6.3-3.4-6.3 3.4 1.2-7.1-5.1-5 7.1-1z',
+  bookmark:'M6 3h12v18l-6-4-6 4z',check:'m4 12 5 5L20 6',enter:'M20 5v10H4m5-5-5 5 5 5',
+  next:'m9 5 7 7-7 7',prev:'m15 5-7 7 7 7',backspace:'M2 12 9 4h13v16H9zm10-3 6 6m0-6-6 6',undo:'M8 4 3 9l5 5M3 9h11q7 0 7 7v3'
+};
+/** Draws an inline icon beside a visible or accessible action label. */
+function icon(name) {
+  const fill = name==='star'||name==='bookmark' ? ' fill' : '';
+  return `<svg viewBox="0 0 24 24" class="ic${fill}" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+}
+
+// Sample surfaces and readings only. Shared form IDs keep the selection stable across registers.
+const registers = ['普通','礼貌','尊敬','谦让'];
+const registerHints = ['','','对方的动作','自己的动作'];
+const bases = ['全部','て形','辞书形','た形','ない形'];
+const forms = [
+  ['辞书形','表示现在或将来的动作','来る くる',null,'いらっしゃる','参る まいる'],
+  ['ます形','礼貌地陈述动作','来ます きます','来ます きます','いらっしゃいます','参ります まいります'],
+  ['て形','连接动作，也可表示请求','来て きて','来てください きてください','いらっしゃって','参って まいって'],
+  ['た形','表示已经发生的动作','来た きた','来ました きました','いらっしゃった','参った まいった'],
+  ['ない形','表示否定','来ない こない','来ません きません','いらっしゃらない','参らない まいらない'],
+  ['可能形','表示有能力或条件来','来られる こられる','来られます こられます'],
+  ['意向形','表达意愿或发出邀请','来よう こよう','来ましょう きましょう',null,'参りましょう まいりましょう'],
+  ['ば形','表示假设条件','来れば くれば',null,'いらっしゃれば','参れば まいれば'],
+  ['たら形','表示假设或时间条件','来たら きたら','来ましたら きましたら','いらっしゃったら','参りましたら まいりましたら'],
+  ['命令形','直接要求对方来','来い こい',null,'いらっしゃい'],
+  ['被动形','表示受到他人来访的影响','来られる こられる','来られます こられます'],
+  ['使役形','表示让某人来','来させる こさせる','来させます こさせます']
+];
+const patterns = [
+  ['て形','N5','来てください','きてください','请过来','こちらに来てください。','请到这边来。'],
+  ['て形','N5','来てもいい','きてもいい','可以来','明日も来てもいい？','明天也可以来吗？'],
+  ['て形','N3','来てほしい','きてほしい','希望你来','早く来てほしい。','希望你早点来。'],
+  ['辞书形','N4','来るらしい','くるらしい','听说要来','先生も来るらしい。','听说老师也要来。'],
+  ['辞书形','N4','来るつもりだ','くるつもりだ','打算来','また来るつもりだ。','我打算再来。'],
+  ['辞书形','N5','来るでしょう','くるでしょう','大概会来','彼も来るでしょう。','他大概也会来。'],
+  ['た形','N5','来たことがある','きたことがある','来过','一度ここに来たことがある。','我来过这里一次。'],
+  ['た形','N4','来たばかり','きたばかり','刚来','東京に来たばかりです。','我刚来东京。'],
+  ['ない形','N5','来ないでください','こないでください','请不要来','今日は来ないでください。','今天请不要来。'],
+  ['ない形','N5','来なくてもいい','こなくてもいい','可以不来','明日は来なくてもいい。','明天可以不来。']
+];
+const senses = [
+  ['来，过来','向说话人所在的地方移动。','駅前に来てね。','到车站前面来吧。'],
+  ['到来，来临','季节、时间或机会到来。','春が来た。','春天来了。'],
+  ['送到，传来','信件、消息等到达。','友達から手紙が来た。','朋友寄来的信到了。'],
+  ['源于，来自','表示某种状态的起因。','疲れから来る頭痛です。','这是疲劳引起的头痛。']
+];
+const candidates = ['来て','きて','着て','キテ'];
+const tabs = {dict:'词典',forms:'活用',patterns:'句式'};
+const devices = {compare:'对照',phone:'手机',cover:'外屏',inner:'内屏'};
+const stage = $('#stage');
+const saved = new Set();
+const positions = new Map();
+let mode, rotated = false, large = false, noticeTimer;
+
+/** Starts a local sample with one committed prefix and one unfinished romaji segment. */
+function sample() {
+  return {prefix:'駅前に',raw:'kite',cursor:4,candidate:0,tab:'forms',register:0,form:2,filter:0,pattern:0,
+    source:'forms',variant:0,overlay:'',keyboard:false,committed:null,returnToKeys:false};
+}
+let edit = sample();
+
+/** Returns the last explicit choice, including when the dictionary is inspecting its base. */
+function selection() {
+  if (edit.source==='patterns') {
+    const [base,level,text,kana,meaning,example,translation] = patterns[edit.pattern];
+    return {text,kana,title:`${base} · ${level}`,meaning,example,translation};
+  }
+  const row = forms[edit.form];
+  const [text,reading] = row[edit.register+2].split(' ');
+  const meaning = edit.register===1 && edit.form===2 ? '礼貌地请对方过来' : row[1];
+  return {text,kana:reading||text,title:`${registers[edit.register]} · ${row[0]}`,meaning};
+}
+
+/** Renders a button whose value can be selected without committing the composition. */
+function choice(action,id,label,selected,style='') {
+  return `<button class="${style}" data-action="${action}" data-value="${id}" aria-pressed="${selected}">${label}</button>`;
+}
+
+/** Keeps the host text separate from the keyboard's proposed replacement. */
+function editor() {
+  const {raw,cursor,committed} = edit;
+  const pending = `<span class="pending">${raw.slice(0,cursor)}<i class="cursor"></i>${raw.slice(cursor)}</span>`;
+  return `<button class="field" data-action="keyboard" title="回到键盘编辑">${icon('smile')}<span lang="ja">${edit.prefix}${committed??pending}</span></button>
+    <span class="send" aria-hidden="true">${icon('send')}</span>`;
+}
+
+/** Gives the three pages one stable top row and an explicit route back to typing. */
+function tabBar() {
+  const sections = Object.entries(tabs).map(([id,label]) => choice('tab',id,icon(id)+label,edit.tab===id,'section')).join('');
+  const hint = edit.tab==='dict'?'收藏说明':'规则生成，仅供参考';
+  return `<div class="tabs" role="group" aria-label="候选工具">${sections}
+    <button class="info" data-action="info" aria-label="${hint}" title="${hint}">${icon('info')}<span class="wide">${hint}</span></button>
+    <button class="keys-btn" data-action="keyboard" aria-label="返回键盘" title="返回键盘">${icon('keys')}<span class="wide">返回键盘</span></button></div>`;
+}
+
+/** Describes the selected reading or joined grammar example in the available space. */
+function usage(item) {
+  return `<div class="note ${item.example?'example':''}"><h2>${item.title}</h2><p class="surface" lang="ja">${item.text}${item.text===item.kana?'':`　${item.kana}`}</p>
+    <p class="meaning">${item.meaning}</p>${item.example?`<p lang="ja">${item.example}</p><p>${item.translation}</p>`:''}</div>`;
+}
+
+/** Shares a matched headword, accent, gloss and word actions across all three views. */
+function context(item) {
+  const starred = saved.has('word');
+  const label = starred?'取消整词收藏':'收藏整词';
+  const details = edit.tab==='dict' ? `<div class="note"><h2>当前候选 · ${item.title}</h2><p lang="ja">${item.text}　${item.kana}</p><p>${item.meaning}</p></div>` : usage(item);
+  return `<aside class="context scroll"><div class="word">
+    <b lang="ja">来る</b><span class="badge">カ变</span><span class="reading" lang="ja"><span class="pitch">くる</span>①</span><span class="gloss">来，过来</span>
+    <div class="row"><button data-action="speak" title="朗读原形" aria-label="朗读原形">${icon('speaker')}<span class="wide">朗读</span></button>
+    <button data-action="save" data-value="word" aria-pressed="${starred}" aria-label="${label}" title="${label}">${icon('star')}<span class="wide">${starred?'已收藏':'收藏'}</span></button></div>
+    </div><div class="wide">${details}</div></aside>`;
+}
+
+/** Provides a single, labeled filter row distinct from page navigation. */
+function filters(action,labels,current,name) {
+  return `<div class="filters" role="group" aria-label="${name}">${labels.map((label,i)=>choice(action,i,label,current===i)).join('')}</div>`;
+}
+
+/** Shows check marks as well as color on the selected result. */
+function option(action,id,content,active,wordy=false) {
+  const tick=active?`<span class="tick">${icon('check')}</span>`:'';
+  return choice(action,id,content+tick,active,wordy?'option long':'option');
+}
+
+/** Makes every available form in the selected register directly selectable. */
+function conjugations() {
+  const labels = registers.map((name,i)=>name+(i>1?`<small class="wide">${registerHints[i]}</small>`:''));
+  const rows = forms.map((row,i)=>{
+    const variant = row[edit.register+2];
+    if (!variant) return '';
+    const text = variant.split(' ')[0];
+    return option('form',i,`<b lang="ja">${text}</b><small>${row[0]}</small>`,i===edit.form,text.length>3);
+  });
+  return filters('register',labels,edit.register,'语体')+`<div class="list grid scroll ${edit.register===2?'honorific':''}" data-list="forms-${edit.register}">${rows.join('')}</div>`;
+}
+
+/** Keeps the joined surface, meaning and level together when filtering patterns. */
+function grammar() {
+  const rows = patterns.map(([base,level,text,,meaning],i)=>{
+    if (edit.filter && base!==bases[edit.filter]) return '';
+    return option('pattern',i,`<b lang="ja">${text}</b><small><span class="level">${level}</span>${meaning}</small>`,i===edit.pattern);
+  });
+  return filters('filter',bases,edit.filter,'接续形式')+`<div class="list grid patterns scroll" data-list="patterns-${edit.filter}">${rows.join('')}</div>`;
+}
+
+/** Separates per-sense bookmarks from the whole-word star and the insertion preview. */
+function dictionary(item) {
+  const entries = senses.map(([meaning,gloss,example,translation],i)=>{
+    const on = saved.has(String(i));
+    const label = (on?'取消收藏':'收藏')+`义项 ${i+1}`;
+    return `<div class="sense" data-value="${i}"><span class="num">${i+1}</span><div><b>${meaning}</b>　${gloss}
+      <p><span lang="ja">${example}</span> ${translation}</p></div>
+      <button class="round ${on?'saved':''}" data-action="save" data-value="${i}" aria-pressed="${on}" title="${label}" aria-label="${label}">${icon('bookmark')}</button></div>`;
+  });
+  return filters('variant',['原形 · 来る','当前形式'],edit.variant,'查看词条')+
+    `<div class="list senses scroll" data-list="dict-${edit.variant}">${edit.variant?usage(item):entries.join('')}</div>`;
+}
+
+/** Shows the exact replacement in context with a separate commit action. */
+function panel(item) {
+  let body;
+  if (edit.overlay) {
+    const info = edit.overlay==='info';
+    const guide = edit.tab==='dict' ? '<div class="note"><h2>收藏单词和义项</h2><p>点词头旁的星标收藏整个单词，点释义旁的书签只收藏这一条。再点一次取消收藏。</p></div>' :
+      '<div class="note"><h2>活用与句式 · Beta</h2><p>词形、敬语和句式由规则生成，仅供参考。请结合语境和说话对象选择。</p><p>尊敬语用于对方的动作，谦让语用于自己一方的动作。</p></div>';
+    body = `<section class="explanation scroll"><div class="row">${info?'说明':'用法'}<button data-action="close">${icon('prev')}返回${tabs[edit.tab]}</button></div>${info?guide:usage(item)}</section>`;
+  } else {
+    const content = edit.tab==='forms'?conjugations():edit.tab==='patterns'?grammar():dictionary(item);
+    body = `<div class="workspace">${context(item)}<div class="choices">${content}</div></div>`;
+  }
+  const reading = item.text===item.kana?'':`<rt>${item.kana}</rt>`;
+  return tabBar()+body+`<div class="commit"><div class="preview" aria-live="polite"><small>预览</small><div class="joined ${item.text.length>4?'lengthy':''}" lang="ja">${edit.prefix}<ruby><mark>${item.text}</mark>${reading}</ruby></div></div>
+    ${edit.overlay||edit.tab==='dict'?'':`<button data-action="usage" class="usage narrow">用法${icon('next')}</button>`}
+    <button class="primary" data-action="commit">上屏${icon('enter')}</button></div>`;
+}
+
+/** Offers a small editable romaji keyboard and a visible return to the inspected candidate. */
+function keyboard() {
+  const key = (id,caption,label='',style='func') => `<button class="${style}" data-action="key" data-value="${id}" ${label?`aria-label="${label}"`:''}>${caption}</button>`;
+  const letters = keys => [...keys].map(k=>key(k,k,'','')).join('');
+  let bar;
+  if (edit.committed!==null) {
+    bar = `<span class="sub">已上屏</span><span lang="ja">${edit.committed}</span><button class="resume" data-action="undo">${icon('undo')}撤销</button>`;
+  } else if (edit.raw==='kite') {
+    const label = edit.candidate===0 ? tabs[edit.tab] : '查「来て」';
+    bar = `<button class="resume" data-action="inspect">${icon(edit.tab)}${label}</button>`+
+      candidates.map((word,i)=>choice('candidate',i,word,i===edit.candidate)).join('');
+  } else {
+    bar = `<span class="sub">${edit.raw?'原文上屏':'输入 kite 试试'}</span><button class="resume" data-action="restore">${icon('reset')}恢复 kite</button>`;
+  }
+  return `<div class="row candidates">${bar}</div><div class="keybed">
+    <div class="row">${letters('qwertyuiop')}</div><div class="row">${letters('asdfghjkl')}</div>
+    <div class="row">${letters('zxcvbnm')}${key('delete',icon('backspace'),'删除')}</div>
+    <div class="row">${key('left',icon('prev'),'光标左移')}${key('right',icon('next'),'光标右移')}
+    ${key('raw',edit.committed!==null?'重新输入':'原文','', 'space')}
+    <button class="primary" data-action="commit" ${!edit.raw||edit.committed!==null?'disabled':''}>上屏${icon('enter')}</button></div></div>`;
+}
+
+/** Saves a visible row by identity, since the same offset can refer to a different grid row after rotation. */
+function remember(list,sense) {
+  const top = list.scrollTop;
+  const first = [...list.children].find(row=>row.offsetTop+row.offsetHeight>top+2);
+  const active = list.querySelector('.option[aria-pressed=true]');
+  const follow = active && active.offsetTop>=top-1 && active.offsetTop+active.offsetHeight<=top+list.clientHeight+1;
+  if (first) positions.set(list.dataset.list,{id:first.dataset.value,offset:top-first.offsetTop,follow,sense});
+}
+
+/** Restores a reading anchor, or brings a newly chosen result into view on both displays. */
+function place(list,reveal) {
+  if (!list) return;
+  const position = positions.get(list.dataset.list);
+  const anchor = position && list.querySelector(`[data-value="${position.id}"]`);
+  const active = position?.sense ? list.querySelector(`.sense[data-value="${position.sense}"]`) : list.querySelector('.option[aria-pressed=true]');
+  if (anchor) list.scrollTop = anchor.offsetTop + position.offset;
+  if (active && (reveal||!anchor||position.follow||position.sense)) {
+    const bottom = active.offsetTop+active.offsetHeight;
+    if (bottom>list.scrollTop+list.clientHeight) list.scrollTop=bottom-list.clientHeight+2;
+    if (active.offsetTop<list.scrollTop) list.scrollTop=active.offsetTop-1;
+  }
+  list.restoredTop=list.scrollTop;
+}
+
+/** Updates the two sample views from one edit without moving focus to a different device. */
+function draw(reveal=false) {
+  const focus = document.activeElement;
+  const original = focus.closest('.device');
+  const item = selection();
+  for (const device of stage.querySelectorAll('.device')) {
+    device.querySelector('.editor').innerHTML = editor();
+    device.querySelector('.panel').innerHTML = edit.keyboard?keyboard():panel(item);
+    place(device.querySelector('.list'),reveal);
+    const filter = device.querySelector(':is(.filters,.candidates) [aria-pressed=true]');
+    if (filter) filter.parentNode.scrollLeft=filter.offsetLeft-(filter.parentNode.clientWidth-filter.offsetWidth)/2;
+    const field = device.querySelector('.field [lang=ja]');
+    const cursor = field.querySelector('.cursor');
+    field.scrollLeft=cursor?cursor.offsetLeft-field.clientWidth/2:field.scrollWidth;
+    const joined = device.querySelector('.joined');
+    if (joined) {
+      joined.scrollLeft=joined.scrollWidth;
+      joined.scrollTop=joined.scrollHeight;
+    }
+    if (original===device && focus.dataset.action) {
+      const {action,value} = focus.dataset;
+      const match = `[data-action="${action}"]`+(value===undefined?'':`[data-value="${value}"]`);
+      device.querySelector(match)?.focus({preventScroll:true});
+    }
+  }
+}
+
+/** Builds a cropped sample conversation above a keyboard-sized, fixed-height panel. */
+function screen(id,width,height) {
+  const name = id==='phone'?devices[id]:`折叠屏 · ${devices[id]}`;
+  return `<figure data-device="${id}"><figcaption>${icon(id)}${name}<span>${width} × ${height} dp</span></figcaption>
+    <article class="device" aria-label="${name}" style="width:${width}px;height:${height}px">
+      <div class="scene">
+        <svg aria-hidden="true" class="art" viewBox="0 0 940 364" preserveAspectRatio="xMaxYMid slice"><use href="#coast"/></svg>
+        <div class="status" aria-hidden="true">9:41<svg viewBox="0 0 58 16"><path d="M0 4Q8-2 16 4L8 14ZM20 14 32 2v12ZM43 2h11v12H39V2zm12 3h2v6h-2Z"/></svg></div>
+        <div class="message"><svg class="avatar" viewBox="0 0 48 48" aria-hidden="true"><use href="#portrait"/></svg>
+          <p class="bubble" lang="ja">明日はどこに行けばいい？</p><span class="stamp">9:40</span></div>
+        <div class="editor"></div><div class="notice" role="status" hidden></div>
+      </div>
+      <div class="panel"></div><div class="handle" aria-hidden="true"></div>
+    </article></figure>`;
+}
+
+/** Resolves the available preview area independently of the edited word and selected page. */
+function layout() {
+  const available = document.documentElement.clientWidth;
+  const compact = available<=715;
+  const landscape = innerHeight<560 && available>=580;
+  const view = mode || (landscape?'phone':available>=1060?'compare':available>=640?'inner':'phone');
+  const ids = view==='compare'?['phone','inner']:[view];
+  const height = Math.min(760,Math.max(636,landscape?available-40:innerHeight-(compact?142:165)));
+  const widths = {phone:Math.min(390,Math.max(320,available-26)),cover:344,
+    inner:available>=640?Math.min(840,Math.max(618,available-(compact?26:64))):840};
+  const sizes = ids.map(id=>(rotated!==landscape)?[height,widths[id]]:[widths[id],height]);
+  const stack = ids.length===2 && available<980;
+  const usable = available-(compact?26:64);
+  const total = sizes.reduce((sum,[width])=>sum+width,36*(ids.length-1));
+  stage.style.flexDirection = stack?'column':'row';
+  stage.innerHTML = ids.map((id,i)=>screen(id,...sizes[i])).join('');
+  for (const [i,figure] of [...stage.children].entries()) {
+    const [width,h] = sizes[i];
+    const fitHeight = (innerHeight-(landscape?72:compact?140:155))/h;
+    figure.style.zoom = Math.min(1,usable/(stack?width:total),Math.max(landscape ? .55 : .8,fitHeight));
+  }
+  for (const button of document.querySelectorAll('nav button')) button.setAttribute('aria-pressed',button.dataset.value===view);
+  $('#rotate').setAttribute('aria-pressed',rotated);
+  draw();
+}
+
+/** Shows brief feedback without altering the pending text or introducing a new row. */
+function notify(text) {
+  clearTimeout(noticeTimer);
+  const notices = stage.querySelectorAll('.notice');
+  for (const node of notices) {
+    node.hidden=false;
+    node.textContent=text;
+  }
+  noticeTimer = setTimeout(()=>{for (const node of notices) node.hidden=true},1800);
+}
+
+/** Reads the fixed headword using an installed local Japanese voice, when available. */
+function speak() {
+  const voice = window.speechSynthesis?.getVoices().find(v=>v.localService && /^ja(-|$)/i.test(v.lang));
+  if (!voice) return notify('未找到本地日语语音');
+  const speech = new SpeechSynthesisUtterance('くる');
+  speech.voice=voice;
+  speech.lang=voice.lang;
+  speech.onerror=()=>notify('本地朗读不可用');
+  window.speechSynthesis.speak(speech);
+}
+
+/** Edits only the pending Latin letters. Confirmed text and the previous inspection stay independent. */
+function key(value) {
+  if (edit.committed!==null) {
+    if (value==='raw') { edit=sample(); return; }
+    if (!/^[a-z]$/.test(value)) return;
+    edit.prefix+=edit.committed;
+    edit.committed=null;
+    edit.raw='';
+    edit.cursor=0;
+  }
+  const {raw,cursor} = edit;
+  if (value==='left') edit.cursor=Math.max(0,cursor-1);
+  else if (value==='right') edit.cursor=Math.min(raw.length,cursor+1);
+  else if (value==='delete' && cursor>0) {
+    edit.raw=raw.slice(0,cursor-1)+raw.slice(cursor);
+    edit.cursor--;
+  } else if (value==='raw' && raw) {
+    edit.returnToKeys=true;
+    edit.committed=raw;
+  }
+  else if (/^[a-z]$/.test(value) && raw.length<16) {
+    edit.raw=raw.slice(0,cursor)+value+raw.slice(cursor);
+    edit.cursor++;
+  }
+  if (raw!==edit.raw) edit.candidate=0;
+}
+
+/** Handles explicit page selection, browsing, editing and confirmation in the same sample session. */
+function act(button) {
+  const {action,value} = button.dataset;
+  const index = Number(value);
+  let reveal=false;
+  // A tap can follow scroll-into-view before the browser dispatches its scroll event.
+  const list=button.closest('.device')?.querySelector('.list');
+  if (list && (list.scrollTop!==list.restoredTop || button.closest('.sense'))) {
+    remember(list,button.closest('.sense')?.dataset.value);
+  }
+  switch (action) {
+    case 'device': mode=value; layout(); return;
+    case 'tab':
+      edit.overlay='';
+      edit.tab=value;
+      if (value!=='dict') edit.source=value;
+      break;
+    case 'register':
+      edit.register=index;
+      if (!forms[edit.form][index+2]) edit.form=forms.findIndex(row=>row[index+2]);
+      reveal=true;
+      break;
+    case 'form': edit.form=index; reveal=true; break;
+    case 'filter': {
+      edit.filter=index;
+      if (index && patterns[edit.pattern][0]!==bases[index]) edit.pattern=patterns.findIndex(row=>row[0]===bases[index]);
+      reveal=true;
+      break;
+    }
+    case 'pattern': edit.pattern=index; reveal=true; break;
+    case 'variant': edit.variant=index; break;
+    case 'info': case 'usage': edit.overlay=edit.overlay===action?'':action; break;
+    case 'close': edit.overlay=''; break;
+    case 'save':
+      if (saved.has(value)) saved.delete(value); else saved.add(value);
+      notify(saved.has(value)?(value==='word'?'已收藏「来る」':`已收藏义项 ${index+1}`):'已取消收藏');
+      break;
+    case 'speak': speak(); return;
+    case 'keyboard': edit.keyboard=true; edit.overlay=''; break;
+    case 'inspect': edit.keyboard=false; break;
+    case 'candidate': edit.candidate=index; break;
+    case 'key': key(value); break;
+    case 'restore': edit.raw='kite'; edit.cursor=4; edit.candidate=0; break;
+    case 'commit':
+      edit.committed=edit.keyboard?(edit.raw==='kite'?candidates[edit.candidate]:edit.raw):selection().text;
+      edit.returnToKeys=edit.keyboard;
+      edit.keyboard=true;
+      break;
+    case 'undo': edit.committed=null; edit.keyboard=edit.returnToKeys; break;
+  }
+  if (reveal) {
+    const location = positions.get(list.dataset.list);
+    if (location) location.follow=true;
+  }
+  draw(reveal);
+}
+
+$('nav').innerHTML = Object.entries(devices).map(([id,label])=>choice('device',id,icon(id)+label,false)).join('');
+$('#rotate').innerHTML=icon('rotate')+'旋转';
+$('#reset').innerHTML=icon('reset');
+$('#theme').innerHTML=icon('moon');
+$('#theme').onclick=()=>{
+  const dark = document.documentElement.classList.toggle('dark');
+  $('#theme').innerHTML=icon(dark?'sun':'moon');
+  $('#theme').setAttribute('aria-pressed',dark);
+};
+$('#reset').onclick=()=>{
+  edit=sample();
+  positions.clear();
+  saved.clear();
+  layout();
+};
+$('#rotate').onclick=()=>{rotated=!rotated; layout()};
+$('#font').onclick=()=>{
+  large=!large;
+  $('#font').setAttribute('aria-pressed',large);
+  document.documentElement.classList.toggle('large',large);
+  draw(true);
+};
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-action]');
+  if (button) act(button);
+});
+stage.addEventListener('scroll',event=>{
+  const list=event.target;
+  if (list.matches('.list') && list.scrollTop!==list.restoredTop) {
+    list.restoredTop=undefined;
+    remember(list);
+  }
+},true);
+window.addEventListener('resize',layout);
+layout();
+</script>
+</body>
+</html>

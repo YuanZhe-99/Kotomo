@@ -1,5 +1,10 @@
 # Kotomo design drafts
 
+Open [Kotomo-Study.html](Kotomo-Study.html) directly to try the [candidate editing draft](study.md).
+Choose a form of `来る`, rotate the preview or switch between cover and inner displays, then
+compare the pending `kite` with the insertion preview. The two screens in comparison mode share
+one sample edit. All text, illustrations and interactions are local to the page.
+
 Open [Kotomo-AI.html](Kotomo-AI.html) for two interactive foreground screens. Compare writing
 help with Japanese word explanation, or open [writing help](Kotomo-AI.html#write) or
 [word explanation](Kotomo-AI.html#explain) separately. The offline examples use fixed responses.
