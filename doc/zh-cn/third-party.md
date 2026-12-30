@@ -8,7 +8,7 @@ Kotomo 采用 [GPL-3.0](../../LICENSE) 许可证发布。本清单列出构建�
 
 | 组件 | 仓库与版本 | 在 Kotomo 中的用途 | 许可证 | 修改情况 | 合规义务 |
 |---|---|---|---|---|---|
-| `librime`（含内置 `darts-clone` 与 `utf8-cpp` 头文件） | `rime/librime` `1.19.0`（`49c36d6d`） | 中文转换引擎（`libkotomo_rime.so`） | BSD-3-Clause（`darts-clone` 为 BSD-2-Clause，`utf8-cpp` 为 BSL-1.0） | 子模块零修改；关闭插件与日志构建（`librime_compat.cc` 补齐一处 C++17 类外常量定义） | 保留版权与许可声明 |
+| `librime`（含内置 `darts-clone` 与 `utf8-cpp` 头文件） | `rime/librime` `1.19.1`（`5365634b`） | 中文转换引擎（`libkotomo_rime.so`） | BSD-3-Clause（`darts-clone` 为 BSD-2-Clause，`utf8-cpp` 为 BSL-1.0） | 使用原始子模块，构建时关闭插件与日志 | 保留版权与许可声明 |
 | LevelDB | `google/leveldb` `1.23`（`99b3c03b`） | `librime` 用户词典存储 | BSD-3-Clause | 子模块零修改 | 保留版权与许可声明 |
 | `marisa-trie` | `s-yata/marisa-trie` `v0.3.1`（`3e87d53b`） | `librime` 与 OpenCC 字典树存储 | BSD-2-Clause（双许可 BSD-2-Clause / LGPL-2.1+，按 BSD-2-Clause 使用） | 子模块零修改 | 保留版权与许可声明 |
 | `yaml-cpp` | `jbeder/yaml-cpp` `0.9.0`（`56e3bb55`） | `librime` 方案配置解析 | MIT | 子模块零修改 | 保留版权与许可声明 |

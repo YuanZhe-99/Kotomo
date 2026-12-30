@@ -6,7 +6,7 @@
 
 | 上游行为与契约 | Kotomo 集成方案 |
 |---|---|
-| BSD-3-Clause C++17 引擎，依赖 Boost 头文件（`≥ 1.74`）、LevelDB、`marisa-trie`、OpenCC（`≥ 1.0.2`）与 `yaml-cpp`（`≥ 0.5`）。`librime` `1.19.0` 改用内置日志门面（未启用 `RIME_ENABLE_LOGGING` 时走 `no_logging.h`，未自动包含 `rime_api.h` 中的 `RIME_DLL` 宏），且 `dict_compiler.cc` 在 `-O0` Debug 构建下经 `std::min` ODR 引用了缺少类外定义的 `rime::Code::kIndexCodeMaxLength` | 在 `core/rime/CMakeLists.txt` 中基于子模块与 Boost `1.93.0` 头文件直接编译，彻底关闭日志（显式定义空宏 `RIME_DLL=`，由 `core/rime/jni/librime_compat.cc` 补齐 C++17 类外常量定义），产出 16 KB 页对齐且仅导出 JNI 符号的 `libkotomo_rime.so` |
+| BSD-3-Clause C++17 引擎，依赖 Boost 头文件（`≥ 1.74`）、LevelDB、`marisa-trie`、OpenCC（`≥ 1.0.2`）与 `yaml-cpp`（`≥ 0.5`）。关闭日志时，`no_logging.h` 不会引入 `rime_api.h` 中的 `RIME_DLL` 宏。上游头文件将词典索引长度定义为 `constexpr` 常量。 | `core/rime/CMakeLists.txt` 使用 Boost `1.93.0` 头文件编译子模块，关闭日志并显式定义空宏 `RIME_DLL=`。生成的 `libkotomo_rime.so` 按 16 KB 页对齐，仅导出 JNI 符号。 |
 | 嵌入式接口 `rime_api.h` 提供 `process_key`、`set_input`、`get_context`、`select_candidate`、候选遍历以及量化对数权重 `rime::Phrase::weight()` 与候选类型（`user_phrase`、`user_table`、`phrase`、`sentence`、`completion`） | 单语中文模式走会话按键流；混合协调层经 `KotomoRimeApi`（`v3`）以撇号连接音节查询（同时补充无撇号 `user_table` 查询与整句精确切分恢复），主机单次前缀耗时低于 1 ms |
 | 已部署方案的棱镜文件（`build/<schema>.prism.bin`）是包含全部合法拼写的双数组字典树，支持不打开会话直接只读映射并调用 `Prism::CommonPrefixSearch` 与 `QuerySpelling`（区分普通、模糊、简拼、补全与纠错拼写） | `core/rime/jni/rime_spellings.h` 直接只读映射当前棱镜表，使混合模式无需维护独立音节表即可自动继承中文模式的模糊音、双拼与纠错规则 |
 | `luna_pinyin` 在拼写代数中内置常见拼写笔误纠正（`hoa` → `hao`、`tain` → `tian`）；开启 `translator/enable_correction` 后在运行时执行 QWERTY 邻键搜索（最多返回 4 条纠错读法，按词频减去固定惩罚排序） | `chinese.key_correction`（预编译 `kotomo_fuzzy.yaml` 中默认开启）驱动中文模式邻键纠错，并由 `rime_bridge.cc` 将纠错候选稳定排列在同长度精确音节匹配之后 |

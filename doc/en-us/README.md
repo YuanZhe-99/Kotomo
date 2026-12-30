@@ -31,7 +31,7 @@ Kotomo tracks the latest stable releases of its upstream engines, Android toolch
 
 | Component | Version | Source of Truth |
 |---|---|---|
-| librime | 1.19.0 | `build-lock.json`, `third_party/librime` |
+| librime | 1.19.1 | `build-lock.json`, `third_party/librime` |
 | Mozc | 3.35.6354 | `build-lock.json`, `third_party/mozc` |
 | OpenCC | ver.1.4.2 | `build-lock.json`, `third_party/opencc` |
 | English engine (HeliBoard AOSP LatinIME core) | HeliBoard v4.2 | `build-lock.json`, `third_party/heliboard` |

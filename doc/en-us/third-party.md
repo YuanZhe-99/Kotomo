@@ -8,7 +8,7 @@ Dictionary converters use Apache Commons Compress `1.28.0` and Commons IO `2.22.
 
 | Component | Repository and Version | Role in Kotomo | License | Modifications | Obligations |
 |---|---|---|---|---|---|
-| `librime` (with bundled `darts-clone` and `utf8-cpp` headers) | `rime/librime` `1.19.0` (`49c36d6d`) | Chinese conversion engine (`libkotomo_rime.so`) | BSD-3-Clause (`darts-clone` BSD-2-Clause, `utf8-cpp` BSL-1.0) | Unmodified submodule; built without plugins or logging (`librime_compat.cc` supplies one out-of-line C++17 constant) | Preserve copyright and license notices |
+| `librime` (with bundled `darts-clone` and `utf8-cpp` headers) | `rime/librime` `1.19.1` (`5365634b`) | Chinese conversion engine (`libkotomo_rime.so`) | BSD-3-Clause (`darts-clone` BSD-2-Clause, `utf8-cpp` BSL-1.0) | Unmodified submodule built without plugins or logging | Preserve copyright and license notices |
 | LevelDB | `google/leveldb` `1.23` (`99b3c03b`) | `librime` user dictionary storage | BSD-3-Clause | Unmodified submodule | Preserve copyright and license notice |
 | `marisa-trie` | `s-yata/marisa-trie` `v0.3.1` (`3e87d53b`) | `librime` and OpenCC trie storage | BSD-2-Clause (dual BSD-2-Clause / LGPL-2.1+) | Unmodified submodule | Preserve copyright and license notice |
 | `yaml-cpp` | `jbeder/yaml-cpp` `0.9.0` (`56e3bb55`) | `librime` schema configuration parser | MIT | Unmodified submodule | Preserve copyright and license notice |

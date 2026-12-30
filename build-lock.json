@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "checked": "2026-12-29",
+  "checked": "2026-12-30",
   "monitored": {
     "kanjium": "9ebca4589565c696e7c39e089e2e928ad65f678c",
     "noto-emoji": "v2026-09-24-unicode18_0",
@@ -48,8 +48,8 @@
     },
     "librime": {
       "url": "https://github.com/rime/librime",
-      "tag": "1.19.0",
-      "commit": "49c36d6d1b637962900ac0be4e9fc78b5c09ef33"
+      "tag": "1.19.1",
+      "commit": "5365634b5c127be7eff693669de5c6973df2e575"
     },
     "leveldb": {
       "url": "https://github.com/google/leveldb",

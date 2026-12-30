@@ -31,7 +31,7 @@ Kotomo 跟随各上游引擎、Android 工具链与数据源的最新稳定版�
 
 | 组件 | 版本 | 权威定义位置 |
 |---|---|---|
-| librime | 1.19.0 | `build-lock.json`、`third_party/librime` |
+| librime | 1.19.1 | `build-lock.json`、`third_party/librime` |
 | Mozc | 3.35.6354 | `build-lock.json`、`third_party/mozc` |
 | OpenCC | ver.1.4.2 | `build-lock.json`、`third_party/opencc` |
 | 英文引擎（HeliBoard 维护的 AOSP LatinIME 核心） | HeliBoard v4.2 | `build-lock.json`、`third_party/heliboard` |
