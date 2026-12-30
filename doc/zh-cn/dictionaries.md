@@ -148,7 +148,7 @@ index[] 12*N  sorted unsigned UTF-8 key slots (keyRelOffset, keyByteLen, count, 
 在此基础上，**设置 › 词库**（`dictionary/JpRefDict.kt`）支持在 `files/dictionaries/jp_ref/` 下叠加任意多层只读 `"KJPD"` `.kdic` 参考词典：
 - **可下载的查词词典**包括 JMdict 常用版或完整版、KANJIDIC2 汉字读音和释义、Kanjium 声调、Kaikki 从中文维基词典提取的两份日语数据，以及 Tomoshi 日中释义。`JpRefSources` 在编译前按发布摘要或固定的 SHA-256 校验文件。`ReferenceSources` 限制 Tomoshi 数据库的解压大小，以只读方式提取词条，用完后删除临时数据库。每层的元数据用 `bytes` 记录编译后的索引大小。
 - **本地词典导入（`JpRefCompiler`）**：支持导入 **Yomitan / Yomichan** `.zip` 词典包（兼容 `index.json` 第 1–3 版、`term_bank_*.json` 纯文本及 v3 `structured-content` 结构化释义，以及 `term_meta_bank_*.json` 音调高低层）、`jmdict-simplified` JSON 压缩包或预编译 `.kdic` 文件（强制执行 128 MB 压缩包 / 512 MB 解压 / 2,048 个条目文件上限与 Zip-Slip 路径穿越拦截）。
-- **多层叠加查询（`JapaneseDictStack`）**：已启用的参考词典层按用户自定义顺序叠加在内置 `assets/jp_dict.kdic` 之上（完全脱离打字按键路径），自动跨层合并音调声调核数据，并在长按查词时默认保持输入词原型（支持一键切换查看**原型 / 当前变形**）。
+- **多层叠加查询（`JapaneseDictStack`）**：已启用的参考词典按用户设置的优先级叠加在内置 `assets/jp_dict.kdic` 之上，查词在按键路径之外执行。含汉字的词必须在该层有对应写法才能采用其释义，避免仅凭读音引入其他词条。仍支持假名查询和跨层补充音调。
 
 ## 当前已知缺口
 

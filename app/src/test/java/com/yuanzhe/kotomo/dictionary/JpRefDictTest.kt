@@ -177,6 +177,19 @@ class JpRefDictTest {
         assertEquals(1, hits.size)
         assertEquals("JMdict Common", hits[0].sourceTitle)
         assertEquals(listOf(0), hits[0].entry.preferredReading("しょうかい")?.pitches)
+
+        // Word inspection: a high-priority homophone must not displace a lower layer's exact spelling.
+        val otherZip = temp.newFile("homophone.zip")
+        writeZip(otherZip,
+            "index.json" to """{"title":"Other","format":3,"revision":"1"}""".toByteArray(),
+            "term_bank_1.json" to """[["照会","しょうかい","n","",1,["inquiry"],1,""]]""".toByteArray())
+        val otherFile = File(temp.root, "other.kdic")
+        JpRefCompiler.compileYomitanZip(otherZip, otherFile, temp.newFolder("w-other"))
+        val other = JapaneseDict.DictLayer("other", "Other", checkNotNull(JapaneseDict.open(otherFile)))
+        val layered = JapaneseDict.JapaneseDictStack(listOf(other) + stack.layers)
+        assertEquals(listOf("紹介"), layered.lookup("紹介", "しょうかい").map { it.entry.lemma })
+        assertEquals(listOf("紹介"), layered.lookup("招介", "しょうかい").map { it.entry.lemma })
+        assertEquals("照会", layered.lookup("しょうかい").first().entry.lemma)
     }
 
     @Test

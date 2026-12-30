@@ -148,7 +148,7 @@ Records encode kanji lemma, POS, transitivity, kana readings with NHK-aligned pi
 Under **Settings › Dictionaries** (`dictionary/JpRefDict.kt`), users can stack additional read-only `"KJPD"` `.kdic` reference layers under `files/dictionaries/jp_ref/`:
 - **Verified downloads** include JMdict Common or Full, KANJIDIC2 kanji readings and meanings, Kanjium pitch accents, two Chinese Wiktionary extracts from Kaikki and Tomoshi Japanese–Chinese definitions. `JpRefSources` checks each release digest or pinned SHA-256 before compilation. `ReferenceSources` reads the bounded Tomoshi SQLite export in read-only mode and removes the temporary database. The compiled index size is stored as `bytes` in the layer metadata.
 - **Local imports (`JpRefCompiler`)**: Compiles **Yomitan / Yomichan** `.zip` archives (`index.json` v1–v3, `term_bank_*.json` plain and structured-content glosses, and `term_meta_bank_*.json` pitch-accent banks), `jmdict-simplified` JSON archives, or prebuilt `.kdic` files (enforcing 128 MB archive / 512 MB unpacked / 2,048-file limits and zip-slip rejection).
-- **Priority stacking (`JapaneseDictStack`)**: Layers are queried in user-defined priority order above `assets/jp_dict.kdic` off the typing key path, merging pitch-accent metadata across layers onto gloss-bearing entries and preserving the base lemma on long-press lookups.
+- **Priority stacking (`JapaneseDictStack`)**: Layers are queried in user-defined priority order above `assets/jp_dict.kdic` off the typing key path. For a kanji spelling, the layer must index that spelling to supply definitions. A reading alone cannot substitute a different headword. Kana queries and pitch-only enrichment remain available.
 
 ## Known gaps
 

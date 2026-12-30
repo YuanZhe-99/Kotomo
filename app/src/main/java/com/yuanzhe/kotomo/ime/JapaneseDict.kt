@@ -115,14 +115,16 @@ class JapaneseDict private constructor(private val buf: ByteBuffer) {
         /** Whether this stack holds zero open dictionaries. */
         val isEmpty: Boolean get() = layers.isEmpty()
 
-        /** Looks up [surface]/[reading] across all layers in priority order and merges pitch nuclei. */
+        /** Keeps spelling aliases and pitch supplements, excluding glosses found only by a kanji word's reading. */
         fun lookup(surface: String, reading: String = ""): List<LayeredEntry> {
             if (layers.isEmpty()) return emptyList()
             val cleanSurface = surface.trim()
             val hiraReading = toHiragana(reading.trim())
+            val spelled = cleanSurface.codePoints().anyMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN }
             val raw = ArrayList<LayeredEntry>()
             for (layer in layers) {
-                for (entry in layer.dict.lookup(cleanSurface, hiraReading)) {
+                val matches = layer.dict.lookup(cleanSurface, hiraReading, pitchOnlyFallback = spelled)
+                for (entry in matches) {
                     raw += LayeredEntry(layer.id, layer.title, layer.builtIn, entry)
                 }
             }
@@ -233,9 +235,10 @@ class JapaneseDict private constructor(private val buf: ByteBuffer) {
 
     /**
      * Looks up entries matching [surface] or fallback [reading] (including katakana -> hiragana
-     * normalization). Entries whose reading matches [reading] are prioritized first.
+     * normalization). Entries whose reading matches [reading] are prioritized first. With
+     * [pitchOnlyFallback], a miss on the spelling can contribute pitch but never another word's definition.
      */
-    fun lookup(surface: String, reading: String = ""): List<Entry> {
+    fun lookup(surface: String, reading: String = "", pitchOnlyFallback: Boolean = false): List<Entry> {
         val cleanSurface = surface.trim()
         val cleanReading = toHiragana(reading.trim())
         val rawHits = when {
@@ -249,7 +252,8 @@ class JapaneseDict private constructor(private val buf: ByteBuffer) {
                     if (hiraHits.isNotEmpty()) {
                         hiraHits
                     } else if (cleanReading.isNotEmpty() && cleanReading != hiraSurface) {
-                        lookupExact(cleanReading)
+                        val fallback = lookupExact(cleanReading)
+                        if (pitchOnlyFallback) fallback.filter { it.senses.isEmpty() } else fallback
                     } else {
                         emptyList()
                     }

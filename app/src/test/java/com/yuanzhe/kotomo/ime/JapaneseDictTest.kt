@@ -84,6 +84,13 @@ class JapaneseDictTest {
         // Negative: unknown / non-Japanese word returns empty list cleanly.
         assertEquals(emptyList<JapaneseDict.Entry>(), dict.lookup("不存在的中文词"))
         assertEquals(emptyList<JapaneseDict.Entry>(), dict.lookup(""))
+
+        // Word inspection: a kana hit alone must not lend its definitions to a different kanji spelling.
+        val stack = JapaneseDict.JapaneseDictStack.single(dict)
+        assertTrue(stack.lookup("来る", "くる").any { it.entry.lemma == "来る" })
+        assertTrue(stack.lookup("刳る", "くる").none { it.entry.lemma == "来る" })
+        assertTrue(stack.lookup("来て", "きて").any { it.entry.lemma == "来る" })
+        assertTrue(stack.lookup("クル").any { it.entry.lemma == "来る" })
     }
 
     @Test
