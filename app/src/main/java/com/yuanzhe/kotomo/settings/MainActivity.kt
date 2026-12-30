@@ -61,6 +61,8 @@ class MainActivity : ComponentActivity() {
         const val PAGE_DICTIONARIES = "DICTIONARIES"
         /** Opens themes from the keyboard. */
         const val PAGE_THEMES = "THEMES"
+        /** Opens clipboard management from the keyboard privacy sheet. */
+        const val PAGE_CLIPBOARD = "CLIPBOARD"
     }
 }
 

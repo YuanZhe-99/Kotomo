@@ -154,7 +154,8 @@ In **Layout and size**, **Keys and gestures**, **Themes** and **Emoji**, type in
 - If a recent copy is missing, check that Kotomo is the selected keyboard and history is on in **Privacy**. Reopen **Clipboard** to check the current system clip. Android only keeps the latest copy. Private fields, excluded apps and sensitive clips stay out of history.
 - Open the **Clipboard** tool on the toolbar (or **Settings › Privacy › See, search and edit the history**) to search, pin, edit, batch-delete, or save **Quick phrases** across text and image (`PNG`, `JPEG`, `WebP`, `GIF`) clips.
 - Whenever you copy a message containing a one-time verification code (OTP), a single-row **Quick-paste strip** appears in the candidate bar for 60 seconds offering the extracted code pill first; starting to type suppresses the banner in that field without shifting keyboard height.
-- Tap **Not in this app** inside the clipboard panel to exclude an app from clipboard capture, or toggle **Incognito** in the **More** panel to suspend all learning and clipboard recording globally.
+- In the keyboard clipboard, choose a category and tap an item to paste. Tap a verification message to paste the code alone, or hold it to paste the full message. Hold any card to pin, unpin or delete it.
+- Tap the shield for retention and **Not in this app**, or open **Manage** there to search and edit history in Settings. A paused indicator explains why new items are not being saved. Turn on **Incognito** in **More** to suspend learning and clipboard recording in all apps.
 
 ### Optional Writing Help and Offline Translation (`Settings › Writing help`)
 - Turn on **Writing help** (off by default) to enable three local tools outside sensitive and incognito fields:

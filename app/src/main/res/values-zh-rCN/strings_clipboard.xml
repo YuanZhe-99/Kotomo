@@ -12,7 +12,6 @@
     <string name="clip_tag_phrase">短语</string>
     <string name="clip_tag_image">图片</string>
     <string name="clip_pinned">已固定</string>
-    <string name="clip_time_phrase">快捷短语</string>
     <string name="clip_time_now">刚刚</string>
     <plurals name="clip_time_minutes">
         <item quantity="other">%d 分钟前</item>
@@ -24,7 +23,6 @@
     <plurals name="clip_time_days">
         <item quantity="other">%d 天前</item>
     </plurals>
-    <string name="clip_footer">仅存于本机并加密 · %1$s · 密码与敏感内容不记录</string>
     <plurals name="clip_kept_days">
         <item quantity="other">保留 %d 天</item>
     </plurals>
@@ -80,7 +78,6 @@
     <string name="clip_apps_none">无。</string>
     <string name="clip_apps_remove">移除</string>
     <string name="clip_app_exclude">此应用不保留</string>
-    <string name="clip_app_include">此应用保留</string>
     <string name="clip_footer_app_off">在这个应用中打字时不保留。</string>
     <plurals name="clip_delete_selected">
         <item quantity="other">删除 %d 项</item>

@@ -30,6 +30,12 @@ Kotomo maintains an encrypted on-device clipboard history for text and images be
 - **Proactive pruning**: Expiration runs on load, on every write, when opening `ClipboardPanel`, and on an in-process timer scheduled for the exact expiry timestamp of the oldest unpinned clip. Expired entries and unreferenced encrypted image files are purged from disk immediately; when no items remain, `history.kcb` and `images/` are removed completely.
 - **Clear unpinned**: `ClipboardHistory.clearUnpinned()` (invoked from **Settings › Privacy**) removes all entries that are neither pinned nor quick phrases and deletes their encrypted image payloads.
 
+## Keyboard clipboard
+
+The category row replaces the idle toolbar. The grid uses the remaining keyboard height, with extra columns on unfolded screens and fewer columns at large text sizes. When the tabs do not fit, the current category opens a list. A tap pastes, while a long press offers pinning, deletion and the full text of a verification message.
+
+The shield opens retention details, the current app exclusion and a direct link to clipboard management. When recording is paused, tap the indicator for the reason. This panel does not change the lifetime or scope of the quick-paste strip.
+
 ## The history page
 
 Open **Clipboard** on the settings home screen or follow the history link from **Privacy** to see recent clips first. When Kotomo is the selected keyboard and history is enabled, opening or returning to this page or opening the keyboard panel asks the input method to check Android’s current clip. This covers a missed change notification after reconnecting. The same privacy checks apply and a repeated visit does not add a duplicate. Android cannot supply earlier clips that were already cleared or replaced. The keyboard's clipboard tabs and selected tags follow the active keyboard theme.

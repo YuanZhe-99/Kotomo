@@ -12,7 +12,6 @@
     <string name="clip_tag_phrase">フレーズ</string>
     <string name="clip_tag_image">画像</string>
     <string name="clip_pinned">固定済み</string>
-    <string name="clip_time_phrase">クイックフレーズ</string>
     <string name="clip_time_now">たった今</string>
     <plurals name="clip_time_minutes">
         <item quantity="other">%d 分前</item>
@@ -24,7 +23,6 @@
     <plurals name="clip_time_days">
         <item quantity="other">%d 日前</item>
     </plurals>
-    <string name="clip_footer">この端末にのみ暗号化して保存 · %1$s · パスワードと機密情報は記録しません</string>
     <plurals name="clip_kept_days">
         <item quantity="other">%d 日間保存</item>
     </plurals>
@@ -80,7 +78,6 @@
     <string name="clip_apps_none">ありません。</string>
     <string name="clip_apps_remove">削除</string>
     <string name="clip_app_exclude">このアプリでは残さない</string>
-    <string name="clip_app_include">このアプリでも残す</string>
     <string name="clip_footer_app_off">このアプリで入力している間は残しません。</string>
     <plurals name="clip_delete_selected">
         <item quantity="other">%d 件を削除</item>

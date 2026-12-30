@@ -13,7 +13,6 @@
     <string name="clip_tag_phrase">Phrase</string>
     <string name="clip_tag_image">Image</string>
     <string name="clip_pinned">Pinned</string>
-    <string name="clip_time_phrase">Quick phrase</string>
     <string name="clip_time_now">Just now</string>
     <plurals name="clip_time_minutes">
         <item quantity="one">%d minute ago</item>
@@ -28,7 +27,6 @@
         <item quantity="one">%d day ago</item>
         <item quantity="other">%d days ago</item>
     </plurals>
-    <string name="clip_footer">Only on this device, encrypted · %1$s · Passwords and sensitive content are not recorded</string>
     <plurals name="clip_kept_days">
         <item quantity="one">kept %d day</item>
         <item quantity="other">kept %d days</item>
@@ -86,7 +84,6 @@
     <string name="clip_apps_none">None.</string>
     <string name="clip_apps_remove">Remove</string>
     <string name="clip_app_exclude">Not in this app</string>
-    <string name="clip_app_include">Keep in this app</string>
     <string name="clip_footer_app_off">Not kept while you type in this app.</string>
     <plurals name="clip_delete_selected">
         <item quantity="one">Delete %d item</item>

@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import com.yuanzhe.kotomo.ime.clipboard.Clip
 import com.yuanzhe.kotomo.ime.clipboard.ClipboardHistory
 import com.yuanzhe.kotomo.ime.clipboard.ClipboardPanel
+import com.yuanzhe.kotomo.ime.clipboard.ClipboardView
 import com.yuanzhe.kotomo.ime.clipboard.CopiedImage
 import com.yuanzhe.kotomo.ime.clipboard.QuickPaste
 import com.yuanzhe.kotomo.ime.clipboard.QuickPasteStrip
@@ -202,9 +203,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var popupOverlayActive = false
     private var quickStripWanted = false
     private var segmentPanel: ComposeView? = null
-    private var clipboardPanel: ComposeView? = null
-    /** Main thread: the app the clipboard panel was opened in (its package), for the per-app toggle. */
-    private val clipboardApp = androidx.compose.runtime.mutableStateOf<String?>(null)
     /** Owns the single tool surface until the user exits or its field becomes invalid. */
     private var toolPanel: ComposeView? = null
     private var translationTarget: AiText? = null
@@ -688,7 +686,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         mode = settings.usable(memory()?.current?.lastMode ?: mode)
         emojiPanel = null
         formsPanel = null
-        clipboardPanel = null
         if (toolPanel != null) showKeyboard()
         ensureVocabStore()
         engine.post {
@@ -964,7 +961,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             formsPanel = null
             segmentPanel = null
         }
-        clipboardPanel = null
         val look = lookFor(mode)
         val cached = KeyboardColors.background?.first?.takeIf { look.image != null && appliedLook?.image == look.image }
         KeyboardColors.apply(this, look, cached)
@@ -1364,16 +1360,19 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         onClip(refresh = true)
         history.expire()
         // The app being typed in, for "Not in this app"; none in fields that keep nothing anyway.
-        clipboardApp.value = currentInputEditorInfo?.packageName?.takeIf { ClipboardHistory.allowedIn(currentInputEditorInfo, settings.copy(incognito = incognito, clipboard = settings.clipboard.copy(excludedApps = emptySet()))) }
-        val height = keyboard.height
-        val panel = clipboardPanel ?: ComposeView(this).also { view ->
-            clipboardPanel = view
+        val owner = currentInputEditorInfo?.packageName
+        val serial = fieldSerial
+        val clipboardView = ClipboardView()
+        val panel = ComposeView(this).also { view ->
             view.setContent {
-                val c = store.flow.collectAsState().value.clipboard
-                val app = clipboardApp.value
+                val config = store.flow.collectAsState().value
+                val c = config.clipboard
+                val app = owner?.takeIf { ClipboardHistory.allowedIn(currentInputEditorInfo,
+                    config.copy(incognito = config.incognito || appSettings.value.incognito, clipboard = c.copy(excludedApps = emptySet()))) }
                 ClipboardPanel(
                     history.items.collectAsState(), c.retentionDays, c.history,
                     onPaste = {
+                        if (serial != fieldSerial || resizing != null || toolPanel !== view) return@ClipboardPanel
                         currentInputConnection?.commitText(it, 1)
                         quickPaste.done()
                         showKeyboard()
@@ -1381,19 +1380,23 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     onPin = { clip, on -> history.pin(clip.id, on) },
                     onDelete = { history.delete(it.id) },
                     onBack = ::showKeyboard,
-                    onManage = { onTool(Tool.SETTINGS) },
+                    onManage = { openSettings(com.yuanzhe.kotomo.settings.MainActivity.PAGE_CLIPBOARD) },
                     appExcluded = app?.let { it in c.excludedApps },
                     onExclude = { off ->
                         if (app != null) store.set { it.copy(clipboard = it.clipboard.copy(excludedApps = if (off) it.clipboard.excludedApps + app else it.clipboard.excludedApps - app)) }
                     },
-                    onPasteImage = ::pasteImageClip,
+                    onPasteImage = { if (serial == fieldSerial && resizing == null && toolPanel === view) pasteImageClip(it) },
                     loadThumb = history::loadThumbnail,
+                    view = clipboardView,
+                    privateReason = when {
+                        config.incognito -> R.string.incognito_title
+                        appSettings.value.incognito -> R.string.app_incognito_title
+                        else -> R.string.panel_private
+                    },
                 )
             }
         }
-        panelHost.removeAllViews()
-        panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
-        updateQuickStrip()
+        showToolPanel(panel)
     }
 
     /**

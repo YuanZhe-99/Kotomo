@@ -337,6 +337,9 @@ class ClipboardAppTest {
                 val res = context.resources
                 val barY = q.visibleBounds.top - res.getDimensionPixelSize(R.dimen.kb_pad_top) - res.getDimensionPixelSize(R.dimen.bar_height) / 2
                 device.click(device.displayWidth - res.getDimensionPixelSize(R.dimen.toolbar_pad) - res.getDimensionPixelSize(R.dimen.toolbar_button) / 2, barY)
+                if (!device.wait(Until.hasObject(By.text(context.getString(R.string.clip_tab_images))), POLL_MS * 4)) {
+                    checkNotNull(device.wait(Until.findObject(By.text(context.getString(R.string.clip_tab_all))), WAIT_MS)).click()
+                }
                 checkNotNull(device.wait(Until.findObject(By.text(context.getString(R.string.clip_tab_images))), WAIT_MS)) {
                     "Images tab not shown"
                 }.click()
