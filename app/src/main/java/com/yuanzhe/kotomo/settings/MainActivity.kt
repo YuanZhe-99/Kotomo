@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
 /** Names settings destinations. The language hub and interface language are separate pages. */
 internal enum class Page(@StringRes val title: Int) {
     SETUP(R.string.home_preview),
+    PRACTICE(R.string.word_practice),
     MODES(R.string.page_modes),
     MIXED(R.string.page_mixed),
     LANGUAGES(R.string.home_languages),
@@ -100,6 +101,7 @@ internal fun settingsDestination(name: String): Page? = Page.entries.firstOrNull
 
 /** Maps nested destinations to the page selected on the navigation rail. */
 internal val Page.root get() = when (this) {
+    Page.PRACTICE -> Page.SETUP
     Page.CHINESE, Page.JAPANESE, Page.ENGLISH -> Page.LANGUAGES
     Page.LICENSES, Page.SOURCES, Page.DESIGN -> Page.ABOUT
     Page.LEARNED -> Page.PRIVACY
@@ -124,7 +126,7 @@ private fun SettingsApp(store: SettingsStore, start: Page?, settings: Settings) 
         val canPin = maxHeight >= dimensionResource(R.dimen.settings_preview_min_window) && LocalDensity.current.fontScale < 1.6f
         val page = stack.lastOrNull() ?: if (wide) Page.SETUP else null
         // A detour to themes or dictionaries keeps the sample until the playground is closed.
-        val trial = remember(wide || Page.SETUP in stack) { PreviewAdjustments() }
+        val trial = remember(wide || Page.SETUP in stack || page == Page.PRACTICE) { PreviewAdjustments() }
         val railWidth = (maxWidth / 4).coerceIn(dimensionResource(R.dimen.home_rail_min), dimensionResource(R.dimen.settings_nav_width))
         Row(Modifier.fillMaxSize().imePadding()) {
             if (wide || page == null) {
@@ -181,7 +183,7 @@ private fun DetailPane(page: Page, settings: Settings, store: SettingsStore, ope
                                 else -> gap / 2
                             }, bottom = dimensionResource(R.dimen.settings_nav_pad)),
                         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.settings_card_gap)),
-                    ) { PageContent(page, settings, store, open) }
+                    ) { PageContent(page, settings, store, open, back) }
                 }
             }
         }
@@ -204,8 +206,9 @@ private fun PageHeader(@StringRes title: Int, onBack: (() -> Unit)?, wide: Boole
 
 /** Draws the body of a detail destination. Dictionaries own their app bar and scrolling area. */
 @Composable
-private fun PageContent(page: Page, settings: Settings, store: SettingsStore, open: (Page) -> Unit) {
+private fun PageContent(page: Page, settings: Settings, store: SettingsStore, open: (Page) -> Unit, back: (() -> Unit)?) {
     when (page) {
+        Page.PRACTICE -> WordPractice(settings, store, checkNotNull(back))
         Page.SETUP -> {
             PlaygroundControls(settings, store, open)
             EditorTest()

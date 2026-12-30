@@ -16,6 +16,7 @@ To enable and activate Kotomo:
 2. On the home screen, tap **Enable Kotomo** and turn **Kotomo** on in Android's on-screen keyboard list.
 3. Return to Kotomo, tap **Select Kotomo**, and select **Kotomo** in the system input-method picker.
 4. Tap **Try keyboard** in the status strip. The sample conversation uses a local preview and the paper plane adds a bubble to that example. Expand **Test the active keyboard** to open a regular field or a password field with the system keyboard. Settings scrolls the focused field into view above the keyboard. Collapse the section to clear both test fields.
+5. Open **Practice Japanese forms** in **Try keyboard** to try the word panel before enabling Kotomo. Pick a form of `来る`, compare patterns and meanings, then insert or undo in the example. Practice never writes to another app or your saved vocabulary.
 
 In dictionary, clipboard, theme and backup dialogs, scroll the fields above the keyboard to reach the rest of the form. The confirmation and cancel buttons stay with the dialog.
 

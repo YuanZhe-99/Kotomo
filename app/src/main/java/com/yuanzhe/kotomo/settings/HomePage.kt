@@ -102,7 +102,7 @@ internal fun HomePage(settings: Settings, store: SettingsStore, current: Page?, 
                 val trial = term.isEmpty() || listOf(R.string.home_try, R.string.home_preview, R.string.setup_title, R.string.home_editor).any {
                     stringResource(it).contains(term, ignoreCase = true)
                 }
-                if (trial) SetupStrip(rail, current == Page.SETUP) { select(Page.SETUP) }
+                if (trial) SetupStrip(rail, current?.root == Page.SETUP) { select(Page.SETUP) }
                 NavigationGroups(settings, store, current, term, trial, select)
             }
         }

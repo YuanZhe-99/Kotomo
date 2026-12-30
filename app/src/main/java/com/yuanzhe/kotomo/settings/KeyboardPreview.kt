@@ -128,7 +128,7 @@ internal fun KeyboardPreview(page: Page, settings: Settings, store: SettingsStor
     Surface(Modifier.fillMaxWidth().border(1.dp, colors.outlineVariant, shape), shape = shape,
         color = colors.surface, shadowElevation = dimensionResource(R.dimen.preview_elevation)) {
         Column {
-            if (page == Page.SETUP) Conversation(session)
+            if (page == Page.SETUP) Conversation(session.incoming, session.sent)
             else if (session.sent.isNotEmpty()) Outgoing(session.sent, Modifier.align(Alignment.End).padding(top = 8.dp, end = 12.dp))
             DraftBar(session, words, settings)
             HorizontalDivider(color = colors.outlineVariant)
@@ -151,7 +151,7 @@ internal fun KeyboardPreview(page: Page, settings: Settings, store: SettingsStor
 
 /** Fits the two local messages over the day or night illustration, allowing larger type to grow the scene. */
 @Composable
-private fun Conversation(session: PreviewSession) {
+internal fun Conversation(incoming: String, sent: String) {
     val inset = dimensionResource(R.dimen.settings_card_pad)
     Box(Modifier.fillMaxWidth().heightIn(min = dimensionResource(R.dimen.preview_scene_height)), contentAlignment = Alignment.BottomStart) {
         Image(painterResource(if (LocalSettingsDark.current) R.drawable.art_fuji_night else R.drawable.art_fuji),
@@ -160,11 +160,11 @@ private fun Conversation(session: PreviewSession) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 Image(painterResource(R.drawable.art_avatar), null, Modifier.size(dimensionResource(R.dimen.preview_avatar))
                     .clip(CircleShape).background(Color.White).padding(2.dp))
-                Text(session.incoming, Modifier.clip(RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp))
+                Text(incoming, Modifier.clip(RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp))
                     .background(MaterialTheme.colorScheme.surface).padding(horizontal = 15.dp, vertical = 10.dp),
                     fontSize = 13.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
             }
-            if (session.sent.isNotEmpty()) Outgoing(session.sent, Modifier.align(Alignment.End))
+            if (sent.isNotEmpty()) Outgoing(sent, Modifier.align(Alignment.End))
         }
     }
 }

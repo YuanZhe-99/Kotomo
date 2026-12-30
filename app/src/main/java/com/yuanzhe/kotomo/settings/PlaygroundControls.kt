@@ -36,6 +36,10 @@ private val previewStates = listOf(PreviewPanel.KEYS, PreviewPanel.TOOLBAR, Prev
 internal fun PlaygroundControls(settings: Settings, store: SettingsStore, open: (Page) -> Unit) {
     val context = LocalContext.current
     val session = checkNotNull(LocalPreviewAdjustments.current).session(context, settings)
+    FilledTonalButton(onClick = { open(Page.PRACTICE) }, modifier = Modifier.fillMaxWidth()) {
+        Icon(painterResource(R.drawable.art_forms), null)
+        Text(stringResource(R.string.word_practice), Modifier.padding(start = dimensionResource(R.dimen.home_status_gap)))
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.preview_hint), Modifier.weight(1f).padding(start = 3.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)

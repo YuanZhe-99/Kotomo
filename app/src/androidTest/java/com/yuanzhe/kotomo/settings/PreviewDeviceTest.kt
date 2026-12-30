@@ -27,6 +27,31 @@ class PreviewDeviceTest {
     private val context = instrumentation.targetContext
     private val device = UiDevice.getInstance(instrumentation)
 
+    /** Word practice uses the real panel, survives recreation and never opens a system input field. */
+    @Test fun practiceInsertsAndUndoesOnlyTheSample() {
+        val intent = Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, "SETUP")
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            val practice = By.text(context.getString(R.string.word_practice))
+            if (!device.wait(Until.hasObject(practice), 2000)) {
+                device.swipe(device.displayWidth * 3 / 4, device.displayHeight * 3 / 4,
+                    device.displayWidth * 3 / 4, device.displayHeight / 3, 30)
+            }
+            checkNotNull(device.wait(Until.findObject(practice), 3000)).click()
+            checkNotNull(device.wait(Until.findObject(By.text("来て")), 3000)).longClick()
+            checkNotNull(device.wait(Until.findObject(By.text(context.getString(R.string.jp_reg_polite))), 3000)).click()
+            val preview = By.text("駅前に来てください")
+            assertTrue(device.wait(Until.hasObject(preview), 3000))
+            scenario.recreate()
+            assertTrue(device.wait(Until.hasObject(preview), 3000))
+            checkNotNull(device.wait(Until.findObject(By.text(context.getString(R.string.preview_insert))), 3000)).click()
+            val undo = By.text(context.getString(R.string.tool_undo))
+            checkNotNull(device.wait(Until.findObject(undo), 3000)).click()
+            assertTrue(device.wait(Until.hasObject(By.text("駅前にkite")), 3000))
+            assertTrue(device.wait(Until.hasObject(preview), 3000))
+            assertFalse(device.hasObject(By.clazz("android.widget.EditText").pkg(context.packageName)))
+        }
+    }
+
     /** T14 checks that the scroll viewport ends at the docked IME, even with a keyboard preview above it. */
     @Test fun settingsEditorsAvoidTheKeyboardOnce() {
         val field = By.clazz("android.widget.EditText").pkg(context.packageName)
