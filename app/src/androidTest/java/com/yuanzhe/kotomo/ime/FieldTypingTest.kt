@@ -659,9 +659,10 @@ class FieldTypingTest {
                     val pad = res.getDimensionPixelSize(com.yuanzhe.kotomo.R.dimen.toolbar_pad) + res.getDimensionPixelSize(com.yuanzhe.kotomo.R.dimen.toolbar_button) / 2
                     // More sits at the start; with one tool on the bar, Edit sits at the end.
                     device.click(pad, barY)
-                    checkNotNull(device.wait(Until.findObject(By.text(CLIPBOARD_TOOL)), WAIT_MS)) { "the hidden Clipboard tool is not under More" }
-                    assertFalse("Edit is on the bar, not under More", device.hasObject(By.text(EDIT_TOOL)))
-                    device.findObject(By.desc(BACK)).click()
+                    checkNotNull(device.wait(Until.findObject(By.text(res.getString(R.string.tool_clipboard))), WAIT_MS)) { "the hidden Clipboard tool is not under More" }
+                    assertFalse("The grid repeated the visible edit shortcut", device.hasObject(By.text(res.getString(R.string.panel_edit))))
+                    val back = res.getString(R.string.clip_back)
+                    checkNotNull(device.findObject(By.desc(back)) ?: device.findObject(By.text(back))).click()
                     checkNotNull(device.wait(Until.findObject(By.desc("q")), WAIT_MS))
                     device.click(device.displayWidth - pad, barY)
                     checkNotNull(device.wait(Until.findObject(By.desc(EDIT_LEFT)), WAIT_MS)) { "the edit panel did not open" }
@@ -1769,8 +1770,6 @@ class FieldTypingTest {
         const val SHIFT = "Shift"
         const val CAPS_LOCK = "Caps lock"
         /** Tool labels and edit keys (R.string.tool_*, edit_*; English). */
-        const val CLIPBOARD_TOOL = "Clipboard"
-        const val EDIT_TOOL = "Edit text"
         const val EDIT_LEFT = "Left"
         const val EDIT_SELECT = "Select"
         const val EDIT_CUT = "Cut"

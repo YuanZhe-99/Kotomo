@@ -391,14 +391,15 @@ class ClipboardAppTest {
                 assertEquals(baselineTop, checkNotNull(device.findObject(By.desc("q"))).visibleBounds.top)
 
                 more.click()
-                checkNotNull(device.wait(Until.findObject(By.text(context.getString(R.string.tools_more_title))), WAIT_MS)) {
+                checkNotNull(device.wait(Until.findObject(By.text(context.getString(R.string.panel_layout))), WAIT_MS)) {
                     "More button did not open QuickPanel"
                 }
                 assertTrue(
                     "quick-paste strip stayed over toolbar while QuickPanel is open",
                     device.wait(Until.gone(By.desc(context.getString(R.string.quick_close))), WAIT_MS),
                 )
-                checkNotNull(device.wait(Until.findObject(By.desc(context.getString(R.string.candidates_collapse))), WAIT_MS)) {
+                val back = context.getString(R.string.clip_back)
+                checkNotNull(device.findObject(By.desc(back)) ?: device.findObject(By.text(back))) {
                     "QuickPanel back button missing"
                 }.click()
                 checkNotNull(device.wait(Until.findObject(By.text(code)), WAIT_MS)) {

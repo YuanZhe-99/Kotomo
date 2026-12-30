@@ -62,7 +62,9 @@ While composing pinyin in Chinese or Mixed mode on the letter layout, the **Shif
 
 ### Per-App Mode Rules
 
-Open the **More** (`⋯`) panel on the left of the idle toolbar to apply quick per-app rules for the app you are currently typing in:
+Open **More** at the left of the idle toolbar. **Tools** lists the shortcuts that are hidden or do not fit above it, in your chosen order. **Layout** controls one-handed mode, split keys and Chinese script. On a wide keyboard, tools stay on the left while you change settings on the right. Tap the keyboard icon to return to typing.
+
+Choose **This app** to set rules for the current app.
 - **Fix this mode here**: Always open Kotomo in the selected mode whenever you focus this app.
 - **Code in this app**: Treat ordinary text boxes in this app (such as code editors or terminals) as code fields with half-width ASCII punctuation and no smart-quote substitution.
 - **Don't learn in this app**: Disable all personal learning, context tracking, and emoji history in this app (equivalent to per-app incognito mode).

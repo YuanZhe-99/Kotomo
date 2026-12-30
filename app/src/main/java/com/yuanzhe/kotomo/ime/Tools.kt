@@ -4,12 +4,9 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,8 +19,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.res.dimensionResource
@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yuanzhe.kotomo.R
@@ -108,56 +109,35 @@ object TextEditing {
     }
 }
 
-/**
- * Draws the tools that are not on the bar as a grid of icon buttons with labels (the top of the
- * More panel).
- * Inputs: [tools] in the person's order; [onTool] runs one.
- */
-@Composable
-fun ToolGrid(tools: List<Tool>, onTool: (Tool) -> Unit) {
-    if (tools.isEmpty()) return
-    val gap = dimensionResource(R.dimen.panel_grid_gap)
-    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        Text(stringResource(R.string.tools_more_title), Modifier.padding(horizontal = gap),
-            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = kbColor(R.color.kb_ink))
-        tools.chunked(TOOLS_PER_ROW).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                row.forEach { tool -> ToolButton(tool, Modifier.weight(1f)) { onTool(tool) } }
-                repeat(TOOLS_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
+/** Orders visible shortcuts first within the bar, with hidden and overflow tools in their original order below. */
+internal fun toolRows(order: List<Tool>, hidden: Set<Tool>, slots: Int): Pair<List<Tool>, List<Tool>> {
+    val bar = order.filterNot { it in hidden }.take(slots.coerceAtLeast(0))
+    return bar to (order - bar.toSet())
 }
 
-/** One tool of the grid: its icon over its label. */
+/** Draws accessible shortcuts with stable identities, wrapping text instead of shrinking labels. */
 @Composable
-private fun ToolButton(tool: Tool, modifier: Modifier, onClick: () -> Unit) {
-    val touch = remember { MutableInteractionSource() }
-    val pressed by touch.collectIsPressedAsState()
-    val cap = dimensionResource(R.dimen.panel_tool_badge_height)
-    val radius by animateDpAsState(if (pressed) dimensionResource(R.dimen.kb_pressed_radius) else cap / 2)
-    val gap = dimensionResource(R.dimen.panel_tool_gap)
-    Column(
-        modifier
-            .clip(RoundedCornerShape(dimensionResource(R.dimen.panel_tool_radius)))
-            .clickable(interactionSource = touch, indication = null, role = Role.Button, onClick = onClick)
-            .padding(vertical = gap),
-        verticalArrangement = Arrangement.spacedBy(gap),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.width(dimensionResource(R.dimen.panel_tool_badge_width)).height(cap)
-            .background(kbColor(if (pressed) R.color.kb_accent else R.color.kb_key), RoundedCornerShape(radius)),
-            contentAlignment = Alignment.Center) {
-            Image(painterResource(tool.icon), contentDescription = null,
-                colorFilter = ColorFilter.tint(kbColor(if (pressed) R.color.kb_on_accent else R.color.kb_ink)),
-                modifier = Modifier.size(dimensionResource(R.dimen.panel_tool_glyph)))
+internal fun ToolGrid(tools: List<Tool>, columns: Int, height: Dp, state: LazyGridState, floating: Boolean, onTool: (Tool) -> Unit) {
+    val spacing = Arrangement.spacedBy(PanelSize.gap)
+    LazyVerticalGrid(GridCells.Fixed(columns), state = state, horizontalArrangement = spacing, verticalArrangement = spacing) {
+        items(tools, key = { it.name }) { tool ->
+            val name = when (tool) {
+                Tool.EDIT -> R.string.panel_edit
+                Tool.LANGUAGE -> R.string.panel_language
+                Tool.FLOATING -> R.string.panel_float
+                else -> tool.label
+            }
+            val active = floating && tool == Tool.FLOATING
+            Column(Modifier.heightIn(min = height).clip(PanelSize.radius)
+                .background(kbColor(if (active) R.color.kb_accent_container else R.color.kb_key))
+                .clickable(role = Role.Button) { onTool(tool) }.padding(vertical = PanelSize.small),
+                verticalArrangement = Arrangement.spacedBy(PanelSize.small, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                PanelGlyph(tool.icon, kbColor(R.color.kb_on_accent_container))
+                Text(stringResource(name), color = kbColor(R.color.kb_ink), fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center, fontSize = 12.sp, lineHeight = 15.sp)
+            }
         }
-        // Shrinks rather than cuts the label off at large font scales.
-        Text(
-            stringResource(tool.label), color = kbColor(R.color.kb_ink), fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center, maxLines = 1,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 12.sp),
-        )
     }
 }
 
@@ -257,6 +237,3 @@ private fun RowScope.EditKey(label: String, shown: String = label, @DrawableRes 
         else Text(shown, fontSize = if (shown == label) 14.sp else 20.sp, color = kbColor(if (on == true) R.color.kb_on_accent_container else R.color.kb_ink), maxLines = 1)
     }
 }
-
-/** How many tools the More panel's grid puts in one row. */
-private const val TOOLS_PER_ROW = 4

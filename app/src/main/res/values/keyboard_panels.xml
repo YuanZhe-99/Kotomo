@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="panel_grid_gap">7dp</dimen>
-    <dimen name="panel_tool_badge_width">55dp</dimen>
-    <dimen name="panel_tool_badge_height">42dp</dimen>
-    <dimen name="panel_tool_glyph">22dp</dimen>
-    <dimen name="panel_tool_gap">8dp</dimen>
-    <dimen name="panel_tool_radius">17dp</dimen>
     <dimen name="panel_candidate_radius">15dp</dimen>
     <dimen name="panel_candidate_inset">12dp</dimen>
     <dimen name="panel_candidate_size">18sp</dimen>

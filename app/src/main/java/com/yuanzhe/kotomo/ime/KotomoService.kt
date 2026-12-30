@@ -202,7 +202,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var popupOverlayActive = false
     private var quickStripWanted = false
     private var segmentPanel: ComposeView? = null
-    private var quickPanel: ComposeView? = null
     private var clipboardPanel: ComposeView? = null
     /** Main thread: the app the clipboard panel was opened in (its package), for the per-app toggle. */
     private val clipboardApp = androidx.compose.runtime.mutableStateOf<String?>(null)
@@ -689,7 +688,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         mode = settings.usable(memory()?.current?.lastMode ?: mode)
         emojiPanel = null
         formsPanel = null
-        quickPanel = null
         clipboardPanel = null
         if (toolPanel != null) showKeyboard()
         ensureVocabStore()
@@ -966,7 +964,6 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             formsPanel = null
             segmentPanel = null
         }
-        quickPanel = null
         clipboardPanel = null
         val look = lookFor(mode)
         val cached = KeyboardColors.background?.first?.takeIf { look.image != null && appliedLook?.image == look.image }
@@ -1030,7 +1027,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                             quickPaste.done()
                             updateQuickStrip()
                         },
-                        onMore = ::toggleQuickPanel,
+                        onMore = ::showQuickPanel,
                         onClose = {
                             quickPaste.done()
                             updateQuickStrip()
@@ -1495,20 +1492,11 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     /** Main thread: the mode the quick panel shows (set each time it opens). */
     private val quickMode = androidx.compose.runtime.mutableStateOf(Mode.MIXED)
-    /** The tools the bar does not show (hidden or without room), for the More panel's grid. */
-    private val moreTools = androidx.compose.runtime.mutableStateOf(emptyList<Tool>())
-
-    /** Opens or closes the quick settings (the toolbar's first button) in the keyboard's place. */
-    private fun toggleQuickPanel() {
-        if (panelHost.getChildAt(0) === quickPanel) {
-            showKeyboard()
-            return
-        }
+    /** Opens quick settings with the toolbar and overflow computed from the same available width. */
+    private fun showQuickPanel() {
         quickMode.value = mode
-        moreTools.value = Tool.configurable.sortedBy { settings.toolOrder.indexOf(it) } - candidateBar.shownTools.toSet()
-        val height = keyboard.height
-        val panel = quickPanel ?: ComposeView(this).also { view ->
-            quickPanel = view
+        val quickView = QuickView()
+        val panel = ComposeView(this).also { view ->
             view.setContent {
                 QuickPanel(
                     store = store,
@@ -1519,18 +1507,20 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                     onOneHanded = { side -> setOneHanded { it.copy(side = side) } },
                     pinned = pinnedHere,
                     onPin = ::pinHere,
-                    onOpenSettings = { onTool(Tool.SETTINGS) },
                     onBack = ::showKeyboard,
-                    moreTools = moreTools,
-                    onTool = ::onTool,
+                    onTool = { tool ->
+                        if (toolPanel === view && resizing == null) {
+                            showKeyboard()
+                            onTool(tool)
+                        }
+                    },
                     app = appSettings,
                     onApp = ::setForApp,
+                    view = quickView,
                 )
             }
         }
-        panelHost.removeAllViews()
-        panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
-        updateQuickStrip()
+        showToolPanel(panel)
     }
 
     private val shownCandidates = androidx.compose.runtime.mutableStateOf(emptyList<String>())
@@ -2462,7 +2452,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             Tool.SETTINGS -> openSettings(null)
             Tool.DICTIONARIES -> openSettings(com.yuanzhe.kotomo.settings.MainActivity.PAGE_DICTIONARIES)
             Tool.THEMES -> openSettings(com.yuanzhe.kotomo.settings.MainActivity.PAGE_THEMES)
-            Tool.MORE -> toggleQuickPanel()
+            Tool.MORE -> showQuickPanel()
             Tool.CLIPBOARD -> showClipboard()
             Tool.AI -> startAi()
             Tool.TRANSLATE -> showTranslate()
