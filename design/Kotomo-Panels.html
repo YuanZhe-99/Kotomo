@@ -1,0 +1,1132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Kotomo · 键盘面板</title>
+<style>
+:root {
+  color-scheme:light;
+  --desk:#f1f4fa; --dot:#7584a922; --paper:#fff; --ink:#19213a; --muted:#56637f; --line:#ccd5ec;
+  --board:#e5eafa; --function:#cbd6fa; --accent:#3c59d6; --on:#fff; --tint:#c7d5ff; --active:#193b9d;
+  --sea:#086b70; --amber:#925913; --danger:#b32d37; --shadow:0 1px 2px #0b214611;
+  --font:'Noto Sans SC','PingFang SC','Microsoft YaHei UI',system-ui,sans-serif;
+  --jp:'Yu Gothic UI','Hiragino Kaku Gothic ProN','Noto Sans JP',var(--font);
+  --scale:1; --hit:48px; --radius:14px; --gap:6px; --inset:10px; --bar:52px;
+}
+:root.dark {
+  color-scheme:dark;
+  --desk:#101521; --dot:#9da7cc20; --paper:#2c3346; --ink:#f0f3ff; --muted:#b8c4df; --line:#384460;
+  --board:#191e2c; --function:#404e70; --accent:#a9bfff; --on:#102558; --tint:#394e82; --active:#e6edff;
+  --sea:#76dfd6; --amber:#ffcc89; --danger:#ffb5b8; --shadow:0 1px 2px #0004;
+}
+* {box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body,figure,p,h1,h2 {margin:0}
+body {font:15px/1.45 var(--font);color:var(--ink);background:radial-gradient(var(--dot) .85px,transparent 1px) 0 0/18px 18px,var(--desk);-webkit-font-smoothing:antialiased}
+[lang=ja] {font-family:var(--jp)}
+[hidden] {display:none!important}
+button,select {font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--hit);min-width:var(--hit);padding:0 10px;border-radius:12px;line-height:1.3;font-weight:550;background:transparent}
+button:disabled {opacity:.5;cursor:default}
+button:focus-visible,select:focus-visible,[tabindex]:focus-visible {outline:3px solid var(--accent);outline-offset:-3px}
+@media (hover:hover) {button:enabled:hover,select:hover {box-shadow:inset 0 0 0 80px color-mix(in srgb,var(--accent) 9%,transparent)}}
+button:enabled:active {transform:scale(.97)}
+.icon {flex:none;width:22px;height:22px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.row,header,nav,.brand,.review,.devices,.caption,.editor,.bubble,.field,.bar,.foot,.tabs,.meta,.toggle,.sheet-title {display:flex;align-items:center}
+.round {flex:none;width:var(--hit);border-radius:50%;padding:0}
+.scroll {min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent;overflow-wrap:anywhere}
+.strip {min-width:0;overflow-x:auto;scrollbar-width:none;white-space:nowrap;overscroll-behavior-x:contain}
+/* Review controls stay outside both input windows. */
+header {min-height:68px;padding:10px clamp(16px,3.4vw,60px);background:var(--paper);border-bottom:1px solid var(--line);justify-content:space-between;gap:16px;--hit:40px}
+.brand {flex:1;gap:10px;font:720 21px system-ui;letter-spacing:-.7px}
+.logo {width:36px;border-radius:12px;background:#3c59d6}
+h1 {font:550 14px var(--font);color:var(--muted);border-left:1px solid var(--line);margin-left:5px;padding-left:15px;letter-spacing:.035em}
+nav {border-radius:16px;gap:3px;padding:4px;background:var(--desk);--hit:36px}
+nav button {font-size:14px;padding:0 18px;white-space:nowrap;color:var(--muted)}
+nav [aria-pressed=true] {background:var(--paper);color:var(--accent);box-shadow:0 1px 4px #1b335320;font-weight:750}
+.options {flex:1;justify-content:flex-end;gap:6px}
+#font {font:630 16px system-ui;letter-spacing:-.04em}
+.options [aria-pressed=true] {background:var(--board);color:var(--active)}
+header .icon,.review .icon,.caption .icon {width:19px;height:19px}
+main {width:min(1268px,calc(100% - 64px));margin:auto;padding:22px 0;display:flex;flex-direction:column;justify-content:center;min-height:calc(100dvh - 68px)}
+.review {justify-content:space-between;gap:12px;margin:0 0 20px;--hit:38px;font-size:14px}
+.devices {gap:4px}
+.devices button {color:var(--muted);border-radius:12px;padding:0 12px}
+.devices [aria-pressed=true] {background:var(--paper);color:var(--accent);box-shadow:0 1px 4px #1a295516;font-weight:700}
+#rotate {margin-left:9px;position:relative}
+#rotate:before {content:'';position:absolute;left:-7px;width:1px;height:18px;background:var(--line)}
+.scenarios {position:relative;gap:10px;color:var(--muted)}
+.scenarios select {appearance:none;border-radius:12px;background:var(--paper);color:var(--ink);font-weight:550;padding:0 36px 0 14px;height:var(--hit);box-shadow:var(--shadow)}
+.scenarios .icon {position:absolute;right:10px;pointer-events:none;width:16px}
+#stage {display:flex;align-items:center;justify-content:center;gap:38px}
+figure {flex:none}
+.caption {padding:0 3px 13px;gap:7px;font-size:15px;font-weight:650}
+.caption span {font:500 12px system-ui;color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums;letter-spacing:.03em}
+.hint {gap:8px;margin:23px auto 0;color:var(--muted);font-size:13px;line-height:1.65}
+.hint .icon {width:16px;height:16px}
+/* The illustration, editor and gesture inset belong to the sample host. */
+.device {position:relative;overflow:hidden;display:flex;flex-direction:column;isolation:isolate;border-radius:31px;background:var(--board);box-shadow:0 0 0 4px #252a37,0 0 0 5px #808798,0 0 0 6px #202432,0 11px 24px -6px #17224825,0 24px 38px -18px #17224828;font-size:calc(16px * var(--scale));user-select:none}
+.device.wide {border-radius:22px;--inset:14px}
+.scene {flex:1;min-height:0;display:flex;flex-direction:column;isolation:isolate;position:relative;overflow:hidden;background:#9ccef0}
+.art {position:absolute;width:100%;height:100%;z-index:-1}
+.dark .art {filter:brightness(.55) saturate(.9) hue-rotate(16deg)}
+.status {height:31px;padding:4px 23px 0;flex:none;justify-content:space-between;color:#102941;font:650 13px system-ui}
+.dark .status {color:white}
+.status:after {content:'';position:absolute;left:50%;transform:translateX(-50%);background:#141622;width:12px;height:12px;border-radius:50%}
+.status svg {width:56px;height:16px;fill:currentColor}
+.bubble {margin:14px 16px 0;gap:9px;font-size:15px;line-height:1.6}
+.avatar {flex:none;width:38px;height:38px;border-radius:50%;box-shadow:0 0 0 2px #fffd}
+.bubble p {padding:9px 14px;background:var(--paper);border-radius:17px 17px 17px 5px;box-shadow:0 2px 6px #16274e14;font-weight:550}
+.bubble small {align-self:flex-end;color:#233e57;font:500 11px system-ui;background:#ffffffbf;padding:2px 5px;border-radius:6px}
+.editor {flex:none;margin:auto 12px 11px;gap:8px;font-size:16px}
+.field {background:var(--paper);border-radius:24px;height:48px;flex:1;min-width:0;padding:0 14px;gap:10px;box-shadow:0 2px 6px #182c4a1a}
+.field .icon {color:var(--muted)}
+.field span {line-height:1.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.field mark {background:var(--tint);color:var(--ink);padding:2px 0}
+.field img,.field .thumb {width:48px;height:36px;flex:none;border-radius:6px}
+.cursor {display:inline-block;width:2px;height:1.15em;vertical-align:-.15em;background:var(--accent)}
+.send {width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:white;background:#3659d2;box-shadow:0 2px 6px #16274c26}
+.send .icon {fill:currentColor;stroke:none;width:24px;height:24px}
+.gesture {display:grid;place-items:center;flex:none;height:23px}
+.gesture:after {content:'';height:4px;width:100px;opacity:.74;background:var(--ink);border-radius:2px}
+.notice {position:absolute;left:50%;transform:translateX(-50%);bottom:70px;z-index:2;font-size:14px;padding:9px 16px;border-radius:18px;color:var(--paper);background:var(--ink);max-width:92%;width:max-content;pointer-events:none;box-shadow:0 2px 12px #0002}
+.wide .editor {margin:auto 18px 13px;gap:10px}
+.wide .bubble {margin:17px 22px 0}
+.short .bubble,.short .status,.tight .bubble small {display:none}
+.short .gesture {height:16px}
+.short .editor {margin-bottom:6px}
+.short .notice {bottom:58px;padding-block:6px}
+.device.cropped .status,.device.cropped .bubble {display:none}
+.device.cropped .editor {margin:auto 8px 6px}
+.device.cropped .notice {bottom:17px}
+/* A single top row replaces the idle toolbar while a panel is open. */
+.panel,.base,.column {min-height:0;min-width:0;display:flex;flex-direction:column}
+.panel {position:relative;flex:none;height:298px;background:var(--board);border-top:1px solid var(--line)}
+.wide .panel {height:274px}
+.short .panel {height:191px}
+.base {height:100%}
+.bar {flex:none;min-height:var(--bar);padding:0 6px;border-bottom:1px solid var(--line);font-size:.9em;gap:2px}
+.bar .keys {margin-left:auto;padding:0 8px;white-space:nowrap;flex:none}
+.keys .icon {width:24px;height:24px}
+.wide .bar {padding:0 10px;gap:6px}
+.title {font-weight:700;gap:8px;white-space:nowrap;padding:0 10px 0 6px;font-size:1.1em}
+.wide-only,.more-wide,.tight .roomy {display:none}
+.wide .wide-only {display:inline-flex}
+.wide.spacious .more-wide {display:inline-flex}
+.bar .icon,.foot .icon {width:21px;height:21px}
+.foot {gap:8px;flex:none;padding:3px var(--inset) 2px;min-height:56px;font-size:.9em}
+.primary,.secondary {background:var(--accent);color:var(--on);border-radius:18px;min-width:94px;padding:0 17px;white-space:nowrap;font-weight:650}
+.secondary {background:var(--paper);color:var(--active);box-shadow:var(--shadow)}
+.wide .foot .primary,.wide .foot .secondary {min-width:118px}
+.tabs {flex:1;align-self:stretch;gap:2px;position:relative}
+.tabs button {flex:1 0 auto;position:relative;white-space:nowrap;color:var(--muted);padding:0 8px;align-self:stretch}
+.tabs button[aria-pressed=true] {color:var(--accent);font-weight:750}
+.tabs button[aria-pressed=true]:after {content:'';position:absolute;inset:auto 12% 0;height:3px;border-radius:5px 5px 0 0;background:var(--accent)}
+/* Translation */
+.pair {flex:1;gap:3px;justify-content:center;min-width:0}
+.language {flex:1;padding:0 5px;gap:5px;font-size:1.08em;white-space:nowrap}
+.language .icon {width:16px}
+.target,.accent {color:var(--accent)}
+.swap {color:var(--accent);position:relative;isolation:isolate}
+.swap:before {content:'';position:absolute;width:36px;height:36px;border-radius:50%;background:var(--paper);z-index:-1;box-shadow:var(--shadow)}
+.texts {flex:1;min-height:0;display:grid;grid-template-rows:44fr 56fr;gap:var(--gap);padding:8px var(--inset) 3px}
+.text {min-height:0;border-radius:var(--radius);background:var(--paper);box-shadow:var(--shadow);padding:10px 13px;display:flex;align-items:flex-start;gap:12px;line-height:1.52}
+.text.source {background:color-mix(in srgb,var(--paper) 58%,transparent);font-size:.97em}
+.text b {font-size:.78em;padding-top:.18em;color:var(--muted);white-space:nowrap;font-weight:600}
+.text.result b {color:var(--accent)}
+.text .scroll {max-height:100%;flex:1;white-space:pre-wrap;user-select:text}
+.result .scroll {font-size:1.11em;font-weight:550}
+.text .message {font-size:.92em;font-weight:500;white-space:normal}
+.message strong {display:block;margin-bottom:4px}
+.message progress {width:100%;height:8px;accent-color:var(--accent)}
+.model {margin:6px var(--inset);padding:10px 14px;background:var(--paper);border-radius:var(--radius);font-size:.88em;line-height:1.38}
+.model p {color:var(--muted);margin:6px 0 12px}
+.model .primary {width:100%}
+.local {font-size:.93em;color:var(--muted);margin-right:auto;padding:0 4px;white-space:nowrap}
+.local .icon {width:18px}
+.wide .texts {grid-template-rows:minmax(0,1fr);grid-template-columns:repeat(2,minmax(0,1fr));padding-top:10px;gap:10px}
+.wide .text {flex-direction:column;gap:6px;padding:12px 16px}
+.wide .text b {padding:0;font-size:.84em}
+.wide .text .scroll {width:100%;font-size:1.12em;line-height:1.56}
+.wide .text .message {font-size:.94em}
+.wide .translation {display:grid;grid-template-columns:1fr 2fr 1fr}
+.wide .translation .pair {grid-column:2}
+.wide .translation .keys {grid-column:3;justify-self:end}
+.short .texts {padding-top:4px}
+.short .text {padding:5px 10px;gap:7px;flex-direction:row}
+.short .text .scroll {font-size:1em;line-height:1.4}
+.short .foot {min-height:52px;padding-block:2px}
+.tight:not(.large) .text {padding-inline:10px;gap:7px}
+.tight:not(.large) .result .scroll {font-size:1em}
+.large {--scale:2}
+.large .translation {display:flex}
+.large .translation .title,.large .local span,.large .foot button:not(.local) .icon,.large .keys span {display:none}
+.large .language {font-size:.92em;padding:0;gap:2px}
+.large:not(.wide) .texts {grid-template-rows:repeat(2,minmax(0,1fr))}
+.large .text {padding:4px 10px;gap:8px}
+.large .text .scroll {font-size:1em;line-height:1.2}
+.large.wide:not(.short) .text {padding:8px 12px}
+.large .text b {font-size:.68em}
+.large .foot {gap:6px}
+.large .primary,.large .secondary {min-width:0;padding:0 12px}
+.tight .primary,.tight .secondary {min-width:0;padding:0 11px}
+/* More tools and per-app controls */
+.shortcuts {justify-content:space-between;gap:0}
+.shortcuts .keys {margin-left:0}
+.shortcuts button {flex:none;padding:0 5px;gap:6px;white-space:nowrap}
+.shortcuts .current {color:var(--accent);font-weight:700}
+.device .shortcuts .icon {height:23px;width:23px}
+.wide .shortcuts {gap:3px;padding:0 var(--inset)}
+.more-body {flex:1;display:flex;min-height:0;padding:0 var(--inset);gap:14px}
+.more-body>.column {flex:1}
+.more-body .tabs {flex:none;min-height:var(--hit);font-size:.91em;gap:0}
+.more-body .tabs button[aria-pressed=true]:after {inset-inline:22%}
+.wide .more-body .right {border-left:1px solid var(--line);padding-left:14px}
+.tools-page {flex:1;justify-content:space-between;gap:var(--gap);padding:7px 0 5px}
+.tools-grid {flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:minmax(61px,1fr);gap:var(--gap);position:relative}
+.tile {display:flex;min-width:0;flex-direction:column;gap:5px;background:var(--paper);box-shadow:var(--shadow);font-size:.8em;line-height:1.25;border-radius:var(--radius);padding:7px 1px;overflow-wrap:anywhere}
+.tile .icon {color:var(--active);width:24px;height:24px}
+.tile[aria-pressed=true] {background:var(--tint);color:var(--active);box-shadow:inset 0 0 0 2px var(--accent)}
+.toggle {width:100%;justify-content:flex-start;gap:10px;text-align:left;font-size:.92em;background:var(--paper);border-radius:var(--radius);box-shadow:var(--shadow);padding:6px 12px}
+.toggle span {min-width:0;overflow-wrap:anywhere}
+.toggle small {display:block;color:var(--muted);font-size:.84em;font-weight:450;margin-top:2px}
+.toggle .icon {color:var(--active)}
+.toggle i {flex:none;display:flex;align-items:center;border-radius:18px;width:42px;height:25px;padding:3px;background:var(--line);margin-left:auto}
+.toggle i:after {content:'';width:19px;height:19px;border-radius:50%;background:var(--paper);box-shadow:0 1px 3px #0b214633}
+.toggle[aria-checked=true] i {background:var(--accent);justify-content:flex-end}
+.toggle[aria-checked=true] i:after {background:var(--on)}
+.tools-page .toggle {box-shadow:none;background:none;padding:4px 7px;flex:none}
+.tools-page .toggle small {display:inline;margin-left:10px}
+.settings-list {flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(var(--hit),1fr);gap:6px;padding:6px 0;position:relative}
+.settings-list .toggle {padding:4px 12px}
+.settings-list .toggle small {font-size:.8em}
+.pick {display:flex;align-items:center;gap:8px;padding:0 4px;font-size:.87em}
+.pick strong {width:4.2em;flex:none;font-weight:550}
+.choices {display:flex;flex:1;gap:2px;position:relative;isolation:isolate}
+.choices:before {content:'';position:absolute;inset:3px 0;background:var(--function);border-radius:15px;z-index:-1}
+.choices button {flex:1;min-width:0;white-space:nowrap;position:relative;padding:0 3px;color:var(--muted)}
+.choices button[aria-pressed=true] {color:var(--active);font-weight:700}
+.choices button[aria-pressed=true]:after {content:'';position:absolute;z-index:-1;inset:7px 4px;background:var(--paper);border-radius:11px;box-shadow:var(--shadow)}
+.tight .tile {font-size:.76em}
+.tight .pick {padding:0;gap:5px}
+.medium:not(.large) .tile {font-size:.75em}
+.short .tile {padding:2px;gap:2px}
+.short .tools-page {padding:4px 0;gap:3px;overflow:auto;display:block;scrollbar-width:thin}
+.short .tools-grid {overflow:visible;grid-auto-rows:minmax(60px,1fr)}
+.short .settings-list,.large .settings-list {display:flex;flex-direction:column}
+.settings-list>* {flex:none}
+.large .shortcuts span,.large .shortcuts .title,.device.large .keys span {display:none}
+.large .tools-grid {grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:max-content}
+.large:is(.tight,.medium) .tools-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+.large .tile {min-height:82px;padding:7px 2px}
+.large .tools-page .toggle small {display:none}
+.large .pick {display:block;line-height:1.7}
+.large .choices button {flex:1 0 auto;padding-inline:6px}
+.large .choices {overflow:auto;scrollbar-width:thin}
+/* Clipboard */
+.clip-bar {gap:0;padding:0 5px}
+.clip-bar .tabs button {padding:0 6px;font-size:.97em}
+.tight .clip-bar .tabs button {padding:0 4px}
+.category {min-width:0;flex:1;justify-content:flex-start;color:var(--active);gap:5px}
+.category span {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.privacy {color:var(--active);font-size:.95em;gap:4px;padding:0 8px;white-space:nowrap;flex:none}
+.privacy.paused {color:var(--amber)}
+.wide .clip-bar {gap:10px}
+.wide .clip-bar .tabs {max-width:444px;margin-right:auto}
+.wide .clip-bar .tabs button {padding:0 12px;font-size:1.02em}
+.wide .clip-bar .keys {margin-left:0}
+.clips {display:grid;flex:1;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:74px;gap:var(--gap);align-content:start;position:relative;padding:5px var(--inset) 6px}
+.wide .clips {grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:66px}
+.spacious .clips {grid-template-columns:repeat(4,minmax(0,1fr))}
+.clip {display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-width:0;min-height:0;gap:3px;background:var(--paper);box-shadow:var(--shadow);border-radius:var(--radius);padding:8px 11px;text-align:left;overflow:hidden;line-height:1.32;font-size:.91em;touch-action:pan-y;-webkit-touch-callout:none}
+.wide .clip {padding:5px 11px;gap:2px}
+.meta {gap:4px;font-size:.79em;line-height:16px;color:var(--muted);white-space:nowrap;font-weight:500}
+.meta .icon {height:14px;width:14px;stroke-width:2}
+.meta time {font-size:.97em;margin-left:4px}
+.kind {font-weight:620;gap:4px;color:var(--muted)}
+.kind.code,.kind.link {color:var(--accent)}
+.kind.map,.kind.image {color:var(--sea)}
+.kind.phrase {color:var(--amber)}
+.pin {display:inline-flex;margin-left:auto;color:var(--accent)}
+.pin .icon {fill:currentColor;width:16px;height:16px}
+.pin path {transform-origin:center;transform:rotate(32deg)}
+.clip-body {overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;line-height:1.28}
+.digits {font:680 23px/1.25 system-ui;letter-spacing:.09em;color:var(--active)}
+.thumb {display:block;flex:1;min-height:0;width:100%;border-radius:7px}
+.clip .thumb {pointer-events:none}
+.large .clips {grid-template-columns:1fr;grid-auto-rows:136px}
+.wide.large .clips {grid-template-columns:repeat(2,minmax(0,1fr))}
+.large .clip {padding:8px 12px;gap:5px}
+.large .meta {line-height:1.45;flex:none}
+.large .digits {font-size:1.5em}
+.large .meta .icon {width:22px;height:22px}
+.device.large .clip-bar .title,.large .privacy:not(.paused) span {display:none}
+.large .clip-bar .tabs button {padding:0 10px}
+.large .privacy.paused {font-size:.74em;padding:0 4px}
+.large.tight .privacy.paused .icon {display:none}
+.empty {margin:auto;text-align:center;font-size:.95em;line-height:1.55;color:var(--muted);padding:12px 24px}
+.empty .icon {width:32px;height:32px;margin-bottom:6px;display:block;margin-inline:auto}
+/* Panel-local sheets and return to the sample keyboard */
+.shade {position:absolute;inset:0;background:#111d3c4d;display:flex;justify-content:center;align-items:flex-end;z-index:1}
+.sheet {width:min(100%,450px);max-height:100%;background:var(--paper);border-radius:21px 21px 0 0;padding:0 12px 8px;box-shadow:0 -4px 24px #0b21461a;font-size:.92em}
+.sheet-title {position:sticky;top:0;z-index:1;justify-content:space-between;background:var(--paper);font-size:1.05em;font-weight:700;padding-left:9px;gap:4px}
+.sheet-title span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet p {padding:5px 9px 10px;font-size:.94em;line-height:1.55;color:var(--muted)}
+.sheet .option {display:flex;justify-content:flex-start;gap:10px;width:100%;font-size:1em;text-align:left;padding-block:6px;overflow-wrap:anywhere}
+.option .end {display:flex;margin-left:auto}
+.option[aria-pressed=true] {color:var(--active);background:var(--board);font-weight:700}
+.sheet .toggle {box-shadow:none;background:var(--desk);margin-bottom:3px;font-size:1em}
+.danger {color:var(--danger)}
+.large .sheet {width:min(100%,590px)}
+.keybed {display:grid;grid-template-rows:repeat(4,minmax(0,1fr));gap:7px;flex:1;padding:6px 5px 8px;min-height:0;font-size:19px}
+.keyrow {display:flex;gap:5px;justify-content:center}
+.keyrow button {flex:1;min-width:0;min-height:0;background:var(--paper);box-shadow:var(--shadow);border-radius:10px;padding:0;font-weight:500}
+.keyrow .function {flex:1.45;background:var(--function);font-size:14px}
+.keyrow .space {flex:5;font-size:14px}
+.keyrow .gap {flex:.52}
+.short .keybed {padding:3px 6px;gap:4px}
+.wide .keyrow .gap {flex:2.3}
+.keybed.hand {width:82%}
+.keybed.hand.right {margin-left:auto}
+.keybed.floating {width:min(90%,380px);margin:0 auto;border-radius:16px;background:var(--function)}
+.undo-bar {padding:0 12px;white-space:nowrap;justify-content:space-between}
+.undo-bar span {overflow:hidden;text-overflow:ellipsis}
+@media(max-width:970px) {
+  h1 {display:none}
+  main {width:calc(100% - 40px)}
+  nav button {padding:0 11px}
+}
+@media(max-width:740px) {
+  header {flex-wrap:wrap;gap:8px;padding:8px 14px}
+  .brand {font-size:18px;gap:7px}
+  .logo {width:31px}
+  nav {order:3;width:100%}
+  nav button {flex:1;padding:0 5px;gap:5px}
+  main {width:calc(100% - 28px);min-height:0;padding:10px 0 18px}
+  .review {gap:5px;flex-wrap:wrap;justify-content:center;margin-bottom:14px;--hit:36px;font-size:13px}
+  .devices {gap:1px}
+  .devices button {padding:0 7px;gap:4px}
+  .devices .icon {display:none}
+  #rotate .icon {display:block}
+  #rotate span,.scenarios span {display:none}
+  .scenarios select {padding:0 22px 0 7px;font-size:12px;max-width:112px}
+  .scenarios .icon {right:5px}
+  .caption {font-size:13px}
+  .hint {margin:18px auto 0;font-size:12px}
+}
+@media(max-width:390px) {
+  .devices button {min-width:31px;padding:0 4px}
+  .scenarios select {max-width:91px}
+  .review {gap:3px}
+  #rotate {margin-left:5px}
+}
+@media(max-height:620px) {
+  header {min-height:0;padding:4px 12px;--hit:34px;gap:5px;flex-wrap:nowrap}
+  .brand,.caption,.hint {display:none}
+  nav {order:0;width:auto;--hit:32px;padding:2px;gap:1px}
+  nav button {padding:0 9px;font-size:13px}
+  main {min-height:0;padding:5px 0 10px}
+  .review {margin:0 0 9px;--hit:32px}
+  .options {gap:0}
+  .device {border-radius:21px}
+}
+@media(max-height:620px) and (max-width:500px) {
+  header {padding:3px 5px;--hit:31px;justify-content:center}
+  nav {flex:1}
+  nav button {padding:0 5px;font-size:12px;min-width:32px}
+  nav .icon {display:none}
+  .options {flex:0}
+  .options .icon {width:17px;height:17px}
+  #font {font-size:14px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg class="logo" viewBox="20 20 68 68" aria-hidden="true"><path fill="white" d="M34 40h8v8h-8zM46 40h8v8h-8zM58 40h8v8h-8zM70 40h4v8h-4zM34 52h8v8h-8zM46 52h8v8h-8zM58 52h8v8h-8zM70 52h4v8h-4zM40 64h28v6H40z"/></svg>Kotomo<h1>键盘面板</h1></div>
+  <nav aria-label="面板设计"></nav>
+  <div class="row options">
+    <button class="round" id="font" data-do="font" aria-label="两倍字号" title="两倍字号" aria-pressed="false">Aa</button>
+    <button class="round" id="theme" data-do="theme" aria-label="切换明暗外观" title="切换明暗外观"></button>
+    <button class="round" id="reset" data-do="reset" aria-label="重置示例" title="重置示例"></button>
+  </div>
+</header>
+<main>
+  <div class="review">
+    <div class="devices" role="group" aria-label="预览设备"></div>
+    <label class="row scenarios"><span>示例</span><select aria-label="选择示例"></select></label>
+  </div>
+  <div id="stage"></div>
+  <div class="row hint"></div>
+</main>
+<!-- Original riverside panorama and two local image clips. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#88c5ee"/><stop offset=".46" stop-color="#d2ecfa"/><stop offset=".66" stop-color="#fff2db"/></linearGradient>
+    <linearGradient id="water" x2="0" y2="1"><stop stop-color="#8fcee0"/><stop offset="1" stop-color="#4185ae"/></linearGradient>
+    <linearGradient id="glow" x2="0" y2="1"><stop stop-color="#ffdc90"/><stop offset="1" stop-color="#fff2be"/></linearGradient>
+    <path id="cloud" d="M0 20q10-6 22-5 6-10 20-8 16-14 33 1 13-4 22 5 24 1 33 7z"/>
+    <g id="house">
+      <path fill="#f8e0bf" d="M6 18h76v40H6z"/><path fill="#94614c" d="M6 22h76v7H6zM7 37h75v4H7zM10 27h4v30h-4zm62 0h4v30h-4z"/>
+      <path fill="#36516d" d="M-4 22Q9 15 15 4h56q7 11 20 18zM17 30h51v7H17zm2 14h16v14H19zm30 0h16v14H49z"/>
+      <path stroke="#f3b781" stroke-width="2" d="M24 30v7m7-7v7m7-7v7m7-7v7m7-7v7m7-7v7"/>
+      <path stroke="#6a93ae" stroke-width="3" d="M9 17h70M15 9h56"/>
+    </g>
+    <g id="eaves">
+      <path fill="#ba4932" d="M-28-3h56v29h-56z"/><path fill="#ffe8bf" d="M-21 0h42v21h-42z"/>
+      <path stroke="#743938" stroke-width="3" d="M-12 1v20M0 1v20M12 1v20M-40 3h80M-39 8h78"/>
+      <path fill="#29506b" d="M-55-6Q-32-4-10-25h20Q32-4 55-6L45 1h-90Z"/>
+      <path stroke="#517f93" fill="none" stroke-width="3" d="M-45-6h90M-24-13h48"/>
+      <path stroke="#e87544" stroke-width="3" d="M-46 2h92"/>
+    </g>
+    <g id="sakura">
+      <path fill="#ed92a5" d="M-28 3q-5-11 8-15 1-11 14-8 10-6 14 5 14-7 15 7 11 0 8 12 8 6 0 14-11 7-21 1-7 9-16 0-10 9-14-2-14 1-8-14Z"/>
+      <path fill="#ffbcc7" d="M-31-4q-2-10 10-10 1-13 11-7 8-13 17-2 12-6 13 5 12 0 7 10 12 4 5 13-8 4-13-2-1 12-12 6-7 11-14 1-14 11-16-3-15 0-8-11Z"/>
+      <path fill="#ffe2e3" d="M-21-4q-6-5 2-8-3-10 6-6 4-8 8-1 14-3 10 6 6 4-1 8-6 4-10-1-7 8-9 1ZM10-9l6-4 4 4-5 6ZM-6 6l3-5 4 4-3 2ZM16 7l3-3 4 3-3 4Z"/>
+    </g>
+    <g id="river">
+      <path fill="url(#sky)" d="M0 0h960v360H0z"/>
+      <circle cx="602" cy="134" r="47" fill="#fff5c8" opacity=".42"/><circle cx="602" cy="134" r="39" fill="url(#glow)"/>
+      <g fill="#fff" opacity=".87"><use href="#cloud" transform="translate(34 75) scale(1.8)"/><use href="#cloud" transform="translate(318 30) scale(1.1)"/><use href="#cloud" transform="translate(410 108) scale(1.5)"/><use href="#cloud" transform="translate(655 80) scale(.93)"/>
+        <path d="M332 96h90l-24 3zm-40 4h49l-24 2zm249 43q45-4 86 0h35l-19 3H538Zm132-36h47l-34 2z"/>
+      </g>
+      <path d="M289 66q8-2 12 5 2-9 12-10m9 15q7-3 11 3 2-7 10-8m303 51q7-3 10 3 1-7 9-8m-2 19q6-2 9 3 1-6 8-7" stroke="#527897" stroke-width="2.3" fill="none" stroke-linecap="round"/>
+      <path fill="#9ebedb" d="M0 127l86 28 38-14 66 44 73-21 51 13 68-27 63 25 20-3 35 14 55-19 45 13 60-26 47 18 78-25 41 31 89-47 45 14v94H0Z"/>
+      <path fill="#7aa2c5" d="M71 212q139-12 265-121l10-3 8 3 7-1q90 88 233 122z"/>
+      <path fill="#5086ad" d="M336 91l-27 45-34 34 25-14-26 35 61-58 34 17-22-38 59 55-36-50-12-23z"/>
+      <path fill="#fbfcfb" d="M261 147l43-31 32-25 10-3 8 3 7-1 33 29 36 25-42-19 19 24-30-23-9-13 6 20-27-22-11 11 1-12-30 31 8-16z"/>
+      <path fill="#5a8ca2" d="M0 175q60-20 134 8l37-9 98 27 120-18 79 18 95-10 37 11 49-14 82 7 29-26 104 6 96-24v97H0Z"/>
+      <path fill="url(#water)" d="M0 226h960v134H0z"/>
+      <path fill="#fff4ba" opacity=".67" d="M573 228h55l-12 4 27 10-32 4h-40l16-9zm15 30h34l26 5-66 6-18-3zm-7 18h59l-43 7h-36zm-36 19h92l-35 4z"/>
+      <g stroke="#e4f7fd" fill="none" stroke-width="2.6" stroke-linecap="round"><path d="M144 292h52m25-5h40m111-15h64m33 9h42m-204 19h36m104 8h31m46-68h21m95 34h28m8 8h47m-119 26h75m-50 10h21m-355 3h100m-315 7h84m571-2h72m-94-24h22M249 275h24m306-28h37"/></g>
+      <g transform="translate(797 116)">
+        <path fill="#453844" d="M-1 0v-62h2V0zM-3-39h6v24h-6z"/><path d="M-5-36H5m-10 5H5m-10 5H5m-11 5H6" stroke="#976032" stroke-width="2"/>
+        <use href="#eaves" transform="scale(.78)"/><use href="#eaves" transform="translate(0 25) scale(.85)"/><use href="#eaves" transform="translate(0 52) scale(.93)"/><use href="#eaves" transform="translate(0 81)"/>
+      </g>
+      <path fill="#326a68" d="M0 133q53 11 102 32 83-22 146 26l26 3q61-19 112 16l40 12 14 11H0Zm960 23q-44-31-110 17-27-1-43 27-67-31-93-6-44 4-56 37h302Z"/>
+      <use href="#house" transform="translate(251 184) scale(.8)"/><use href="#house" transform="translate(320 195) scale(.65)"/><use href="#house" transform="translate(69 156) scale(1.25)"/><use href="#house" transform="translate(158 175)"/>
+      <use href="#house" transform="translate(680 193) scale(.65)"/><use href="#house" transform="translate(815 171)"/>
+      <path fill="#3a5c69" d="M0 224h418l-95 17-74 3-249 41zm960-5H647l57 16 126 12 130 45Z"/>
+      <path fill="#5c9572" d="M0 253V142q18-9 45 9 28-1 31 28 45-6 56 20 50-5 51 17 63-7 69 12Zm960-13V118q-27 3-43 31-40 0-60 49-53-6-69 20z"/>
+      <g stroke-linecap="round" fill="none">
+        <path d="M313 250Q580 160 823 243" stroke="#643d47" stroke-width="14"/><path d="M313 246Q580 156 823 239" stroke="#cf4535" stroke-width="9"/>
+        <path stroke="#b8372e" stroke-width="5" d="M345 239v-23m32 14v-23m31 16v-23m31 16v-23m31 18v-23m31 19v-23m31 20v-23m31 22v-23m31 23v-23m31 23v-23m31 26v-23m31 27v-23m31 28v-23m31 30v-23m31 30v-23"/>
+        <path d="M311 227Q580 137 823 220" stroke="#ee6241" stroke-width="5"/>
+        <path stroke="#883839" stroke-width="10" d="M401 232v25m20-32v29m294-31v26m20-22v28"/>
+        <path stroke="#503f4a" stroke-width="5" d="M393 255h35m277-6h37"/>
+      </g>
+      <path fill="#284e5b" d="M0 305q47-55 75-68l43-6 38 5q42 2 80-21l21 11 43-8 44 9 24 16-47 24-62 11L0 360Zm960 20-120-47-71-20-37-24q54-25 91-12 52-47 137-40Z"/>
+      <g transform="translate(115 186)"><use href="#sakura" transform="scale(1.65)"/><use href="#sakura" x="67" y="10"/><use href="#sakura" x="105" y="-3"/><use href="#sakura" x="151" y="22"/><use href="#sakura" x="201" y="30"/></g>
+      <use href="#sakura" x="759" y="203"/><use href="#sakura" transform="translate(875 196) scale(1.63)"/><use href="#sakura" x="817" y="207"/>
+      <path fill="#503747" d="M960 264h-37l-14-109-31-60-36-23-42-17 51 11 26 17-17-50 8-9 28 66 29 32-18-76 6-46h47Z"/>
+      <use href="#sakura" transform="translate(932 87) scale(1.9)"/><use href="#sakura" transform="translate(877 46) scale(1.42)"/><use href="#sakura" transform="translate(804 36) scale(1.31)"/><use href="#sakura" x="761" y="18"/><use href="#sakura" transform="translate(900 -4) scale(2.4)"/><use href="#sakura" x="851" y="97"/>
+      <path fill="#ffdae2" d="M753 77q-12-8-8-11 9 2 8 11m-25 32q13-2 10-8-6-3-10 8m125 35q-12-2-10-9 9-1 10 9m-222 42q-11-2-8-8 8-2 8 8m68-123q-11 0-8-8 9-1 8 8m-178 91q14-5 8-11-7 2-8 11"/>
+    </g>
+    <g id="fox">
+      <rect width="48" height="48" fill="#fff0d3"/><path fill="#d97e32" d="M4 34 5 4l14 9h10L43 4l1 30-20 11z"/><path fill="#713e33" d="m8 10 8 6-8 4zm32 0-8 6 8 4z"/>
+      <path fill="#fff9eb" d="M0 26q13 0 24 8 12-8 24-8v22H0z"/><path stroke="#382e3a" stroke-width="3" stroke-linecap="round" d="M14 24v2m20-2v2m-12 5h4l-2 2z"/>
+      <path stroke="#603347" fill="none" stroke-width="1.5" d="M18 35q3 5 6 0 3 5 6 0"/>
+    </g>
+  </defs>
+</svg>
+<script>
+'use strict';
+const $ = (selector,root=document) => root.querySelector(selector);
+const stage = $('#stage');
+const paths = {
+  compare:'M2 5h6v14H2zM12 5h10v14H12z',phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2zM10 19h4',
+  cover:'M7 2h10v20H7zM4 4v16M11 5h2',inner:'M3 3h18q1 0 1 1v16q0 1-1 1H3q-1 0-1-1V4q0-1 1-1zM12 3v18',
+  rotate:'M2 11a10 10 0 0 1 8-9L7 5m3-3L7 1m15 12a10 10 0 0 1-8 9l3-3m-3 3 3 1M4 14 14 4l6 6-10 10z',
+  moon:'M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  reset:'M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6',emoji:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8 14q4 5 8 0M9 9v1m6-1v1',
+  send:'M2 11 22 2l-7 20-4-8 7-8-9 7z',dict:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14',
+  keys:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15.5h8',
+  info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v6m0-10v.3',check:'m4 12 5 5L20 6',down:'m6 9 6 6 6-6',next:'m9 5 7 7-7 7',
+  backspace:'M2 12 9 4h13v16H9zm10-3 6 6m0-6-6 6',undo:'M8 4 3 9l5 5M3 9h11q7 0 7 7v3',redo:'M16 4l5 5-5 5m5-5H10q-7 0-7 7v3',
+  translate:'M2 5h13M8.5 2v3m3.5 0q-1 8-10 12M5 9q2 4 6 6m1 6 5-12 5 12m-8-4h6',more:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  clipboard:'M8 5H6q-2 0-2 2v13q0 2 2 2h12q2 0 2-2V7q0-2-2-2h-2M9 2h6q1 0 1 1v4H8V3q0-1 1-1zM8 12h8m-8 4h6',
+  swap:'M3 8h17l-4-4m5 12H4l4 4',copy:'M10 8h9q2 0 2 2v10q0 2-2 2h-9q-2 0-2-2V10q0-2 2-2ZM4 16q-1 0-1-2V4q0-2 2-2h9q2 0 2 2',
+  replace:'M3 6h14a4 4 0 0 1 4 4v2m-7-9 3 3-3 3M21 18H7a4 4 0 0 1-4-4v-2m7 3-3 3 3 3',close:'M6 6l12 12M6 18 18 6',
+  shield:'M12 2 3.8 5v6q0 7 8.2 11 8.2-4 8.2-11V5ZM8.5 12l2.4 2.4 4.7-5',pause:'M12 2 3.8 5v6q0 7 8.2 11 8.2-4 8.2-11V5ZM10 9v5m4-5v5',
+  download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',settings:'M10 2h4l.8 2.5 2.1 1.1 2.6-.5 2 3.6-1.9 2v2.7l1.9 2-2 3.5-2.6-.5-2.1 1.2L14 22h-4l-.8-2.4-2.1-1.2-2.6.5-2-3.5 1.9-2v-2.7l-1.9-2 2-3.6 2.6.5 2.1-1.1ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z',
+  ai:'m10 4 2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4zM19 2v6m-3-3h6',edit:'M3 5h10M8 5v14m-3 0h6m1-6 8-8 2 2-8 8-3 1z',
+  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2c6 6 6 14 0 20-6-6-6-14 0-20z',
+  theme:'M9 13 18 3q3-2 3 2l-9 11zm1 1c-6-1-4 5-8 6 6 2 11 0 9-5',floating:'M10 4H4q-2 0-2 2v12q0 2 2 2h16q2 0 2-2v-6M12 3h10v7H12zM5 13h.1M9 13h.1M13 13h.1M17 13h.1M8 16h8',
+  hand:'M3 14Q7 4 10 5q3 0-4 13l7-6q2-1 1 2l-2 4 5-3m-7 6h12M17 10l4-6',voice:'M9 5a3 3 0 1 1 6 0v7a3 3 0 1 1-6 0ZM5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8',
+  private:'M2 11h20M5 10l2-7 5 1 5-1 2 7M9.5 17.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Zm12 0a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM10 17q2-2 4 0',
+  pin:'M8 3h8m-7 0v7l-4 4v1h14v-1l-4-4V3m-3 12v7',trash:'M3 6h18M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7',
+  map:'M20 10q0 6-8 12-8-6-8-12a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',code:'M9 3 6 21M18 3l-3 18M3 9h18M2 15h18',
+  link:'M13 6l2-2a4 4 0 0 1 6 6l-4 4q-3 3-6 0m0 4-2 2a4 4 0 0 1-6-6l4-4q3-3 6 0',phrase:'M4 4h16v13h-9l-5 4v-4H4zM8 9h8m-8 4h5',
+  image:'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6M17 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z',text:'M4 5h16M4 12h16M4 19h10',
+  shift:'M2 13 12 3l10 10h-5v8H7v-8z',enter:'M20 5v10H4m5-5-5 5 5 5'
+};
+
+/** Draws an original line icon next to the control's accessible label. */
+function icon(id) {
+  return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[id]}"/></svg>`;
+}
+
+const panels = {translate:'翻译',more:'更多工具',clipboard:'剪贴板'};
+const devices = {compare:'对照',phone:'手机',cover:'外屏',inner:'展开'};
+const examples = {
+  translate:{normal:'日常对话',long:'长段落',missing:'缺少模型',failed:'翻译失败'},
+  more:{normal:'默认工具栏',compact:'精简工具栏',full:'更多常用项'},
+  clipboard:{normal:'最近复制',excluded:'此处不保留',off:'历史已关闭',empty:'空剪贴板'}
+};
+const hints = {
+  translate:'点语言切换方向，试试替换后撤销。复制的译文会出现在示例剪贴板里。',
+  more:'试试键盘布局和当前应用。展开后可同时使用工具和快捷设置。',
+  clipboard:'点卡片粘贴，长按可固定或删除。点盾牌查看保存方式和当前应用的记录状态。',
+  keys:'这是示例输入框。用键盘上方的入口继续体验，重置可恢复初始内容。'
+};
+const languages = {zh:'中文',en:'英语',ja:'日语'};
+const dialogue = {
+  zh:'明天上午十点在浅草站见吧。\n我会带一把蓝色的伞。',
+  ja:'明日の朝10時に浅草駅で会おう。\n青い傘を持っていくね。',
+  en:'Let’s meet at Asakusa Station at 10 tomorrow morning.\nI’ll bring a blue umbrella.'
+};
+const passage = {
+  zh:dialogue.zh+'\n\n从一号出口出来，往河边走五分钟，就能看到一座红色的桥。桥边有家小咖啡店，我们可以在那里吃早餐。\n\n如果下午雨停了，就沿着河边看樱花，傍晚再坐船回去。要是赶不上最后一班船，我们就坐地铁。',
+  ja:dialogue.ja+'\n\n1番出口を出て川の方へ5分歩くと、赤い橋が見えるよ。橋のたもとに小さなカフェがあるから、そこで朝ごはんを食べよう。\n\n午後に雨がやんだら、川沿いの桜を見て、夕方に船で帰ろう。最終便に間に合わなかったら、地下鉄で帰ろうね。',
+  en:dialogue.en+'\n\nTake exit 1 and walk towards the river for five minutes. You’ll see a red bridge. We can have breakfast at the little café beside it.\n\nIf it stops raining in the afternoon, let’s walk along the river to see the cherry blossoms and take the boat back at dusk. If we miss the last boat, we can take the subway.'
+};
+const toolNames = {clipboard:'剪贴板',ai:'写作助手',translate:'翻译',settings:'设置',edit:'编辑文本',emoji:'表情',globe:'换语言',dict:'词库',theme:'主题',floating:'悬浮键盘',undo:'撤销',redo:'重做',hand:'手写',voice:'语音'};
+const restricted = () => s.incognito || s.noLearning;
+const scrolls = new Map();
+let deviceMode = '', rotated = false, dark = false, large = false;
+let noticeTimer, worker, sheet = '', space = Object.hasOwn(panels,location.hash.slice(1)) ? location.hash.slice(1) : 'translate';
+let page = space, s = sample();
+
+/** Builds a disposable editor, settings and history. Nothing reads or writes the host clipboard. */
+function sample() {
+  return {field:dialogue.zh,selected:true,image:'',undo:null,redo:null,shift:false,symbols:false,mode:0,
+    example:{translate:'normal',more:'normal',clipboard:'normal'},from:'zh',to:'ja',status:'done',
+    section:'tools',side:'layout',hand:{},split:0,script:0,incognito:false,pinned:false,code:false,noLearning:false,floating:false,
+    filter:'all',clips:historySample(),nextId:100,record:true,excluded:false,empty:false};
+}
+
+/** Quotes the literal example text before placing it in the mock editor or a card. */
+function literal(text) {
+  return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+}
+
+/** Creates a labelled review or panel button, including selected state when applicable. */
+function button(action,content,style='',label='',selected) {
+  const name = label ? ` aria-label="${literal(label)}" title="${literal(label)}"` : '';
+  const pressed = selected===undefined ? '' : ` aria-pressed="${selected}"`;
+  return `<button data-do="${action}" class="${style}"${name}${pressed}>${content}</button>`;
+}
+
+/** Puts the keyboard return action in the same position on all panels. */
+function back() {
+  return button('keys',icon('keys')+'<span class="more-wide">返回键盘</span>','keys','返回键盘');
+}
+
+/** Draws a static host conversation above a live fixed-height keyboard window. */
+function screen(id,w,h) {
+  const name = {phone:'普通手机',inner:'折叠屏 · 展开',cover:'折叠屏 · 外屏'}[id];
+  const classes = ['device',w>=600?'wide':'',w>=760?'spacious':'',w<370?'tight':'',h<480?'short':'',large?'large':'',
+    w>=600&&w<740?'medium':''];
+  return `<figure><figcaption class="caption">${icon(id)}${name}<span>${w} × ${h} dp</span></figcaption>
+    <article class="${classes.join(' ')}" data-id="${id}" aria-label="${name}" style="width:${w}px;height:${h}px">
+      <div class="scene">
+        <svg class="art" viewBox="0 0 960 360" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><use href="#river"/></svg>
+        <div class="row status" aria-hidden="true">9:41<svg viewBox="0 0 58 16"><path d="M0 4Q8-2 16 4L8 14ZM20 14 32 2v12ZM43 2h11v12H39V2zm12 3h2v6h-2Z"/></svg></div>
+        <div class="bubble"><svg class="avatar" viewBox="0 0 48 48" aria-hidden="true"><use href="#fox"/></svg><p lang="ja">明日はどこで会う？</p><small>9:40</small></div>
+        <div class="editor"></div><div class="notice" role="status" hidden></div>
+      </div>
+      <div class="panel"></div><div class="gesture" aria-hidden="true"></div>
+    </article></figure>`;
+}
+
+/** Measures review surfaces without changing the shared input or a selected panel. */
+function layout() {
+  const room = $('main').clientWidth;
+  const landscape = innerHeight < 500 && room>=560;
+  const mode = deviceMode || (landscape?'phone':room>=990?'compare':room>=600?'inner':'phone');
+  const ids = mode==='compare'?['phone','inner']:[mode];
+  const stack = ids.length>1 && room<965;
+  const compact = innerHeight<=620;
+  const available = Math.max(245,innerHeight-(compact?98:innerWidth<=740?254:252));
+  const height = Math.max(610,Math.min(700,available));
+  const sizes = ids.map(id=>{
+    const width = id==='cover'?344:id==='phone'?Math.min(390,Math.max(320,room)):room<600||ids.length>1?838:Math.min(838,room);
+    const h = id==='inner'?height:landscape?Math.min(860,room):height;
+    return rotated!==landscape?[h,width]:[width,h];
+  });
+  const fit = (room-38*(ids.length-1))/sizes.reduce((sum,[w])=>sum+w,0);
+  stage.style.flexDirection = stack?'column':'row';
+  stage.innerHTML = ids.map((id,i)=>screen(id,...sizes[i])).join('');
+  for (const [i,figure] of [...stage.children].entries()) {
+    const device=$('.device',figure);
+    const [w,h]=sizes[i];
+    const minimum = h<480?269:w>=600?359:383;
+    const zoom = Math.min(1,stack?room/w:fit,Math.max(.75,available/minimum));
+    figure.style.zoom = zoom;
+    const crop = Math.max(minimum,Math.round(available/zoom));
+    if (crop<h) {
+      device.style.height=crop+'px';
+      device.classList.toggle('cropped',crop<minimum+100);
+      $('.caption span',figure).textContent=`${w} dp`;
+    }
+    device.dataset.direction=w>h?'landscape':'portrait';
+  }
+  for (const id of Object.keys(devices)) {
+    const control = $(`[data-do="device:${id}"]`);
+    control.setAttribute('aria-pressed',id===mode);
+  }
+  $('#rotate').setAttribute('aria-pressed',rotated);
+  $('#font').setAttribute('aria-pressed',large);
+  document.documentElement.classList.toggle('dark',dark);
+  $('#theme').innerHTML = icon(dark?'sun':'moon');
+  draw();
+}
+
+/** Renders a highlighted input span without letting a review tap send a message. */
+function editor() {
+  const text = literal(s.field.replaceAll('\n',' '));
+  const body = s.image ? thumb(s.image) : s.selected ? `<mark>${text}</mark>` : text;
+  return `<div class="field" aria-label="示例输入框">${icon('emoji')}<span>${body}${s.selected?'':'<i class="cursor"></i>'}</span></div>
+    <span class="send" aria-hidden="true">${icon('send')}</span>`;
+}
+
+/** Shows confirmation over the host area, keeping both the controls and the clips in place. */
+function notify(text) {
+  clearTimeout(noticeTimer);
+  const notices = stage.querySelectorAll('.notice');
+  for (const node of notices) { node.textContent = text; node.hidden = false; }
+  noticeTimer = setTimeout(()=>{ for (const node of notices) node.hidden=true; },2100);
+}
+
+/** Selects a canned response by the original passage. Misidentified languages never edit the source. */
+function response() {
+  const fixture = [dialogue,passage].find(values=>Object.values(values).includes(s.field));
+  return fixture?.[s.to];
+}
+
+/** Pairs one language strip with independently readable text and explicit transfer actions. */
+function translate() {
+  const lang = (side,title) => button('pick:'+side,languages[s[side]]+icon('down'),`language ${side==='to'?'target':''}`,title+'，'+languages[s[side]]);
+  let result, actions = '', label='译文';
+  const text = response();
+  if (s.status==='missing') {
+    result = '<strong>下载日语模型后即可离线翻译</strong>来自 Google ML Kit，约 30 MB。原文留在本机。';
+    actions = button('download',icon('download')+'下载','primary');
+    label = '模型';
+  } else if (s.status==='working' || s.status==='downloading') {
+    result = (s.status==='working'?'正在翻译…':'正在下载日语模型…')+'<progress aria-label="处理中"></progress>';
+    actions = button('stop','取消','secondary');
+  } else if (s.status==='failed') {
+    result = '<strong>这次翻译没有完成</strong>原文已保留，请重试。';
+    actions = button('retry',icon('reset')+'重试','primary');
+  } else if (!text) {
+    result = '交互稿只提供示例句的译文。';
+    actions = button('restore','载入例句','primary');
+  } else {
+    actions = button('copy',icon('copy')+'复制','secondary') + (text===s.field ? '<button disabled class="primary" title="译文与原文相同">替换</button>' : button('replace',icon('replace')+'替换','primary'));
+  }
+  const header = `<div class="bar translation"><div class="title wide-only">${icon('translate')}翻译</div>
+    <div class="pair row">${lang('from','原文语言')}${button('swap',icon('swap'),'round swap','交换语言')}${lang('to','译文语言')}</div>${back()}</div>`;
+  // Keep consent after the provider and size even where the result area can show only two lines.
+  if (large && s.status==='missing') {
+    return header+`<div class="model scroll" data-scroll="model"><strong>日语模型 · 约 30 MB</strong>
+      <p>模型来自 Google ML Kit。原文只在本机翻译。</p>${actions}</div>`;
+  }
+  return header+`<div class="texts">
+      <div class="text source"><b>原文</b><div class="scroll" tabindex="0" data-scroll="source" lang="${s.from}">${literal(s.field)}</div></div>
+      <div class="text result"><b>${label}</b>${result ? `<div class="scroll message" tabindex="0" role="status">${result}</div>` : `<div class="scroll" tabindex="0" data-scroll="result" lang="${s.to}">${literal(text)}</div>`}</div>
+    </div>
+    <div class="foot">${button('info',icon('shield')+'<span>离线翻译</span>','local','离线翻译说明')}${actions}</div>`;
+}
+
+/** Invalidates the old preview before selecting a model or returning the opposite direction. */
+function language(side,value) {
+  const other = side==='from'?'to':'from';
+  sheet='';
+  if (s[side]===value) return;
+  if (s[other]===value) s[other]=s[side];
+  s[side]=value;
+  scrolls.delete('result');
+  cancelWork();
+  if (s.example.translate==='missing' && [s.from,s.to].includes('ja')) s.status='missing';
+  else simulate(false);
+}
+
+/** Discards the pending page-only download or translation when leaving its panel. */
+function cancelWork() {
+  clearTimeout(worker);
+  if (s.status==='downloading') s.status='missing';
+  if (s.status==='working') s.status='done';
+}
+
+/** Simulates a request on the shared session. Rotation never starts a second timer. */
+function simulate(download) {
+  cancelWork();
+  s.status = download?'downloading':'working';
+  worker = setTimeout(()=>{
+    if (download) simulate(false);
+    else {
+      s.status='done';
+      if (response()===s.field) notify('译文与原文相同');
+    }
+    if (download || s.example.translate==='failed') s.example.translate='normal';
+    draw();
+  },download?1500:380);
+}
+
+/** Splits the configured tools at the last available slot. The overflow retains the original order. */
+function toolbar(device) {
+  const order = Object.keys(toolNames);
+  const count = {normal:4,compact:2,full:8}[s.example.more];
+  const limit = Math.floor((device.clientWidth-12)/48)-(page==='more'?2:1);
+  const shown = order.slice(0,Math.min(count,limit));
+  const labels = device.clientWidth>=760 && shown.length<=5 && !large;
+  const title = device.clientWidth>=370 && shown.length<=4 && !large;
+  const menu = button(page==='more'?'keys':'tool:more',icon('more')+(title?'<span>更多工具</span>':''),page==='more'?'current':'',page==='more'?'收起更多工具':'更多工具');
+  const tools = shown.map(id=>button('tool:'+id,icon(id)+(labels?`<span>${toolNames[id]}</span>`:''),'',toolNames[id])).join('');
+  return {bar:`<div class="bar shortcuts">${menu}${tools}${page==='more'?back():''}</div>`,rest:order.slice(shown.length)};
+}
+
+/** Makes the entire setting a switch target, with separate copy for global and per-app rules. */
+function toggle(id,name,detail='',glyph='') {
+  return `<button role="switch" aria-checked="${s[id]}" class="toggle" data-do="toggle:${id}">${glyph?icon(glyph):''}<span>${name}${detail?`<small>${detail}</small>`:''}</span><i></i></button>`;
+}
+
+/** Renders one group of single-select controls with an accessible group name. */
+function choices(id,title,items,value) {
+  const options = items.map((item,i)=>button(`${id}:${i}`,item,'',item,i===value)).join('');
+  return `<div class="pick"><strong>${title}</strong><div class="choices" role="group" aria-label="${title}">${options}</div></div>`;
+}
+
+/** Separates left and right handed preferences by display and orientation. */
+function handKey(device) {
+  return device.dataset.id+'-'+device.dataset.direction;
+}
+
+/** On a wide keyboard the grid remains alongside the most recent settings page. */
+function more(device) {
+  const {bar,rest} = toolbar(device);
+  const wide = device.classList.contains('wide');
+  const section = wide?s.side:s.section;
+  const labels = {tools:'工具',layout:'键盘布局',app:'当前应用'};
+  const shortLabels = {tools:'工具',layout:'布局',app:'应用'};
+  const tabs = `<div class="tabs strip">${(wide?['layout','app']:Object.keys(labels)).map(id=>button('section:'+id,large && !wide?shortLabels[id]:labels[id],'',labels[id],section===id)).join('')}</div>`;
+  const grid = rest.map(id=>button('tool:'+id,icon(id)+toolNames[id],'tile',toolNames[id],id==='floating'?s.floating:undefined)).join('');
+  const short = device.classList.contains('short');
+  const tools = `<div class="column tools-page" ${short?'data-scroll="tools"':''}><div class="tools-grid scroll" ${short?'':'data-scroll="tools"'}>${grid}</div>${toggle('incognito','无痕模式','所有应用','private')}</div>`;
+  const list = section==='layout' ?
+    choices('hand','单手模式',['关闭','左手','右手'],s.hand[handKey(device)]||0) +
+    choices('split','分离键盘',['自动','总是','从不'],s.split) +
+    choices('script','中文字形',['简体','繁体','台湾','香港'],s.script) :
+    toggle('pinned','固定输入模式',`每次打开都用${modes[s.mode]}模式`) +
+    toggle('noLearning','在此应用中不学习','暂停学习和剪贴板记录') +
+    toggle('code','按代码输入','使用英文和直引号');
+  const settings = `<div class="settings-list scroll" data-scroll="${section}">${list}</div>`;
+  return bar+`<div class="more-body">${wide?`<div class="column">${tools}</div>`:''}
+    <div class="column right">${tabs}${section==='tools'?tools:settings}</div></div>`;
+}
+
+const categories = {all:'全部',saved:'固定与短语',codes:'验证码',images:'图片'};
+const kinds = {code:'验证码',phrase:'短语',map:'地址',image:'图片',link:'链接',text:'文本'};
+
+/** Returns synthetic cards with stable IDs for rotation and list filtering. */
+function historySample() {
+  return [
+    {id:1,kind:'map',text:'東京都台東区浅草 2-3-1',age:'刚刚',pin:true},
+    {id:2,kind:'code',code:'482913',text:'你的验证码为 482913，五分钟内有效。',age:'2 分钟前'},
+    {id:3,kind:'phrase',text:'到了给我发个消息，我去接你。',age:'8 分钟前'},
+    {id:4,kind:'image',image:'bridge',text:'浅草 · 河畔',age:'12 分钟前'},
+    {id:5,kind:'link',text:'https://example.com/asakusa/map',age:'26 分钟前'},
+    {id:6,kind:'text',text:'駅の1番出口で待ってるね。',age:'1 小时前'},
+    {id:7,kind:'image',image:'mountain',text:'山间 · 远景',age:'2 小时前'},
+    {id:8,kind:'text',text:'周日 14:30 看展，记得提前换票。',age:'3 小时前',pin:true},
+    {id:9,kind:'phrase',text:'お疲れさまでした！',age:'4 小时前'},
+    {id:10,kind:'map',text:'上海市徐汇区武康路',age:'5 小时前'},
+    {id:11,kind:'code',code:'7216',text:'7216',age:'昨天'},
+    {id:12,kind:'text',text:'See you at the café by the river.',age:'昨天'},
+    {id:13,kind:'text',text:'船票已经买好了。',age:'昨天'},
+    {id:14,kind:'link',text:'https://example.com/tickets',age:'昨天'},
+    {id:15,kind:'image',image:'flowers',text:'樱花 · 春日',age:'2 天前'},
+    {id:16,kind:'phrase',text:'谢谢，已收到。',age:'2 天前'}
+  ];
+}
+
+/** Crops original artwork so image pastes do not need a file or clipboard permission. */
+function thumb(name) {
+  const box = {bridge:'515 113 395 164',mountain:'155 59 348 152',flowers:'749 16 210 90'}[name];
+  return `<svg class="thumb" viewBox="${box}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#river"/></svg>`;
+}
+
+/** Keeps the recording state visible without reserving a footer for the normal case. */
+function recordingState() {
+  if (!s.record) return '历史已关闭';
+  if (s.incognito) return '无痕模式';
+  if (s.noLearning) return '此应用不学习';
+  if (s.excluded) return '此应用不保留';
+  return '';
+}
+
+/** Labels the primary paste action separately from the long-press menu. */
+function card(item) {
+  const value = item.code || item.text;
+  const kind = kinds[item.kind];
+  const content = item.image ? thumb(item.image) : item.code ? `<span class="digits">${item.code}</span>` : `<span class="clip-body">${literal(item.text)}</span>`;
+  const meta = `<span class="meta"><span class="row kind ${item.kind==='text'?'plain':item.kind}">${icon(item.kind)}${kind}</span>
+    <time>${item.age}</time>${item.pin?`<span class="pin">${icon('pin')}</span>`:''}</span>`;
+  const label = `粘贴${kind}，${value}${item.pin?'，已固定':''}。长按管理`;
+  return button('paste:'+item.id,meta+content,'clip',label);
+}
+
+/** Uses all space under the category row for the selected clips, newest first. */
+function clipboard(device) {
+  const paused = recordingState();
+  const privacy = button('privacy',icon(paused?'pause':'shield')+(paused?'<span>已暂停</span>':'<span class="roomy">管理</span>'),
+    'privacy'+(paused?' paused':''),paused?paused+'，查看隐私与管理':'剪贴板隐私与管理');
+  const collapse = large && !device.classList.contains('spacious') || paused && device.clientWidth<370;
+  const tabs = collapse ? button('category',`<span>${categories[s.filter]}</span>${icon('down')}`,'category','剪贴板分类，'+categories[s.filter]) :
+    `<div class="tabs strip">${Object.entries(categories).map(([id,title])=>button('filter:'+id,title,'','',s.filter===id)).join('')}</div>`;
+  const items = s.empty?[]:s.clips.filter(c=>({all:true,saved:c.pin||c.kind==='phrase',codes:!!c.code,images:!!c.image})[s.filter]);
+  const empty = {all:paused?'暂无历史记录，当前已暂停记录':'复制的文字和图片会显示在这里',saved:'固定的内容和快捷短语会显示在这里',codes:'复制的验证码会显示在这里',images:'复制的图片会显示在这里'};
+  return `<div class="bar clip-bar"><div class="title more-wide">${icon('clipboard')}剪贴板</div>
+    ${tabs}${privacy}${back()}</div>` +
+    (items.length?`<div class="clips scroll" data-scroll="clips-${s.filter}">${items.map(card).join('')}</div>`:
+      `<div class="empty scroll">${icon('clipboard')}${empty[s.filter]}</div>`);
+}
+
+/** A copy reaches only the temporary list when this example field may record it. */
+function copyResult() {
+  const text = response();
+  if (!text || restricted()) return;
+  const keep = !recordingState();
+  if (keep) {
+    if (s.empty) s.clips=[];
+    s.empty=false;
+    s.example.clipboard='normal';
+    const clip = s.clips.find(item=>item.text===text) || {kind:'text',text,id:s.nextId++};
+    s.clips = [{...clip,age:'刚刚'},...s.clips.filter(item=>item!==clip)];
+    s.filter='all';
+    scrolls.delete('clips-all');
+  }
+  page='keys';
+  notify(keep?'已复制到示例剪贴板':'已模拟复制，历史未记录');
+}
+
+/** Describes the applicable retention policy and keeps the per-app exception actionable. */
+function privacySheet() {
+  const paused = recordingState();
+  const reason = paused ? `<p><b>${paused}</b>，新复制的内容不会存入历史。已有内容仍可使用。</p>` : '';
+  const exclude = s.record && !restricted() ? toggle('excluded','此应用不保留','在这里打字时，不记录或提示新剪贴') : '';
+  return reason + '<p>剪贴板历史仅在本机加密保存。未固定的内容保留 7 天，固定项和快捷短语一直保留。密码和敏感内容不记录。</p>' +
+    exclude + button('manage',icon('settings')+'管理剪贴板<span class="end">'+icon('next')+'</span>','option accent');
+}
+
+/** Opens existing actions inside the keyboard. Only an explicit paste changes the editor. */
+function overlay() {
+  let title, body;
+  const [kind,id] = sheet.split(':');
+  if (kind==='pick') {
+    title = id==='from'?'原文语言':'译文语言';
+    body = Object.entries(languages).map(([lang,title])=>button(`language:${id}:${lang}`,title+(s[id]===lang?`<span class="end">${icon('check')}</span>`:''),'option','',s[id]===lang)).join('');
+  } else if (kind==='info') {
+    title='离线翻译';
+    body='<p>文字只在本机翻译。缺少语言模型时，会先征求你的同意再从 Google ML Kit 下载，每种语言约 30 MB。</p><p>中日互译会经过英语，中文译文使用简体。替换前请核对人名和地名。</p>';
+  } else if (kind==='privacy') {
+    title='剪贴板隐私';
+    body=privacySheet();
+  } else if (kind==='category') {
+    title='剪贴板分类';
+    body=Object.entries(categories).map(([value,name])=>button('filter:'+value,name,'option','',value===s.filter)).join('');
+  } else if (kind==='manage') {
+    title='管理剪贴板';
+    body=toggle('record','记录剪贴板历史','关闭后保留已有内容')+'<p>正式入口前往设置中的剪贴板页，可搜索、编辑、批量删除或调整保留天数。</p>'+button('privacy','返回隐私选项','option accent');
+  } else if (kind==='clip') {
+    const item=s.clips.find(c=>c.id===Number(id));
+    title=literal(item.text);
+    body=button('pin:'+id,icon('pin')+(item.pin?'取消固定':'固定'),'option')+
+      (item.code && item.code!==item.text ? button('whole:'+id,icon('clipboard')+'粘贴全文','option'):'')+
+      button('delete:'+id,icon('trash')+'删除','option danger');
+  }
+  return `<div class="shade"><section class="sheet scroll" role="dialog" aria-label="${title}" data-scroll="${sheet}">
+    <h2 class="sheet-title"><span>${title}</span>${button('close',icon('close'),'round','关闭')}</h2>${body}</section></div>`;
+}
+
+const modes = ['混合','中文','英语','日语'];
+
+/** Shows the destination of Paste and Replace with one local undo step and a usable sample keybed. */
+function keyboard(device) {
+  const side=s.hand[handKey(device)];
+  const split = !side && !s.floating && (s.split===1 || (device.classList.contains('wide') && s.split===0));
+  const letters = s.symbols?['1234567890','-/:;()$&@','.,?!+#%']:['qwertyuiop','asdfghjkl','zxcvbnm'];
+  const rows = letters.map((chars,i)=>{
+    const keys = Array.from(s.shift?chars.toUpperCase():chars,ch=>button('key:'+ch.charCodeAt(0),literal(ch)));
+    if (i===2) {
+      keys.unshift(button('shift',icon('shift'),'function','切换大小写',s.shift));
+      keys.push(button('erase',icon('backspace'),'function','退格'));
+    }
+    return keys;
+  });
+  rows.push([button('symbols',s.symbols?'ABC':'?123','function'),button('tool:globe',icon('globe'),'function','切换语言'),
+    button('key:32',modes[s.mode],'space','空格'),button('key:44',',','function'),button('key:46','.','function'),button('key:10',icon('enter'),'function','换行')]);
+  const bar = s.undo?.replacement ? `<div class="bar undo-bar"><span>已替换</span>${button('tool:undo',icon('undo')+'撤销','accent')}${button('tool:translate',icon('translate'),'round','翻译')}${button('tool:more',icon('more'),'round','更多工具')}</div>` : toolbar(device).bar;
+  return bar+`<div class="keybed ${s.floating?'floating':side===1?'hand':side===2?'hand right':''}">${rows.map(keys=>{
+    if (split) keys.splice(Math.ceil(keys.length/2),0,'<span class="gap"></span>');
+    return `<div class="keyrow">${keys.join('')}</div>`;
+  }).join('')}</div>`;
+}
+
+/** Applies a single transaction to the draft field, preserving selection for Undo. */
+function insert(text,image='',replacement=false) {
+  s.undo={field:s.field,selected:s.selected,image:s.image,replacement};
+  s.redo=null;
+  s.field=(s.selected || image || replacement ? '' : s.field)+text;
+  s.selected=false;
+  s.image=image;
+  s.shift=false;
+  page='keys';
+  sheet='';
+}
+
+/** Restores one simulated editor value without touching the clipboard history. */
+function revert(direction) {
+  const value=s[direction];
+  if (!value) return notify(direction==='undo'?'没有可撤销的编辑':'没有可重做的编辑');
+  s[direction==='undo'?'redo':'undo']={field:s.field,selected:s.selected,image:s.image};
+  s[direction]=null;
+  s.field=value.field;
+  s.selected=value.selected;
+  s.image=value.image;
+  notify(direction==='undo'?'已撤销':'已重做');
+}
+
+/** Opens one of the three designs, rechecking the temporary field's privacy settings. */
+function openPanel(id) {
+  if (id==='translate' && restricted()) return notify('无痕或不学习时无法翻译');
+  if (page!==id) {
+    cancelWork();
+    scrolls.delete('source');
+    scrolls.delete('result');
+    if (id==='translate') {
+      const language=Object.keys(languages).find(k=>[dialogue[k],passage[k]].includes(s.field));
+      if (language && s.from!==language) {
+        if (s.to===language) s.to=s.from;
+        s.from=language;
+      }
+    }
+  }
+  page=space=id;
+  sheet='';
+}
+
+/** Resets only the chosen fixture. Display, text size and appearance remain review controls. */
+function example(id) {
+  cancelWork();
+  sheet='';
+  page=space;
+  s.example[space]=id;
+  scrolls.clear();
+  if (space==='translate') {
+    s.field=id==='long'?passage.zh:dialogue.zh;
+    s.image='';
+    s.selected=true;
+    s.undo=s.redo=null;
+    s.from='zh';
+    s.to='ja';
+    s.status=['missing','failed'].includes(id)?id:'done';
+  } else if (space==='clipboard') {
+    s.record=id!=='off';
+    s.excluded=id==='excluded';
+    s.empty=id==='empty';
+    s.filter='all';
+    if (id==='normal' && !s.clips.length) s.clips=historySample();
+  } else s.section='tools';
+  draw();
+}
+
+/** Describes destinations outside the draft without starting an activity or prompting for access. */
+function runTool(id) {
+  if (Object.hasOwn(panels,id)) return openPanel(id);
+  if (id==='undo'||id==='redo') return revert(id);
+  if (id==='globe') {
+    s.mode=(s.mode+1)%modes.length;
+    page='keys';
+    return notify(`已切换到${modes[s.mode]}模式`);
+  }
+  if (id==='floating') {
+    s.floating=!s.floating;
+    page='keys';
+    return notify(s.floating?'已预览悬浮键盘':'已返回停靠键盘');
+  }
+  const destination = {ai:'写作助手',settings:'全部设置',dict:'设置 › 词库',theme:'设置 › 主题',voice:'语音输入',hand:'手写输入',edit:'文本编辑面板',emoji:'表情面板'};
+  notify(id==='ai' && restricted()?'无痕或不学习时无法使用写作助手':`正式入口将打开${destination[id]}`);
+}
+
+/** Moves a card to its new row after a column change and keeps proportional reading progress in long text. */
+function remember(node) {
+  const top=node.scrollTop;
+  const anchor=[...node.children].find(c=>c.offsetTop+c.offsetHeight>top+1 && c.dataset.do);
+  scrolls.set(node.dataset.scroll,{id:anchor?.dataset.do,offset:anchor?top-anchor.offsetTop:0,
+    ratio:top/Math.max(1,node.scrollHeight-node.clientHeight)});
+}
+
+/** Keeps programmatic scroll restoration in the second preview from moving the first preview. */
+function restore(node) {
+  const pos=scrolls.get(node.dataset.scroll);
+  if (pos) {
+    const anchor=pos.id && [...node.children].find(c=>c.dataset.do===pos.id);
+    node.scrollTop=anchor?anchor.offsetTop+pos.offset:pos.ratio*(node.scrollHeight-node.clientHeight);
+  }
+  node.initialTop=node.scrollTop;
+}
+
+/** Shares the session but computes layout and tool capacity separately for each keyboard. */
+function draw() {
+  const focused=document.activeElement;
+  const origin=focused.closest('.device');
+  for (const item of $('nav').children) item.setAttribute('aria-pressed',item.dataset.do==='panel:'+space);
+  const select=$('select');
+  if (select.dataset.page!==space) {
+    select.innerHTML=Object.entries(examples[space]).map(([id,text])=>`<option value="${id}">${text}</option>`).join('');
+    select.dataset.page=space;
+  }
+  select.value=s.example[space];
+  $('.hint').innerHTML=icon('info')+hints[page];
+  for (const device of stage.querySelectorAll('.device')) {
+    $('.editor',device).innerHTML=editor();
+    const content={translate,clipboard,more,keys:keyboard}[page](device);
+    $('.panel',device).innerHTML=`<div class="base" ${sheet?'inert':''}>${content}</div>`+(sheet?overlay():'');
+    for (const node of device.querySelectorAll('[data-scroll]')) restore(node);
+    for (const strip of device.querySelectorAll('.strip,.choices')) {
+      const choice=$('[aria-pressed=true]',strip);
+      if (choice) strip.scrollLeft=choice.offsetLeft-(strip.clientWidth-choice.offsetWidth)/2;
+    }
+    if (origin===device) {
+      const scope=$('.sheet',device)||$('.base',device);
+      const target=[...scope.querySelectorAll('button')].find(b=>b.dataset.do===focused.dataset.do);
+      (target||$('button',scope))?.focus({preventScroll:true});
+    }
+  }
+}
+
+/** Handles explicit control actions only. Resize, rotation and large text keep all sample edits. */
+function act(control) {
+  const [action,value,option]=control.dataset.do.split(':');
+  const device=control.closest('.device');
+  const item=s.clips.find(c=>c.id===Number(value));
+  for (const notice of stage.querySelectorAll('.notice')) notice.hidden=true;
+  switch(action) {
+    case 'device': deviceMode=value; layout(); return;
+    case 'rotate': rotated=!rotated; layout(); return;
+    case 'font': large=!large; layout(); return;
+    case 'theme': dark=!dark; layout(); return;
+    case 'reset':
+      cancelWork(); scrolls.clear(); sheet=''; s=sample(); page=space; break;
+    case 'panel': openPanel(value); break;
+    case 'keys': cancelWork(); page='keys'; sheet=''; break;
+    case 'pick': sheet='pick:'+value; break;
+    case 'language': language(value,option); break;
+    case 'swap': language('from',s.to); break;
+    case 'download': simulate(true); break;
+    case 'retry': simulate(false); break;
+    case 'stop': cancelWork(); page='keys'; break;
+    case 'copy': copyResult(); break;
+    case 'replace':
+      if (response() && response()!==s.field && !restricted()) insert(response(),'',true);
+      break;
+    case 'restore': example('normal'); return;
+    case 'info': case 'privacy': case 'manage': case 'category': sheet=action; break;
+    case 'close': sheet=''; break;
+    case 'tool': runTool(value); break;
+    case 'section': s.section=value; if (value!=='tools') s.side=value; break;
+    case 'toggle':
+      s[value]=!s[value];
+      if (value==='incognito') s.section='tools';
+      if (['noLearning','code','pinned'].includes(value)) s.section='app';
+      if (value==='record'||value==='excluded') {
+        s.example.clipboard=!s.record?'off':s.excluded?'excluded':s.empty?'empty':'normal';
+      }
+      break;
+    case 'hand':
+      s.hand[handKey(device)]=Number(value); s.section='layout';
+      notify('已按这块屏幕和方向记住'); break;
+    case 'split': case 'script': s[action]=Number(value); s.section='layout'; break;
+    case 'filter': sheet=''; s.filter=value; break;
+    case 'pin': item.pin=!item.pin; sheet=''; notify(item.pin?'已固定':'已取消固定'); break;
+    case 'delete': s.clips=s.clips.filter(c=>c!==item); sheet=''; notify('已删除这条示例'); break;
+    case 'whole': case 'paste': insert(item.image?'':action==='whole'?item.text:item.code||item.text,item.image); break;
+    case 'symbols': s.symbols=!s.symbols; break;
+    case 'shift': s.shift=!s.shift; break;
+    case 'key': insert(String.fromCharCode(Number(value))); break;
+    case 'erase': insert(s.selected?'':Array.from(s.field).slice(0,-1).join(''),'',true); s.undo.replacement=false; break;
+  }
+  draw();
+}
+
+/** Exposes the same clip menu to long press, secondary click and the keyboard menu key. */
+function clipMenu(clip) {
+  sheet='clip:'+clip.dataset.do.split(':')[1];
+  clip.focus({preventScroll:true});
+  draw();
+}
+
+let press;
+stage.addEventListener('pointerdown',event=>{
+  const clip=event.target.closest('.clip');
+  if (clip && event.isPrimary && event.button===0) {
+    press={x:event.clientX,y:event.clientY,timer:setTimeout(()=>{
+      if (clip.isConnected) clipMenu(clip);
+      press=null;
+    },480)};
+  }
+});
+/** Cancels a pending menu when the pointer starts scrolling or leaves the sample. */
+function cancelPress() {
+  clearTimeout(press?.timer);
+  press=null;
+}
+document.addEventListener('pointermove',event=>{
+  if (press && Math.hypot(event.clientX-press.x,event.clientY-press.y)>8) cancelPress();
+});
+for (const type of ['pointerup','pointercancel']) document.addEventListener(type,cancelPress);
+stage.addEventListener('contextmenu',event=>{
+  const clip=event.target.closest('.clip');
+  if (clip) { event.preventDefault(); cancelPress(); clipMenu(clip); }
+});
+stage.addEventListener('scroll',event=>{
+  const node=event.target;
+  if (node.dataset.scroll && node.initialTop!==node.scrollTop) {
+    node.initialTop=node.scrollTop;
+    remember(node);
+  }
+},true);
+document.addEventListener('keydown',event=>{
+  if (event.key==='Escape') {
+    if (sheet) sheet='';
+    else { cancelWork(); page='keys'; }
+    draw();
+  }
+  const clip=event.target.closest('.clip');
+  if (clip && (event.key==='ContextMenu'||event.key==='F10' && event.shiftKey)) {
+    event.preventDefault(); clipMenu(clip);
+  }
+});
+document.addEventListener('click',event=>{
+  if (event.target.matches('.shade')) { sheet=''; draw(); return; }
+  const control=event.target.closest('[data-do]');
+  if (control && !control.disabled) act(control);
+});
+$('select').addEventListener('change',event=>example(event.target.value));
+window.addEventListener('resize',layout);
+window.addEventListener('hashchange',()=>{
+  if (Object.hasOwn(panels,location.hash.slice(1))) { openPanel(location.hash.slice(1)); draw(); }
+});
+$('nav').innerHTML=Object.entries(panels).map(([id,title])=>button('panel:'+id,icon(id)+title)).join('');
+$('.devices').innerHTML=Object.entries(devices).map(([id,title])=>button('device:'+id,icon(id)+title)).join('')+
+  '<button id="rotate" data-do="rotate" aria-label="旋转屏幕" title="旋转屏幕">'+icon('rotate')+'<span>旋转</span></button>';
+$('.scenarios').insertAdjacentHTML('beforeend',icon('down'));
+$('#reset').innerHTML=icon('reset');
+layout();
+</script>
+</body>
+</html>

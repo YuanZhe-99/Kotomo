@@ -1,5 +1,10 @@
 # Kotomo design drafts
 
+Open [Kotomo-Panels.html](Kotomo-Panels.html) directly to compare [Translate](Kotomo-Panels.html#translate),
+[More tools](Kotomo-Panels.html#more) and [Clipboard](Kotomo-Panels.html#clipboard) on a phone,
+cover display and unfolded keyboard. The [interaction notes](panels.md) describe the proposed
+layouts. All examples, including the clipboard and model downloads, stay inside the page.
+
 Open [Kotomo-Study.html](Kotomo-Study.html) directly to try the [candidate editing draft](study.md).
 Choose a form of `来る`, rotate the preview or switch between cover and inner displays, then
 compare the pending `kite` with the insertion preview. The two screens in comparison mode share
@@ -59,8 +64,8 @@ reads it, so a new artboard needs only its file and an entry there.
 
 `pc-layout.md` describes the PC / remote-control layout (PLAN §10.11) in text and key tables, written
 from the user's remote-control keyboard design draft (2026-11-11); it has no artboard.
-`toolbar.md` describes the toolbar's order and hidden tools, the More panel's tool grid and the edit
-panel (PLAN §10.10); it has no artboard. `layouts.md` describes the 12-key flick layout, the floating
+`toolbar.md` describes the original toolbar order, hidden tools, More grid and edit panel.
+`layouts.md` describes the 12-key flick layout, the floating
 keyboard and the key customizations (PLAN §10.9).
 
 Rules (AGENTS.md): no screenshots, icons or assets of other keyboards here; Gboard and MyApps-UI
