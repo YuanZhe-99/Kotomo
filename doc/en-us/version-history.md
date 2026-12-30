@@ -1,5 +1,13 @@
 # Version history
 
+## 0.4.4 (2026-12-30)
+
+- **Keep editing when you rotate or unfold.** The keyboard keeps the pending input, selected form and open word panel when the editor stays active. If the app reconnects, Kotomo checks the field, text and cursor position before resuming.
+- **Compare Japanese forms and patterns** in a grid. Wide keyboards show readings, meanings and usage beside the choices. Preview the sentence before inserting, then use **Undo** to return to the editable reading when available.
+- **Try keyboard → Practice Japanese forms** walks you through `kite` → `来て` → `来てください`. You can explore the dictionary, try other expressions and undo your choice without enabling Kotomo or changing your saved words. See the [user guide](user-guide.md).
+- Fixed a dictionary lookup that could show the meaning of a different Japanese word with the same reading. A spelling such as `来る` now keeps its own definitions across dictionary layers.
+- **Checked, unchanged.** librime `1.19.0`, Mozc `3.35.6354`, OpenCC `1.4.2`, HeliBoard `4.2`, LevelDB `1.23`, marisa-trie `0.3.1`, yaml-cpp `0.9.0`, Boost `1.93.0`, Bazelisk `1.31.0`, Gradle `9.9.4`, AGP `9.5.3`, Kotlin `2.5.0`, NDK `30.0.16248370` (Mozc `r29`), SDK `37.2` (target `37`), Build Tools `37.0.0`, CMake `4.4.5`, Compose BOM `2026.12.00`, AndroidX and ML Kit versions in `gradle/libs.versions.toml`, Commons Compress `1.28.0`, Commons IO `2.22.0`, zstd-jni `1.6.0-3`, JMdict/JMnedict/KANJIDIC2 `3.6.2+20261228215504`, CC-CEDICT `2026-12-29T05:38:59Z`, Unicode/Unihan/Emoji `18.0`, CLDR `49.1.0`, Kaikki `2026-10-30`, Rime schemas and data, Wanxiang, rime-ice `2026.06.30`, rime-frost `1.0.6`, zhwiki `0.3.1`, THUOCL, SudachiDict `20261015`, NEologd, MLIT, mozcdic-ut `2026-12-16`, SCOWLv2 `2026.02.25`, Kanjium, Tomoshi `2026-11-16`, Noto Emoji `2026-09-24`, Twemoji `17.0.3`, AOSP dicttool and the Leipzig/AOSP word list.
+
 ## 0.4.3 (2026-12-29)
 
 - **Writing help** can now proofread and rewrite Simplified and Traditional Chinese on devices with a compatible Gemini Nano model. Check the suggested language, compare alternatives and preview exactly what will be copied or inserted. English and Japanese keep their dedicated tools. Results and language quality vary by device.

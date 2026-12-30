@@ -1,5 +1,13 @@
 # 版本历史
 
+## 0.4.4 (2026-12-30)
+
+- **旋转或切换内外屏后可以接着编辑**。输入框保持活动时，键盘会保留待选输入、已选词形和打开的面板。应用重新连接后，Kotomo 会核对输入框、原文与光标位置再恢复。
+- **日语活用和句式**改为网格排列，宽屏下可并排查看读音、词义和用法。选好表达后先预览整句，再点「上屏」。候选栏出现「撤销」时，点一下即可回到刚才的编辑状态。
+- **试用键盘 → 日语活用练习**带你从 `kite` 选到「来て」，再变成「来てください」。无需启用 Kotomo 即可查词、尝试不同说法和撤销操作，练习不会改变生词本。详见[用户指南](user-guide.md)。
+- 修复日语查词时可能显示其他同音词释义的问题。叠加多层词典时，「来る」等词会按对应写法匹配释义。
+- **已核对，未变化。** librime `1.19.0`、Mozc `3.35.6354`、OpenCC `1.4.2`、HeliBoard `4.2`、LevelDB `1.23`、marisa-trie `0.3.1`、yaml-cpp `0.9.0`、Boost `1.93.0`、Bazelisk `1.31.0`、Gradle `9.9.4`、AGP `9.5.3`、Kotlin `2.5.0`、NDK `30.0.16248370`（Mozc 使用 `r29`）、SDK `37.2`（目标 `37`）、Build Tools `37.0.0`、CMake `4.4.5`、Compose BOM `2026.12.00`、`gradle/libs.versions.toml` 中的 AndroidX 与 ML Kit、Commons Compress `1.28.0`、Commons IO `2.22.0`、zstd-jni `1.6.0-3`、JMdict/JMnedict/KANJIDIC2 `3.6.2+20261228215504`、CC-CEDICT `2026-12-29T05:38:59Z`、Unicode/Unihan/Emoji `18.0`、CLDR `49.1.0`、Kaikki `2026-10-30`、Rime 方案与数据、万象、雾凇 `2026.06.30`、白霜 `1.0.6`、zhwiki `0.3.1`、THUOCL、SudachiDict `20261015`、NEologd、日本国土交通省铁路数据、mozcdic-ut `2026-12-16`、SCOWLv2 `2026.02.25`、Kanjium、Tomoshi `2026-11-16`、Noto Emoji `2026-09-24`、Twemoji `17.0.3`、AOSP dicttool 和 Leipzig/AOSP 英语词表。
+
 ## 0.4.3 (2026-12-29)
 
 - **写作助手**在配有兼容 Gemini Nano 模型的设备上支持简繁中文校对与改写。可手动修正语言、切换建议，复制或替换前能查看准确正文。英文和日文继续使用专用工具。可用性与语言质量因设备而异。
