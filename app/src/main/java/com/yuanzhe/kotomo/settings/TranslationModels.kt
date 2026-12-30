@@ -58,7 +58,7 @@ internal fun TranslationModels() {
 }
 
 /** The name of a translation language as the keyboard's panel shows it. */
-private val TranslateLang.label: Int
+internal val TranslateLang.label: Int
     get() = when (this) {
         TranslateLang.CHINESE -> R.string.translate_lang_chinese
         TranslateLang.ENGLISH -> R.string.ai_lang_english

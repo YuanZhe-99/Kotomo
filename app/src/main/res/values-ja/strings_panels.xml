@@ -1,0 +1,23 @@
+<resources>
+    <string name="panel_tools">ツール</string>
+    <string name="panel_layout">配置</string>
+    <string name="panel_app">このアプリ</string>
+    <string name="panel_global">全アプリ</string>
+    <string name="panel_auto">自動</string>
+    <string name="panel_one_hand">片手入力</string>
+    <string name="panel_split">左右分割</string>
+    <string name="panel_language">言語切替</string>
+    <string name="panel_edit">編集</string>
+    <string name="panel_float">フロート</string>
+    <string name="panel_close">閉じる</string>
+    <string name="panel_swap">言語を入れ替える</string>
+    <string name="panel_result">訳文</string>
+    <string name="panel_local">オフライン翻訳</string>
+    <string name="panel_working">翻訳中…</string>
+    <string name="panel_models">Google ML Kit から%1$sのモデルをダウンロードします。1 言語あたり約 30 MB です。原文は端末内で翻訳されます。</string>
+    <string name="panel_privacy">クリップボードのプライバシー</string>
+    <string name="panel_paused">一時停止</string>
+    <string name="panel_private">この入力欄では記録を一時停止しています。</string>
+    <string name="panel_retention">履歴はこの端末内だけに暗号化して保存されます。通常の項目は%1$s。固定した項目と定型文は削除するまで残ります。パスワードや機密情報は記録しません。</string>
+    <string name="panel_excluded">ここでの入力中は、新しいコピーの記録と貼り付け候補を停止します。</string>
+</resources>

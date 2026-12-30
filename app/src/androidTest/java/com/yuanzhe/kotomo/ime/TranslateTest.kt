@@ -52,7 +52,7 @@ class TranslateTest {
     fun offWhileAiIsOff() = withSettings({ translateOnly(it).copy(ai = it.ai.copy(enabled = false)) }) {
         open(0) { scenario ->
             tapTranslate()
-            assertFalse("the panel opened while AI is off", device.wait(Until.hasObject(By.text(s(com.yuanzhe.kotomo.R.string.translate_from))), SHORT_MS) == true)
+            assertFalse("the panel opened while AI is off", device.wait(Until.hasObject(By.desc(s(com.yuanzhe.kotomo.R.string.panel_swap))), SHORT_MS) == true)
             assertEquals("hello world", text(scenario))
         }
     }
@@ -62,7 +62,7 @@ class TranslateTest {
     fun offInFieldsThatAskNotToLearn() = withSettings({ translateOnly(it).copy(ai = it.ai.copy(enabled = true)) }) {
         open(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) {
             tapTranslate()
-            assertFalse("the panel opened in a no-learning field", device.wait(Until.hasObject(By.text(s(com.yuanzhe.kotomo.R.string.translate_from))), SHORT_MS) == true)
+            assertFalse("the panel opened in a no-learning field", device.wait(Until.hasObject(By.desc(s(com.yuanzhe.kotomo.R.string.panel_swap))), SHORT_MS) == true)
         }
     }
 
@@ -75,28 +75,32 @@ class TranslateTest {
     fun translatesOnlyAfterDownloadAndReplace() = withSettings({ translateOnly(it).copy(ai = it.ai.copy(enabled = true)) }) {
         open(0) { scenario ->
             // A notice from an earlier case may still cover the toolbar: tap again until the panel opens.
-            val from = By.text(s(com.yuanzhe.kotomo.R.string.translate_from))
+            val from = By.desc(s(com.yuanzhe.kotomo.R.string.panel_swap))
             repeat(ATTEMPTS) { if (!device.hasObject(from)) { tapTranslate(); device.wait(Until.hasObject(from), SHORT_MS * 2) } }
             checkNotNull(device.wait(Until.findObject(from), WAIT_MS)) { "the translate panel did not open" }
-            val notice = s(com.yuanzhe.kotomo.R.string.translate_download_notice)
+            val download = By.text(s(com.yuanzhe.kotomo.R.string.ai_download))
             val replace = s(com.yuanzhe.kotomo.R.string.ai_replace)
             // Either the models are missing (then the panel waits for Download) or already there.
-            val waiting = device.wait(Until.hasObject(By.text(notice)), WAIT_MS) == true
+            val waiting = device.wait(Until.hasObject(download), WAIT_MS) == true
             if (waiting) {
                 Thread.sleep(SHORT_MS)
                 assertEquals("the field changed before anything was confirmed", "hello world", text(scenario))
                 assertFalse("a translation appeared without Download", device.hasObject(By.text(replace)))
-                device.findObject(By.text(s(com.yuanzhe.kotomo.R.string.ai_download))).click()
+                checkNotNull(device.findObject(By.textContains("Google ML Kit"))) { "Model provider missing before consent" }
+                device.findObject(download).click()
             }
-            val ready = device.wait(Until.findObject(By.text(replace)), DOWNLOAD_MS)
-            assumeTrue("ML Kit's models could not be downloaded here", ready != null || !device.hasObject(By.text(s(com.yuanzhe.kotomo.R.string.translate_fail_download))))
+            val failure = By.text(s(com.yuanzhe.kotomo.R.string.translate_fail_download))
+            val until = android.os.SystemClock.uptimeMillis() + DOWNLOAD_MS
+            while (!device.hasObject(failure) && !device.hasObject(By.text(replace)) && android.os.SystemClock.uptimeMillis() < until) Thread.sleep(250)
+            assumeTrue("ML Kit's models could not be downloaded here", !device.hasObject(failure))
+            val ready = device.findObject(By.text(replace))
             checkNotNull(ready) { "no translation after the download" }
             assertEquals("hello world", text(scenario))
             ready.click()
             Thread.sleep(SHORT_MS)
             val translated = text(scenario)
             assertNotEquals("Replace did not change the field", "hello world", translated)
-            assertFalse("the translation is not Chinese: $translated", translated.none { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN })
+            assertFalse("the translation is not Chinese", translated.none { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN })
             // The bar offers Undo as its first candidate (drawn, so tapped by position).
             device.click(device.displayWidth / 8, barY())
             Thread.sleep(SHORT_MS)

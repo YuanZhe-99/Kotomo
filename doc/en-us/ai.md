@@ -55,9 +55,9 @@ The toolbar's **Translate** tool accepts the same text selection (or whole field
 
 | Stage | Behavior |
 |---|---|
-| Language pair | Source and target rows offer Chinese, English, and Japanese. Source language is inferred automatically (`TranslateLang.guess`: kana → Japanese; more Han characters than Latin words → Chinese; otherwise English), defaulting target to English (or Chinese when source is English). Selecting the opposite row's active language swaps the pair |
+| Language pair | The top row offers Chinese, English and Japanese. `TranslateLang.guess` favors Japanese for kana, Chinese when Han characters outnumber Latin words and English otherwise. The initial target is English, or Chinese for English input. The swap button and selecting the opposite language exchange the pair without editing the original. Changing the pair cancels the previous preview. |
 | On-device models | ML Kit uses one ~30 MB model per language and pivots non-English pairs through English (`Chinese ↔ English ↔ Japanese`). Missing models never download automatically: the panel discloses Google (ML Kit) and approximate size first, downloading only on **Download**. Downloaded models can be deleted at any time in **Settings › Writing help** |
-| Preview, Replace & Undo | Original text stays visible above the translation. Field replacement runs the same field-identity, privacy, and unchanged-span verification as Writing Help and offers **Undo** on the candidate bar; **Copy** copies the result to the clipboard |
+| Preview, Replace & Undo | Independently scrollable panes stack on narrow keyboards and sit side by side on wide ones. An unchanged result cannot replace the original. **Replace** checks the editor, privacy and original range and offers **Undo** on the candidate bar. **Copy** transfers the result to the clipboard. |
 | Memory scope | Source and translated strings exist only while the panel is open and are never logged or saved to storage |
 
 Known ML Kit translation limitations: Chinese output is always Simplified Chinese regardless of the keyboard's active script setting, and Chinese ↔ Japanese translations pass through an English pivot, which can lose nuance on ambiguous homographs or proper nouns ([upstream.md](upstream.md#ml-kit)).

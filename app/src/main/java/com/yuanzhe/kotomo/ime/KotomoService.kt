@@ -206,6 +206,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private var clipboardPanel: ComposeView? = null
     /** Main thread: the app the clipboard panel was opened in (its package), for the per-app toggle. */
     private val clipboardApp = androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** Owns the single tool surface until the user exits or its field becomes invalid. */
+    private var toolPanel: ComposeView? = null
+    private var translationTarget: AiText? = null
+    private var translationView: TranslationView? = null
     /** Main thread: whether the current field accepts image input via `commitContent`. */
     private var quickAcceptsImages by androidx.compose.runtime.mutableStateOf(false)
     /** Main thread: whether the current field is a number field for [QuickPasteStrip]. */
@@ -476,9 +480,31 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         if (keepCandidates) restoreKeyboard(previous, visibility, overlay) else refresh(0)
     }
 
-    /** Retains only the active editor's word, segment or expanded candidate surface. */
+    /** Retains only surfaces that support reattachment to the same editor. */
     private fun editingPanel(): ComposeView? = (panelHost.getChildAt(0) as? ComposeView)?.takeIf {
-        it === formsPanel || it === segmentPanel || it === candidatesPanel
+        it === formsPanel || it === segmentPanel || it === candidatesPanel || it === toolPanel
+    }
+
+    /** Identifies panels using both the bar and key area, including during a width change. */
+    private fun fullPanelVisible(): Boolean {
+        if (!::panelHost.isInitialized) return false
+        val panel = panelHost.getChildAt(0) ?: return false
+        return panel === formsPanel || panel === toolPanel
+    }
+
+    /** Attaches the tool with its own in-memory state for the lifetime of this field. */
+    private fun showToolPanel(panel: ComposeView) {
+        toolPanel = panel
+        attachFullPanel(panel)
+    }
+
+    /** Cancels preview work before releasing the tool surface. */
+    private fun closeToolPanel() {
+        if (toolPanel == null) return
+        toolPanel = null
+        translationTarget = null
+        translationView?.close()
+        translationView = null
     }
 
     /** Restores the previous key visibility, candidate selection and open panel in the new views. */
@@ -498,10 +524,26 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Sizes a detached-key overlay using the current layout rather than its previous measured height. */
     private fun resizePanel() {
         val panel = editingPanel() ?: return
-        val bar = if (panel === formsPanel) resources.getDimensionPixelSize(R.dimen.bar_height) else 0
+        val bar = if (fullPanelVisible()) resources.getDimensionPixelSize(R.dimen.bar_height) else 0
         val height = keyboard.keyAreaHeight() + bar
         if (panel.layoutParams.height != height) panel.layoutParams = panel.layoutParams.apply { this.height = height }
+        if (panel === toolPanel) avoidHinge(panel)
         updateHeaderVisibility()
+    }
+
+    /** Keeps controls on the larger usable side of an opaque hinge. A continuous display uses its full width. */
+    private fun avoidHinge(panel: ComposeView) {
+        val hinge = fold?.takeIf { it.isSeparating && it.orientation == FoldingFeature.Orientation.VERTICAL &&
+            it.occlusionType == FoldingFeature.OcclusionType.FULL }?.bounds
+        val width = panelHost.width
+        if (hinge == null || width <= 0 || settings.floating) {
+            panel.setPadding(0, 0, 0, 0)
+            return
+        }
+        val x = IntArray(2).also(panelHost::getLocationInWindow)[0]
+        val left = (hinge.left - x).coerceIn(0, width)
+        val right = (hinge.right - x).coerceIn(0, width)
+        if (left >= width - right) panel.setPadding(0, 0, width - left, 0) else panel.setPadding(right, 0, 0, 0)
     }
 
     /** Reflows the current keyboard without dismissing the Space selection or issuing another conversion. */
@@ -649,6 +691,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         formsPanel = null
         quickPanel = null
         clipboardPanel = null
+        if (toolPanel != null) showKeyboard()
         ensureVocabStore()
         engine.post {
             mixed.detach()
@@ -806,6 +849,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         }
         store.flow.collect {
             if (!it.ai.enabled || it.incognito) {
+                if (translationTarget != null) showKeyboard()
                 AiHandoff.clear()
                 aiUndo = null
                 discardExplanation()
@@ -819,6 +863,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             if (!it.clipboard.quickPaste) quickPaste.done()
             syncPrivacyState()
             refresh(0)
+            if (toolPanel != null) resizePanel()
             applyEngineSettings()
         }
     }
@@ -1280,7 +1325,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Keeps popup overlay, detail-bar, and quick-paste obscuring state synchronized with [inlineAutofill]. */
     private fun syncAutofillObscured() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val showingFusedPanel = ::panelHost.isInitialized && formsPanel != null && panelHost.getChildAt(0) === formsPanel
+            val showingFusedPanel = fullPanelVisible()
             inlineAutofill?.obscured = popupOverlayActive ||
                 showingFusedPanel ||
                 (::detailsBar.isInitialized && detailsBar.current != null) ||
@@ -1301,7 +1346,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      */
     private fun updateHeaderVisibility() {
         if (!::detailsBar.isInitialized) return
-        val showingFusedPanel = ::panelHost.isInitialized && formsPanel != null && panelHost.getChildAt(0) === formsPanel
+        val showingFusedPanel = fullPanelVisible()
         val showingDetails = !showingFusedPanel && detailsBar.current != null
         val detailsVis = if (showingDetails) View.VISIBLE else View.GONE
         if (detailsBar.visibility != detailsVis) detailsBar.visibility = detailsVis
@@ -1838,13 +1883,14 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 }
             }
         }
-        attachInspection(panel)
+        attachFullPanel(panel)
     }
 
-    /** Replaces the keyboard and bar with one study panel without resizing the input window. */
-    private fun attachInspection(panel: ComposeView) {
+    /** Replaces the keyboard and bar with one study or tool panel without resizing the input window. */
+    private fun attachFullPanel(panel: ComposeView) {
         val barH = barContainer.height.takeIf { it > 0 } ?: resources.getDimensionPixelSize(R.dimen.bar_height)
         panelHost.removeAllViews()
+        if (panel === toolPanel) avoidHinge(panel)
         panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboard.keyAreaHeight() + barH))
         updateQuickStrip()
     }
@@ -2212,7 +2258,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         formsSwitchChineseAction = onSwitchChinese
         formsView.value = editing ?: recentForms?.takeIf { it.resolved == resolved } ?: FormsView(resolved)
         recentForms = null
-        attachInspection(panel)
+        attachFullPanel(panel)
     }
 
     /** Enriches a segment [target] with dictionary & pitch metadata on the engine thread and opens [FormsPanel]. */
@@ -2515,7 +2561,8 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
             text.isBlank() -> return null.also { showNotice(getString(R.string.ai_empty)) }
             text.length > AI_MAX_CHARS -> return null.also { showNotice(getString(R.string.ai_select_shorter)) }
         }
-        return AiText(info, text, extracted.startOffset + from, extracted.startOffset + to)
+        return AiText(info, text, extracted.startOffset + from, extracted.startOffset + to,
+            extracted.startOffset + selStart, extracted.startOffset + selEnd)
     }
 
     /**
@@ -2642,22 +2689,25 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
      * rule), off the engine thread; nothing is stored.
      */
     private fun showTranslate() {
-        val (info, text, start, end) = aiText() ?: return
+        val target = aiText() ?: return
+        val (info, text, start, end) = target
         val serial = fieldSerial
         refresh(0)
-        val height = keyboard.height
+        translationTarget = target
+        val translation = TranslationView(text, lifecycleScope).also { translationView = it }
         val panel = ComposeView(this).apply {
             setContent {
                 TranslatePanel(
-                    text = text,
+                    view = translation,
                     onReplace = { result ->
-                        if (serial != fieldSerial) return@TranslatePanel
+                        if (serial != fieldSerial || translationTarget !== target || resizing != null) return@TranslatePanel
                         showKeyboard()
                         val now = currentInputEditorInfo ?: return@TranslatePanel
                         replaceAi(now, AiRequest(info.packageName.orEmpty(), info.fieldId, text, start, end, AiLanguage.ENGLISH), result)
                     },
                     onCopy = { result ->
-                        if (serial != fieldSerial || !mayPersonalize || currentInputEditorInfo?.let(::aiAllowed) != true) return@TranslatePanel
+                        if (serial != fieldSerial || translationTarget !== target || resizing != null ||
+                            !mayPersonalize || currentInputEditorInfo?.let(::aiAllowed) != true) return@TranslatePanel
                         clipboard.setPrimaryClip(ClipData.newPlainText(null, result))
                         showKeyboard()
                         showNotice(getString(R.string.ai_copied))
@@ -2666,9 +2716,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
                 )
             }
         }
-        panelHost.removeAllViews()
-        panelHost.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
-        updateQuickStrip()
+        showToolPanel(panel)
     }
 
     /**
@@ -2737,6 +2785,12 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     private fun suspendForResize(): Boolean {
         if (resizing != null) return true
         val editor = boundEditor ?: return false
+        if (toolPanel != null && mayPersonalize && editor.pid != null && editor.fieldId > 0 &&
+            composing.isEmpty() && chinesePreedit.isEmpty()) {
+            resizing = editor.copy(serial = fieldSerial)
+            main.postDelayed(expireResize, RESIZE_TIMEOUT_MS)
+            return true
+        }
         if (!mayPersonalize || mixedAwaiting || editor.pid == null ||
             editor.fieldId <= 0 || (composing.isEmpty() && chinesePreedit.isEmpty()) || rimeAsked != rimeAnswered
         ) return false
@@ -2765,13 +2819,31 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         resetFieldState()
     }
 
-    /** Restores only a verified composing span after a display change. Never replays editor text. */
+    /** Confirms a translated selection or whole field before reconnecting to a recreated editor. */
+    private fun translationMatches(info: EditorInfo, target: AiText): Boolean {
+        if (!aiAllowed(info)) return false
+        val extracted = currentInputConnection?.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = AI_MAX_CHARS + 1 }, 0) ?: return false
+        val text = extracted.text ?: return false
+        val offset = extracted.startOffset
+        val start = minOf(extracted.selectionStart, extracted.selectionEnd)
+        val end = maxOf(extracted.selectionStart, extracted.selectionEnd)
+        if (offset !in 0..Int.MAX_VALUE - text.length || start < 0 || end > text.length ||
+            offset + start != target.selectionStart || offset + end != target.selectionEnd) return false
+        return if (start == end) offset == 0 && target.text.contentEquals(text)
+        else target.text.contentEquals(text.subSequence(start, end))
+    }
+
+    /** Reconnects a tool or a composing span after a display change. Never replays editor text. */
     private fun resumeResize(info: EditorInfo): Boolean {
         val pending = resizing ?: return false
-        if (!recentlyResized() || !mayPersonalize || memory()?.current?.app(pending.app)?.incognito == true ||
-            !pending.sameEditor(info, currentInputBinding?.pid) || Fields.sensitive(info.inputType, info.imeOptions) ||
-            captureEditorRange(info) != pending || currentInputConnection?.setComposingRegion(pending.end - pending.shown.length, pending.end) != true
-        ) {
+        val eligible = recentlyResized() && mayPersonalize && memory()?.current?.app(pending.app)?.incognito != true &&
+            pending.sameEditor(info, currentInputBinding?.pid) && !Fields.sensitive(info.inputType, info.imeOptions) && pending.serial == fieldSerial
+        val resumed = when {
+            !eligible -> false
+            pending.shown.isEmpty() -> toolPanel != null && translationTarget?.let { translationMatches(info, it) } != false
+            else -> captureEditorRange(info) == pending && currentInputConnection?.setComposingRegion(pending.end - pending.shown.length, pending.end) == true
+        }
+        if (!resumed) {
             discardResize()
             return false
         }
@@ -2810,6 +2882,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         explainReturn?.let { if (resumeExplanation(info, it)) return }
         if (restarting && recentlyResized()) suspendForResize()
         if (resumeResize(info)) return
+        if (toolPanel != null) showKeyboard()
         direct = Fields.direct(info.inputType, settings.urlEnglish)
         sensitive = Fields.sensitive(info.inputType, info.imeOptions)
         field = Fields.of(info.inputType, info.hintText ?: info.label)
@@ -2938,7 +3011,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         // super(false) calls finishComposingText. Its delayed empty-span update would cancel the
         // restored composition when a second view restart follows a display change.
         if ((finishingInput || recentlyResized()) && suspendForResize()) return
-        if (::panelHost.isInitialized && formsPanel != null && panelHost.getChildAt(0) === formsPanel) {
+        if (fullPanelVisible()) {
             showKeyboard()
         } else {
             clearDetails()
@@ -3039,6 +3112,10 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (explainReturn != null || resizing != null || repaintingEditor != null) return
+        translationTarget?.let { target ->
+            if ((minOf(newSelStart, newSelEnd) != target.selectionStart || maxOf(newSelStart, newSelEnd) != target.selectionEnd) &&
+                currentInputEditorInfo?.let { translationMatches(it, target) } != true) showKeyboard()
+        }
         composingEnd = if (newSelStart == newSelEnd && newSelEnd == candidatesEnd && candidatesStart >= 0) candidatesEnd else -1
         wordUndo?.let { undo ->
             val end = undo.range.end - undo.range.shown.length + undo.inserted.length
@@ -3073,6 +3150,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
     /** Invalidates pending UI work and releases native handles in order on the shared engine thread. */
     override fun onDestroy() {
         main.removeCallbacks(expireResize)
+        closeToolPanel()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         LearningData.attach(null)
         vocabWatchJob?.cancel()
@@ -3095,6 +3173,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 
     private fun onKey(action: KeyAction, longPress: Boolean, downTime: Long) {
         if (resizing != null) return
+        if (toolPanel != null) showKeyboard()
         recentForms = null
         if (wordUndo != null) {
             wordUndo = null
@@ -5676,7 +5755,9 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
         refresh(0)
     }
 
+    /** Returns to typing and disposes the active tool, including pending translation work. */
     private fun showKeyboard() {
+        closeToolPanel()
         popupOverlayActive = false
         japaneseSpeaker?.stop()
         formsView.value = null
@@ -5975,7 +6056,7 @@ class KotomoService : InputMethodService(), LifecycleOwner, SavedStateRegistryOw
 }
 
 /** The text writing help or translation works on: the field, the text and its absolute range in it. */
-private data class AiText(val info: EditorInfo, val text: String, val start: Int, val end: Int)
+private data class AiText(val info: EditorInfo, val text: String, val start: Int, val end: Int, val selectionStart: Int, val selectionEnd: Int)
 
 /** Identifies an interrupted editor and exact preedit without retaining its surrounding text or connection. */
 private data class EditorRange(

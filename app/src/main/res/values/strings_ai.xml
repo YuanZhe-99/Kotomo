@@ -81,7 +81,6 @@
     <string name="translate_to">To</string>
     <string name="translate_lang_chinese">中文</string>
     <string name="translate_back">Back</string>
-    <string name="translate_download_notice">Translating needs language models on this device. They come from Google (ML Kit), about 30 MB per language. Your text is not sent: it is translated on this device.</string>
     <string name="translate_downloading">Downloading the language models…</string>
     <string name="translate_fail_download">The language models could not be downloaded. Check the connection and try again.</string>
     <string name="translate_fail">This text could not be translated.</string>

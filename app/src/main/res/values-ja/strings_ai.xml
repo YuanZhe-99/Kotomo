@@ -78,7 +78,6 @@
     <string name="translate_to">翻訳先</string>
     <string name="translate_lang_chinese">中文</string>
     <string name="translate_back">戻る</string>
-    <string name="translate_download_notice">翻訳にはこの端末の言語モデルが必要です。モデルは Google（ML Kit）から取得し、1 言語あたり約 30 MB です。文章は送信されず、この端末で翻訳します。</string>
     <string name="translate_downloading">言語モデルをダウンロードしています…</string>
     <string name="translate_fail_download">言語モデルをダウンロードできませんでした。接続を確認して再試行してください。</string>
     <string name="translate_fail">この文章は翻訳できませんでした。</string>

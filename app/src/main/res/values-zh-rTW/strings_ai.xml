@@ -78,7 +78,6 @@
     <string name="translate_to">譯為</string>
     <string name="translate_lang_chinese">中文</string>
     <string name="translate_back">返回</string>
-    <string name="translate_download_notice">翻譯需要本機上的語言模型。模型來自 Google（ML Kit），每種語言約 30 MB。你的文字不會傳出：翻譯在本機進行。</string>
     <string name="translate_downloading">正在下載語言模型…</string>
     <string name="translate_fail_download">語言模型下載失敗。請檢查網路後重試。</string>
     <string name="translate_fail">這段文字無法翻譯。</string>

@@ -1,0 +1,23 @@
+<resources>
+    <string name="panel_tools">Tools</string>
+    <string name="panel_layout">Layout</string>
+    <string name="panel_app">This app</string>
+    <string name="panel_global">All apps</string>
+    <string name="panel_auto">Auto</string>
+    <string name="panel_one_hand">One hand</string>
+    <string name="panel_split">Split</string>
+    <string name="panel_language">Switch</string>
+    <string name="panel_edit">Edit</string>
+    <string name="panel_float">Float</string>
+    <string name="panel_close">Close</string>
+    <string name="panel_swap">Swap languages</string>
+    <string name="panel_result">Translation</string>
+    <string name="panel_local">Offline translation</string>
+    <string name="panel_working">Translating…</string>
+    <string name="panel_models">Download %1$s from Google ML Kit, about 30 MB per language. Your text stays on this device.</string>
+    <string name="panel_privacy">Clipboard privacy</string>
+    <string name="panel_paused">Paused</string>
+    <string name="panel_private">Recording is paused in this field.</string>
+    <string name="panel_retention">Clipboard history is encrypted on this device only. Ordinary clips are %1$s. Pinned items and phrases stay until removed. Passwords and sensitive clips are never recorded.</string>
+    <string name="panel_excluded">Skip clipboard history and quick paste while typing here.</string>
+</resources>

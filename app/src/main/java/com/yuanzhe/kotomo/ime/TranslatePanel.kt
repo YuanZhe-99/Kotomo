@@ -1,40 +1,26 @@
 package com.yuanzhe.kotomo.ime
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.res.dimensionResource
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import com.yuanzhe.kotomo.settings.KotomoProgress
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yuanzhe.kotomo.R
@@ -42,161 +28,255 @@ import com.yuanzhe.kotomo.ai.TranslateException
 import com.yuanzhe.kotomo.ai.TranslateFailure
 import com.yuanzhe.kotomo.ai.TranslateLang
 import com.yuanzhe.kotomo.ai.Translations
+import com.yuanzhe.kotomo.settings.KotomoProgress
+import com.yuanzhe.kotomo.settings.label
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** What the translate panel shows under the languages. */
-private sealed interface TranslateState {
-    /** Asking ML Kit which models are on the device. */
-    data object Checking : TranslateState
-    /** Models are missing; the person decides whether to download them from Google. */
-    data object NeedsDownload : TranslateState
-    /** The models are downloading. */
-    data object Downloading : TranslateState
-    /** The translation is running. */
-    data object Working : TranslateState
-    /** The translation, ready to preview. */
-    data class Done(val text: String) : TranslateState
-    /** The download or translation failed. */
-    data class Failed(val failure: TranslateFailure) : TranslateState
+/** Keeps the two languages distinct without ever editing the supplied source text. */
+internal data class TranslationPair(val source: TranslateLang, val target: TranslateLang = TranslateLang.defaultTarget(source)) {
+    /** Swaps the current direction, including when a picker selects the other side. */
+    fun swap() = TranslationPair(target, source)
+
+    /** Applies one explicit correction to the inferred direction. */
+    fun pick(from: Boolean, language: TranslateLang): TranslationPair = when {
+        from && target == language || !from && source == language -> swap()
+        from -> copy(source = language)
+        else -> copy(target = language)
+    }
 }
 
-/**
- * Shows the translation of [text] in the keyboard's place (PLAN §11.1, §11.2): the languages to
- * translate from and into, the original, the translation as a preview, and Replace or Copy.
- *
- * Inputs: [onReplace] puts the confirmed translation into the field (the keyboard checks the
- * original is still there); [onCopy] copies it; [onBack] returns to the keys.
- * Notes: main thread. Nothing runs before the panel opens from the Translate tool; a missing model
- * is downloaded only after the person taps Download under the notice naming Google. The panel
- * holds the text only while it is open.
- */
-@Composable
-fun TranslatePanel(text: String, onReplace: (String) -> Unit, onCopy: (String) -> Unit, onBack: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val translations = remember { Translations() }
-    DisposableEffect(translations) { onDispose { translations.close() } }
-    var source by remember { mutableStateOf(TranslateLang.guess(text)) }
-    var target by remember { mutableStateOf(TranslateLang.defaultTarget(source)) }
-    var state by remember { mutableStateOf<TranslateState>(TranslateState.Checking) }
-    var job by remember { mutableStateOf<Job?>(null) }
+/** Represents just one request. No downloaded model or old result is assumed to be usable. */
+internal sealed interface TranslationPreview {
+    data object Working : TranslationPreview
+    data object Downloading : TranslationPreview
+    data class Missing(val languages: Set<TranslateLang>) : TranslationPreview
+    data class Done(val value: String) : TranslationPreview
+    data class Failed(val reason: TranslateFailure) : TranslationPreview
+}
 
-    fun run(download: Boolean) {
-        job?.cancel()
-        job = scope.launch {
-            state = try {
-                state = TranslateState.Checking
-                val missing = Translations.needs(source, target) - translations.downloaded()
-                if (missing.isNotEmpty() && !download) {
-                    TranslateState.NeedsDownload
-                } else {
+/** Owns one in-memory translation between opening the panel and leaving its eligible field. */
+internal class TranslationView(val text: String, private val scope: CoroutineScope) : AutoCloseable {
+    private val client = Translations()
+    private var request: Job? = null
+    val reading = TranslationReading()
+    var pair by mutableStateOf(TranslationPair(TranslateLang.guess(text)))
+        private set
+    var preview by mutableStateOf<TranslationPreview>(TranslationPreview.Working)
+        private set
+
+    init { run(emptySet()) }
+
+    /** Resets only the translation scroll when starting a different direction. */
+    fun change(next: TranslationPair) {
+        if (pair == next) return
+        pair = next
+        reading.result = ScrollState(0)
+        run(emptySet())
+    }
+
+    /** Cancels a late result and limits consent to the models listed by this particular preview. */
+    fun run(consent: Set<TranslateLang>) {
+        request?.cancel()
+        preview = TranslationPreview.Working
+        val (source, target) = pair
+        request = scope.launch {
+            preview = try {
+                val missing = Translations.needs(source, target) - client.downloaded()
+                if (missing.isNotEmpty() && !consent.containsAll(missing)) TranslationPreview.Missing(missing)
+                else {
                     if (missing.isNotEmpty()) {
-                        state = TranslateState.Downloading
-                        translations.download(source, target)
+                        preview = TranslationPreview.Downloading
+                        client.download(source, target)
                     }
-                    state = TranslateState.Working
-                    TranslateState.Done(translations.translate(text, source, target))
+                    preview = TranslationPreview.Working
+                    val value = client.translate(text, source, target)
+                    if (value.isBlank()) TranslationPreview.Failed(TranslateFailure.FAILED) else TranslationPreview.Done(value)
                 }
             } catch (e: TranslateException) {
-                TranslateState.Failed(e.failure)
+                TranslationPreview.Failed(e.failure)
             }
         }
     }
-    LaunchedEffect(source, target) { run(download = false) }
 
-    Column(Modifier.fillMaxSize().background(kbColor(R.color.kb_background)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Langs(R.string.translate_from, source) { picked ->
-            if (picked == target) target = source
-            source = picked
-        }
-        Langs(R.string.translate_to, target) { picked ->
-            if (picked == source) source = target
-            target = picked
-        }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Block(text, secondary = true)
-            when (val s = state) {
-                TranslateState.Checking, TranslateState.Working -> KotomoProgress(color = kbColor(R.color.kb_accent), track = kbColor(R.color.kb_key_function))
-                TranslateState.NeedsDownload -> Note(stringResource(R.string.translate_download_notice))
-                TranslateState.Downloading -> {
-                    Note(stringResource(R.string.translate_downloading))
-                    KotomoProgress(color = kbColor(R.color.kb_accent), track = kbColor(R.color.kb_key_function))
+    /** Releases all ML Kit resources when the tools close. */
+    override fun close() {
+        request?.cancel()
+        client.close()
+    }
+}
+
+/** Names the in-window sheet above the reading panes. */
+internal enum class TranslationSheet { SOURCE, TARGET, INFO }
+
+/** Keeps reading state across input-view rebuilds, without saving text to an Android state bundle. */
+internal class TranslationReading {
+    val sheet = mutableStateOf<TranslationSheet?>(null)
+    val original = ScrollState(0)
+    var result = ScrollState(0)
+}
+
+/** Connects the preview to the current request, rejecting stale taps from a previous result. */
+@Composable
+internal fun TranslatePanel(view: TranslationView, onReplace: (String) -> Unit, onCopy: (String) -> Unit, onBack: () -> Unit) {
+    val preview = view.preview
+    TranslationContent(view.text, view.pair, preview, view::change,
+        { if (view.preview === preview) view.run(it) }, { if (view.preview === preview) onReplace(it) },
+        { if (view.preview === preview) onCopy(it) }, onBack, view.reading)
+}
+
+/** Reflows the same request and independent scroll positions when the keyboard width changes. */
+@Composable
+internal fun TranslationContent(
+    text: String, pair: TranslationPair, preview: TranslationPreview, change: (TranslationPair) -> Unit,
+    retry: (Set<TranslateLang>) -> Unit, replace: (String) -> Unit, copy: (String) -> Unit, back: () -> Unit,
+    reading: TranslationReading = remember { TranslationReading() },
+) {
+    var sheet by reading.sheet
+    val scale = LocalDensity.current.fontScale
+    val large = scale >= PanelSize.LARGE_FONT
+    val ink = kbColor(R.color.kb_ink)
+    val accent = kbColor(R.color.kb_accent)
+    val muted = kbColor(R.color.kb_ink_secondary)
+    val local = stringResource(R.string.panel_local)
+    val missing = (preview as? TranslationPreview.Missing)?.languages
+    val notice = missing?.let { models ->
+        val names = models.map { stringResource(it.label) }.joinToString(" / ")
+        stringResource(R.string.panel_models, names)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(kbColor(R.color.kb_background))) {
+        val wide = maxWidth >= PanelSize.wide
+        val tall = maxHeight >= 240.dp
+        val withLabels = maxWidth >= PanelSize.expanded && !large
+        val compact = !wide && (large || maxWidth < 375.dp)
+        val localLabel = !large && maxWidth >= 370.dp
+        Column(Modifier.fillMaxSize().then(if (sheet != null) Modifier.clearAndSetSemantics {} else Modifier)) {
+            PanelBar(withLabels, back) {
+                if (withLabels) Row(Modifier.width(128.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PanelSize.gap)) {
+                    PanelGlyph(R.drawable.art_lang)
+                    Text(stringResource(R.string.tool_translate), color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
-                is TranslateState.Done -> Block(s.text, secondary = false)
-                is TranslateState.Failed -> Note(stringResource(if (s.failure == TranslateFailure.DOWNLOAD) R.string.translate_fail_download else R.string.translate_fail))
+                LanguageChoice(pair.source, true, Modifier.weight(1f)) { sheet = TranslationSheet.SOURCE }
+                PanelIcon(R.drawable.ic_panel_swap, stringResource(R.string.panel_swap), tint = accent,
+                    modifier = Modifier.clip(PanelSize.action).background(kbColor(R.color.kb_key))) { change(pair.swap()) }
+                LanguageChoice(pair.target, false, Modifier.weight(1f)) { sheet = TranslationSheet.TARGET }
+            }
+            if (missing != null && notice != null && (!tall || large || !wide)) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(PanelSize.inset),
+                    verticalArrangement = Arrangement.spacedBy(PanelSize.inset)) {
+                    Text(notice, color = ink, fontSize = 15.sp)
+                    TransferButton(R.string.ai_download, R.drawable.art_download, true, Modifier.fillMaxWidth()) { retry(missing) }
+                    Text(text, color = muted, fontSize = 15.sp)
+                }
+            } else {
+                val sourcePane: @Composable (Modifier) -> Unit = { modifier ->
+                    ReadingPane(modifier, false, wide && tall, reading.original) { Text(text, fontSize = 16.sp, color = ink) }
+                }
+                val targetPane: @Composable (Modifier) -> Unit = { modifier ->
+                    ReadingPane(modifier, true, wide && tall, reading.result) {
+                        when (preview) {
+                            is TranslationPreview.Done -> Text(preview.value, color = ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            is TranslationPreview.Missing -> Text(notice.orEmpty(), fontSize = 14.sp, color = ink)
+                            is TranslationPreview.Failed -> Text(stringResource(if (preview.reason == TranslateFailure.DOWNLOAD)
+                                R.string.translate_fail_download else R.string.translate_fail), fontSize = 14.sp, color = ink)
+                            else -> {
+                                Text(stringResource(if (preview == TranslationPreview.Downloading) R.string.translate_downloading
+                                    else R.string.panel_working), fontSize = 14.sp, color = muted)
+                                KotomoProgress(color = accent, track = kbColor(R.color.kb_key_function))
+                            }
+                        }
+                    }
+                }
+                val reading = Modifier.weight(1f).fillMaxWidth().padding(horizontal = PanelSize.inset, vertical = PanelSize.small)
+                if (wide) Row(reading, horizontalArrangement = Arrangement.spacedBy(PanelSize.inset)) {
+                    sourcePane(Modifier.weight(1f).fillMaxHeight())
+                    targetPane(Modifier.weight(1f).fillMaxHeight())
+                } else Column(reading, verticalArrangement = Arrangement.spacedBy(PanelSize.gap)) {
+                    sourcePane(Modifier.weight(if (large) 1f else .8f).fillMaxWidth())
+                    targetPane(Modifier.weight(1f).fillMaxWidth())
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = PanelSize.inset, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(PanelSize.gap), verticalAlignment = Alignment.CenterVertically) {
+                    PanelIcon(R.drawable.art_shield, local, localLabel, muted) { sheet = TranslationSheet.INFO }
+                    Spacer(Modifier.weight(1f))
+                    when (preview) {
+                        is TranslationPreview.Done -> {
+                            TransferButton(R.string.ai_copy, R.drawable.ai_copy, false, Modifier, compact) { copy(preview.value) }
+                            TransferButton(R.string.ai_replace, R.drawable.ai_replace, true, Modifier, compact,
+                                enabled = preview.value != text && preview.value.isNotBlank()) { replace(preview.value) }
+                        }
+                        is TranslationPreview.Missing -> TransferButton(R.string.ai_download, R.drawable.art_download, true, Modifier) { retry(preview.languages) }
+                        is TranslationPreview.Failed -> TransferButton(R.string.ai_retry, R.drawable.art_refresh, true, Modifier) { retry(emptySet()) }
+                        else -> TransferButton(R.string.ai_cancel, R.drawable.art_x, false, Modifier, compact, onClick = back)
+                    }
+                }
             }
         }
-        Row(Modifier.fillMaxWidth().height(dimensionResource(R.dimen.panel_touch)), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Button(stringResource(R.string.translate_back), accent = false, Modifier.width(64.dp), onClick = onBack)
-            when (val s = state) {
-                TranslateState.NeedsDownload -> Button(stringResource(R.string.ai_download), accent = true, Modifier.weight(1f)) { run(download = true) }
-                is TranslateState.Failed -> Button(stringResource(R.string.ai_retry), accent = true, Modifier.weight(1f)) { run(download = false) }
-                is TranslateState.Done -> {
-                    Button(stringResource(R.string.ai_copy), accent = false, Modifier.weight(1f)) { onCopy(s.text) }
-                    Button(stringResource(R.string.ai_replace), accent = true, Modifier.weight(1f)) { onReplace(s.text) }
+        sheet?.let { current ->
+            val from = current == TranslationSheet.SOURCE
+            val title = if (current == TranslationSheet.INFO) local else stringResource(if (from) R.string.translate_from else R.string.translate_to)
+            PanelSheet(title, { sheet = null }) {
+                if (current == TranslationSheet.INFO) {
+                    Text(stringResource(R.string.ai_note_translate), color = ink, fontSize = 15.sp, modifier = Modifier.padding(PanelSize.inset))
+                } else TranslateLang.entries.forEach { language ->
+                    PanelOption(stringResource(language.label), language == if (from) pair.source else pair.target) {
+                        sheet = null
+                        change(pair.pick(from, language))
+                    }
                 }
-                else -> Box(Modifier.weight(1f))
             }
         }
     }
 }
 
-/**
- * One row of language pills: [title], then Chinese, English and Japanese, [current] highlighted.
- * Notes: each pill is drawn at the pill height but takes taps over the panel touch size (A6).
- */
+/** Combines the endpoint and language in one accessibility label, even on a narrow keyboard. */
 @Composable
-private fun Langs(title: Int, current: TranslateLang, onPick: (TranslateLang) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(title), Modifier.width(56.dp), fontSize = 13.sp, color = kbColor(R.color.kb_ink_secondary))
-        listOf(TranslateLang.CHINESE to R.string.translate_lang_chinese, TranslateLang.ENGLISH to R.string.ai_lang_english, TranslateLang.JAPANESE to R.string.ai_lang_japanese).forEach { (lang, label) ->
-            val on = lang == current
-            val pill = dimensionResource(R.dimen.panel_pill_height)
-            Box(
-                Modifier.weight(1f).height(dimensionResource(R.dimen.panel_touch))
-                    .clickable(interactionSource = null, indication = null) { onPick(lang) }
-                    .semantics { role = Role.RadioButton; selected = on },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier.fillMaxWidth().height(pill).clip(RoundedCornerShape(pill / 2))
-                        .background(kbColor(if (on) R.color.kb_accent_container else R.color.kb_key)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(label), fontSize = 14.sp, color = kbColor(if (on) R.color.kb_on_accent_container else R.color.kb_ink))
-                }
-            }
+private fun LanguageChoice(language: TranslateLang, from: Boolean, modifier: Modifier, open: () -> Unit) {
+    val label = stringResource(language.label)
+    val direction = stringResource(if (from) R.string.translate_from else R.string.translate_to)
+    val color = kbColor(if (from) R.color.kb_ink else R.color.kb_accent)
+    Box(modifier.fillMaxHeight().clip(PanelSize.radius).clickable(role = Role.Button, onClick = open)
+        .semantics { contentDescription = "$direction $label" }, contentAlignment = Alignment.Center) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+            PanelGlyph(R.drawable.art_down, color, 16.dp)
         }
     }
 }
 
-/** A block of text on a key-colored card; the original is drawn in the secondary ink. */
+/** Separates the label from the scrollable, literal text of one side of the translation. */
 @Composable
-private fun Block(text: String, secondary: Boolean) {
-    Text(
-        text,
-        Modifier.fillMaxWidth().heightIn(min = 36.dp).clip(RoundedCornerShape(10.dp)).background(kbColor(R.color.kb_key)).padding(10.dp),
-        fontSize = 15.sp,
-        color = kbColor(if (secondary) R.color.kb_ink_secondary else R.color.kb_ink),
-    )
+private fun ReadingPane(modifier: Modifier, result: Boolean, stacked: Boolean, scroll: ScrollState, content: @Composable ColumnScope.() -> Unit) {
+    val paper = kbColor(R.color.kb_key)
+    val label: @Composable () -> Unit = {
+        Text(stringResource(if (result) R.string.panel_result else R.string.ai_original),
+            color = kbColor(if (result) R.color.kb_accent else R.color.kb_ink_secondary), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+    val surface = modifier.clip(PanelSize.radius).background(if (result) paper else paper.copy(alpha = .62f))
+        .padding(horizontal = PanelSize.inset, vertical = PanelSize.gap)
+    if (stacked) Column(surface, verticalArrangement = Arrangement.spacedBy(PanelSize.small)) {
+        label()
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), content = content)
+    } else Row(surface, horizontalArrangement = Arrangement.spacedBy(PanelSize.gap)) {
+        if (LocalDensity.current.fontScale < PanelSize.LARGE_FONT) label()
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll), content = content)
+    }
 }
 
-/** A short explanation in the secondary ink. */
+/** Keeps the paired transfer buttons reachable even when only their icons fit. */
 @Composable
-private fun Note(text: String) {
-    Text(text, fontSize = 13.sp, color = kbColor(R.color.kb_ink_secondary))
-}
-
-/** A button in the keyboard's colors; [accent] for the main action. */
-@Composable
-private fun Button(text: String, accent: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.fillMaxHeight().clip(RoundedCornerShape(12.dp))
-            .background(kbColor(if (accent) R.color.kb_accent else R.color.kb_key_function))
-            .clickable(onClick = onClick)
-            .semantics { role = Role.Button },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, fontSize = 15.sp, color = kbColor(if (accent) R.color.kb_on_accent else R.color.kb_ink))
+private fun TransferButton(title: Int, icon: Int, primary: Boolean, modifier: Modifier, compact: Boolean = false,
+    enabled: Boolean = true, onClick: () -> Unit) {
+    val color = kbColor(if (primary) R.color.kb_on_accent else R.color.kb_on_accent_container)
+    val label = stringResource(title)
+    val iconsOnly = compact && LocalDensity.current.fontScale >= PanelSize.LARGE_FONT
+    Row(modifier.height(dimensionResource(R.dimen.panel_touch)).widthIn(min = if (compact) 64.dp else 92.dp)
+        .clip(PanelSize.action).background(kbColor(if (primary) R.color.kb_accent else R.color.kb_key).copy(alpha = if (enabled) 1f else .46f))
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = PanelSize.inset),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PanelSize.gap, Alignment.CenterHorizontally)) {
+        if (!compact || iconsOnly) PanelGlyph(icon, color, label = label.takeIf { iconsOnly })
+        if (!iconsOnly) Text(label, color = color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
     }
 }

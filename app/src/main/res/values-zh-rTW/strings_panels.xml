@@ -1,0 +1,23 @@
+<resources>
+    <string name="panel_tools">工具</string>
+    <string name="panel_layout">鍵盤配置</string>
+    <string name="panel_app">目前 App</string>
+    <string name="panel_global">所有應用程式</string>
+    <string name="panel_auto">自動</string>
+    <string name="panel_one_hand">單手模式</string>
+    <string name="panel_split">分離鍵盤</string>
+    <string name="panel_language">切換語言</string>
+    <string name="panel_edit">編輯文字</string>
+    <string name="panel_float">浮動鍵盤</string>
+    <string name="panel_close">關閉</string>
+    <string name="panel_swap">交換語言</string>
+    <string name="panel_result">譯文</string>
+    <string name="panel_local">離線翻譯</string>
+    <string name="panel_working">翻譯中…</string>
+    <string name="panel_models">從 Google ML Kit 下載%1$s模型，每種語言約 30 MB。原文只在本機翻譯。</string>
+    <string name="panel_privacy">剪貼簿隱私權</string>
+    <string name="panel_paused">已暫停</string>
+    <string name="panel_private">目前的輸入欄位已暫停記錄剪貼簿。</string>
+    <string name="panel_retention">剪貼簿歷史紀錄只在本機加密儲存。一般內容%1$s，固定項目和常用片語會一直保留。密碼和敏感內容不會被記錄。</string>
+    <string name="panel_excluded">在這裡輸入時，不記錄或提示新複製的內容。</string>
+</resources>

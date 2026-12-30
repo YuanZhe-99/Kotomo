@@ -66,6 +66,7 @@ class Translations : AutoCloseable {
         val codes = try {
             models.getDownloadedModels(TranslateRemoteModel::class.java).await().map { it.language }.toSet()
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             throw TranslateException(TranslateFailure.FAILED, e)
         }
         return TranslateLang.entries.filter { it.code in codes }.toSet()
